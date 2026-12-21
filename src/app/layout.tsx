@@ -1,0 +1,47 @@
+import type { Metadata } from "next";
+import { Inter, Nunito, Red_Hat_Mono } from "next/font/google";
+import "./globals.css";
+
+const nunito = Nunito({
+  subsets: ["latin"],
+  weight: ["700", "800"],
+  variable: "--font-nunito",
+  display: "swap",
+});
+
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const redHatMono = Red_Hat_Mono({
+  subsets: ["latin"],
+  weight: ["500", "600"],
+  variable: "--font-red-hat-mono",
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  title: "Scrolio — Don't Just Scroll. Think.",
+  description:
+    "Platform pembelajaran Critical Thinking dan Public Speaking yang mengubah kebiasaan scrolling menjadi aktivitas berpikir yang bermakna.",
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html
+      lang="id"
+      className={`${nunito.variable} ${inter.variable} ${redHatMono.variable}`}
+    >
+      <body className="bg-pure-white text-deep-charcoal font-body antialiased selection:bg-primary-soft selection:text-primary-indigo">
+        {children}
+      </body>
+    </html>
+  );
+}
