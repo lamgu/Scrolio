@@ -12,10 +12,11 @@ CREATE TABLE IF NOT EXISTS public.users (
   display_name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE,
   avatar_url TEXT DEFAULT '/images/scrolio-mascot.png',
-  role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
+  role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin', 'super_admin')),
   skill_level TEXT NOT NULL DEFAULT 'Beginner' CHECK (skill_level IN ('Beginner', 'Intermediate', 'Advanced')),
   total_xp INTEGER NOT NULL DEFAULT 0,
   current_streak INTEGER NOT NULL DEFAULT 0,
+  onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -77,7 +78,7 @@ CREATE POLICY "Published admin contents are viewable by users"
     status = 'published'
     AND EXISTS (
       SELECT 1 FROM public.users creator
-      WHERE creator.id = contents.created_by AND creator.role = 'admin'
+      WHERE creator.id = contents.created_by AND creator.role IN ('admin', 'super_admin')
     )
   );
 
@@ -87,6 +88,6 @@ CREATE POLICY "Admins have full access to contents"
   USING (
     EXISTS (
       SELECT 1 FROM public.users u
-      WHERE u.id = auth.uid() AND u.role = 'admin'
+      WHERE u.id = auth.uid() AND u.role IN ('admin', 'super_admin')
     )
   );

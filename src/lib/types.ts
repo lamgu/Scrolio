@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export type UserRole = "user" | "admin";
+export type UserRole = "user" | "admin" | "super_admin";
 export type DifficultyLevel = "Beginner" | "Intermediate" | "Advanced";
 export type MainUserLevel =
   | "Beginner"
@@ -20,6 +20,7 @@ export interface PublicUser {
   skill_level: MainUserLevel;
   total_xp: number;
   current_streak: number;
+  onboarding_completed: boolean;
 }
 
 export interface Category {
@@ -126,6 +127,52 @@ export const reorderContentsSchema = z.object({
 export const categoryInputSchema = z.object({
   name: z.string().trim().min(2, "Nama kategori minimal 2 karakter").max(60),
   description: z.string().trim().max(240).optional().default(""),
+});
+
+export const skillLevelSchema = z.enum([
+  "Beginner",
+  "Developing",
+  "Intermediate",
+  "Advanced",
+  "Expert",
+]);
+
+export const profileUpdateSchema = z
+  .object({
+    display_name: z
+      .string()
+      .trim()
+      .min(2, "Nama tampilan minimal 2 karakter")
+      .max(60, "Nama tampilan maksimal 60 karakter")
+      .optional(),
+    username: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(3, "Username minimal 3 karakter")
+      .max(24, "Username maksimal 24 karakter")
+      .regex(
+        /^[a-z0-9._-]+$/,
+        "Username hanya boleh berisi huruf kecil, angka, titik, garis bawah, atau tanda hubung"
+      )
+      .optional(),
+    avatar_url: z
+      .string()
+      .trim()
+      .refine(
+        (val) => val.startsWith("/images/") || /^https?:\/\//i.test(val),
+        "URL avatar tidak valid"
+      )
+      .optional(),
+    skill_level: skillLevelSchema.optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "Minimal satu field harus diperbarui",
+  });
+
+export const onboardingUpdateSchema = z.object({
+  completed: z.boolean(),
+  skill_level: skillLevelSchema.optional(),
 });
 
 export const loginInputSchema = z.object({

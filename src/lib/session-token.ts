@@ -83,6 +83,13 @@ export async function verifySessionToken(token: string | undefined | null): Prom
     const json = new TextDecoder().decode(fromBase64Url(body));
     const parsed = JSON.parse(json) as SessionPayload;
     if (!parsed.sub || !parsed.role || !parsed.exp) return null;
+    if (
+      parsed.role !== "user" &&
+      parsed.role !== "admin" &&
+      parsed.role !== "super_admin"
+    ) {
+      return null;
+    }
     if (parsed.exp < Math.floor(Date.now() / 1000)) return null;
     return parsed;
   } catch {

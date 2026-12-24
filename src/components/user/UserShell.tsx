@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import type { DailyQuestItem, PublicUser } from "@/lib/types";
 import type { UserEnergyState } from "@/lib/energy";
+import { canAccessAdmin } from "@/lib/rbac";
 import { LeftSidebar } from "./LeftSidebar";
 import { RightSidebar } from "./RightSidebar";
 import { EnergyIndicator } from "@/components/shared/EnergyIndicator";
@@ -153,13 +154,15 @@ export function UserShell({
             </span>
           </button>
 
-          <Link
-            href={user.role === "admin" ? "/admin" : "/admin/login"}
-            aria-label="Portal Admin"
-            className="w-8 h-8 rounded-full border border-border-gray bg-light-gray flex items-center justify-center text-muted-ink hover:text-primary-indigo"
-          >
-            <ShieldCheck className="w-4 h-4" />
-          </Link>
+          {isAuthenticated && canAccessAdmin(user.role) && (
+            <Link
+              href="/admin"
+              aria-label="Portal Admin"
+              className="w-8 h-8 rounded-full border border-border-gray bg-light-gray flex items-center justify-center text-muted-ink hover:text-primary-indigo"
+            >
+              <ShieldCheck className="w-4 h-4" />
+            </Link>
+          )}
         </div>
       </header>
 

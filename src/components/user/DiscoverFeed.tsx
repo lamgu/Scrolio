@@ -15,6 +15,7 @@ interface DiscoverFeedProps {
   initialTotal: number;
   profileAvatar?: string;
   xpByMap?: Record<LearningMapId, number>;
+  canAccessAdminDashboard?: boolean;
 }
 
 const FEED_BATCH_SIZE = 3;
@@ -24,6 +25,7 @@ export function DiscoverFeed({
   initialTotal,
   profileAvatar,
   xpByMap,
+  canAccessAdminDashboard = false,
 }: DiscoverFeedProps) {
   const [items, setItems] = useState<ContentItem[]>(initialContents);
   const [total, setTotal] = useState<number>(initialTotal);
@@ -122,13 +124,19 @@ export function DiscoverFeed({
           <h3 className="font-headline font-extrabold text-base text-deep-charcoal">
             Belum ada postingan
           </h3>
-          <Link
-            href="/admin/login"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[12px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-bold text-xs border-b-2 border-primary-indigo-dark transition-colors"
-          >
-            <ShieldCheck className="w-4 h-4" />
-            <span>Admin Dashboard</span>
-          </Link>
+          {canAccessAdminDashboard ? (
+            <Link
+              href="/admin"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[12px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-bold text-xs border-b-2 border-primary-indigo-dark transition-colors"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              <span>Admin Dashboard</span>
+            </Link>
+          ) : (
+            <p className="text-xs text-muted-ink max-w-xs">
+              Konten pembelajaran terbaru sedang disiapkan oleh tim kurator Scrolio.
+            </p>
+          )}
         </div>
       ) : (
         <div className="flex flex-col gap-6">

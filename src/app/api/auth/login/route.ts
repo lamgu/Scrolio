@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { setSessionCookie } from "@/lib/auth";
 import { authenticateWithEmail } from "@/lib/email-auth-provider";
+import { canAccessAdmin } from "@/lib/rbac";
 import { loginInputSchema } from "@/lib/types";
 
 export async function POST(request: Request) {
@@ -39,7 +40,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       user: result.user,
-      redirectTo: result.user.role === "admin" && requireAdmin ? "/admin" : "/",
+      redirectTo: canAccessAdmin(result.user.role) && requireAdmin ? "/admin" : "/",
     });
   } catch {
     return NextResponse.json(

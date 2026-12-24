@@ -54,7 +54,9 @@ export async function GET(request: NextRequest) {
     }
 
     await setSessionCookie(result.user);
-    const safeNext = getSafeRedirectPath(stateCheck.next, "/");
+    const safeNext = result.user.onboarding_completed
+      ? getSafeRedirectPath(stateCheck.next, "/")
+      : "/onboarding";
     return redirectWithClearedState(new URL(safeNext, request.url));
   } catch {
     return redirectWithClearedState(

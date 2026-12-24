@@ -11,7 +11,7 @@ export async function GET() {
       `SELECT c.id, c.title
        FROM contents c
        INNER JOIN users u ON u.id = c.created_by
-       WHERE c.status = 'published' AND u.role = 'admin'
+       WHERE c.status = 'published' AND u.role IN ('admin', 'super_admin')
        ORDER BY RANDOM()
        LIMIT 1`
     )
