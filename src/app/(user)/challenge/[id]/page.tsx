@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import {
   ArrowLeft,
   Clock,
@@ -10,6 +10,7 @@ import {
   Sparkles,
   Video,
 } from "lucide-react";
+import { getCurrentUser } from "@/lib/auth";
 import { getContentById } from "@/lib/db";
 import { InstagramEmbed } from "@/components/shared/InstagramEmbed";
 
@@ -21,6 +22,11 @@ export default async function ChallengePlaceholderPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent(`/challenge/${id}`)}`);
+  }
+
   const content = getContentById(id, true);
 
   if (!content) {

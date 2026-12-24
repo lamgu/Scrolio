@@ -106,6 +106,11 @@ function initSchema(db: DatabaseSync) {
       completed INTEGER NOT NULL DEFAULT 0,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS revoked_sessions (
+      jti TEXT PRIMARY KEY,
+      expires_at INTEGER NOT NULL
+    );
   `);
 
   runMigrations(db);
@@ -193,6 +198,15 @@ export function getUserWithPasswordByEmail(email: string): {
   };
 }
 
+export function getUserByEmail(email: string): PublicUser | null {
+  const db = getDb();
+  const row = db
+    .prepare("SELECT * FROM users WHERE lower(email) = lower(?) LIMIT 1")
+    .get(email.trim()) as Record<string, unknown> | undefined;
+  if (!row) return null;
+  return mapUserRow(row);
+}
+
 export function getUserById(id: string): PublicUser | null {
   const db = getDb();
   const row = db
@@ -200,6 +214,144 @@ export function getUserById(id: string): PublicUser | null {
     .get(id) as Record<string, unknown> | undefined;
   if (!row) return null;
   return mapUserRow(row);
+}
+
+function buildDisplayNameFromEmail(email: string): string {
+  const local = email.split("@")[0] || "Learner";
+  const cleaned = local
+    .replace(/[._-]+/g, " ")
+    .trim()
+    .slice(0, 60);
+  if (!cleaned) return "Learner";
+  return cleaned
+    .split(/\s+/)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    .join(" ");
+}
+
+function buildUniqueUsername(db: DatabaseSync, email: string): string {
+  const local = (email.split("@")[0] || "learner")
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "")
+    .replace(/^[._-]+|[._-]+$/g, "")
+    .slice(0, 24);
+  const base = local.length >= 2 ? local : "learner";
+
+  const existsStmt = db.prepare(
+    "SELECT 1 FROM users WHERE lower(username) = lower(?) LIMIT 1"
+  );
+  if (!existsStmt.get(base)) return base;
+
+  for (let i = 0; i < 10; i++) {
+    const candidate = `${base.slice(0, 19)}${crypto.randomInt(1000, 9999)}`;
+    if (!existsStmt.get(candidate)) return candidate;
+  }
+  return `${base.slice(0, 15)}_${crypto.randomUUID().slice(0, 6)}`;
+}
+
+export function createUser(input: {
+  email: string;
+  password_hash: string;
+  display_name?: string;
+}): PublicUser {
+  const db = getDb();
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const id = `usr_${crypto.randomUUID().slice(0, 10)}`;
+  const username = buildUniqueUsername(db, normalizedEmail);
+  const displayName =
+    input.display_name && input.display_name.trim().length > 0
+      ? input.display_name.trim()
+      : buildDisplayNameFromEmail(normalizedEmail);
+
+  db.prepare(
+    `INSERT INTO users (
+      id, username, display_name, email, password_hash,
+      avatar_url, role, skill_level, total_xp, current_streak
+    ) VALUES (?, ?, ?, ?, ?, ?, 'user', 'Beginner', 0, 0)`
+  ).run(
+    id,
+    username,
+    displayName,
+    normalizedEmail,
+    input.password_hash,
+    "/images/scrolio-mascot.png"
+  );
+
+  const created = getUserById(id);
+  if (!created) {
+    throw new Error("Gagal membaca akun pengguna yang baru dibuat.");
+  }
+  return created;
+}
+
+export function findOrCreateOAuthUser(input: {
+  provider: "google";
+  email: string;
+  display_name?: string;
+  avatar_url?: string;
+}): PublicUser {
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const existing = getUserByEmail(normalizedEmail);
+  if (existing) {
+    return existing;
+  }
+
+  const db = getDb();
+  const id = `usr_${crypto.randomUUID().slice(0, 10)}`;
+  const username = buildUniqueUsername(db, normalizedEmail);
+  const displayName =
+    input.display_name && input.display_name.trim().length > 0
+      ? input.display_name.trim().slice(0, 60)
+      : buildDisplayNameFromEmail(normalizedEmail);
+  const avatarUrl =
+    input.avatar_url && /^https?:\/\//i.test(input.avatar_url)
+      ? input.avatar_url.trim()
+      : "/images/scrolio-mascot.png";
+  // 3-part sentinel guarantees verifyPassword() always returns false for OAuth-only accounts
+  const oauthPasswordSentinel = `!oauth:${input.provider}:disabled`;
+
+  db.prepare(
+    `INSERT INTO users (
+      id, username, display_name, email, password_hash,
+      avatar_url, role, skill_level, total_xp, current_streak
+    ) VALUES (?, ?, ?, ?, ?, ?, 'user', 'Beginner', 0, 0)`
+  ).run(
+    id,
+    username,
+    displayName,
+    normalizedEmail,
+    oauthPasswordSentinel,
+    avatarUrl
+  );
+
+  const created = getUserById(id);
+  if (!created) {
+    throw new Error("Gagal membaca akun OAuth yang baru dibuat.");
+  }
+  return created;
+}
+
+// ============================================================================
+// SESSION REVOCATION
+// ============================================================================
+
+export function revokeSession(jti: string, expiresAt: number): void {
+  if (!jti) return;
+  const db = getDb();
+  const now = Math.floor(Date.now() / 1000);
+  db.prepare("DELETE FROM revoked_sessions WHERE expires_at < ?").run(now);
+  db.prepare(
+    "INSERT OR REPLACE INTO revoked_sessions (jti, expires_at) VALUES (?, ?)"
+  ).run(jti, expiresAt);
+}
+
+export function isSessionRevoked(jti: string | undefined): boolean {
+  if (!jti) return false;
+  const db = getDb();
+  const row = db
+    .prepare("SELECT 1 FROM revoked_sessions WHERE jti = ? LIMIT 1")
+    .get(jti);
+  return Boolean(row);
 }
 
 export function getDefaultDemoUser(): PublicUser | null {

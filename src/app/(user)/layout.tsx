@@ -1,20 +1,20 @@
 import { getCurrentUser } from "@/lib/auth";
-import { getDefaultDemoUser, getUserQuests } from "@/lib/db";
+import { getUserQuests } from "@/lib/db";
 import { UserShell } from "@/components/user/UserShell";
 import type { PublicUser } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-const FALLBACK_USER: PublicUser = {
+const GUEST_USER: PublicUser = {
   id: "guest",
-  username: "maya.lin",
-  display_name: "Maya Lin",
-  email: "maya@scrolio.app",
+  username: "tamu",
+  display_name: "Tamu",
+  email: "",
   avatar_url: "/images/scrolio-mascot.png",
   role: "user",
-  skill_level: "Intermediate",
-  total_xp: 1420,
-  current_streak: 5,
+  skill_level: "Beginner",
+  total_xp: 0,
+  current_streak: 0,
 };
 
 export default async function UserLayout({
@@ -23,9 +23,8 @@ export default async function UserLayout({
   children: React.ReactNode;
 }) {
   const sessionUser = await getCurrentUser();
-  const demoUser = sessionUser ? null : getDefaultDemoUser();
-  const activeUser = sessionUser || demoUser || FALLBACK_USER;
-  const quests = getUserQuests(activeUser.id);
+  const activeUser = sessionUser || GUEST_USER;
+  const quests = sessionUser ? getUserQuests(sessionUser.id) : [];
 
   return (
     <UserShell

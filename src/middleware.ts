@@ -1,18 +1,30 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "./lib/session-token";
 
+const PRIVATE_USER_PREFIXES = ["/quests", "/activity", "/settings", "/challenge"];
+
+function matchesPrefix(pathname: string, prefixes: string[]): boolean {
+  return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Allow admin login page and auth endpoints without admin session
-  if (pathname === "/admin/login" || pathname.startsWith("/api/auth/")) {
+  // Allow auth endpoints and login/register pages
+  if (
+    pathname === "/login" ||
+    pathname === "/register" ||
+    pathname === "/admin/login" ||
+    pathname.startsWith("/api/auth/")
+  ) {
     return NextResponse.next();
   }
 
   const isAdminPage = pathname === "/admin" || pathname.startsWith("/admin/");
   const isAdminApi = pathname.startsWith("/api/admin/");
+  const isPrivateUserPage = matchesPrefix(pathname, PRIVATE_USER_PREFIXES);
 
-  if (isAdminPage || isAdminApi) {
+  if (isAdminPage || isAdminApi || isPrivateUserPage) {
     const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
     const session = await verifySessionToken(token);
 
@@ -23,12 +35,13 @@ export async function middleware(request: NextRequest) {
           { status: 401 }
         );
       }
-      const loginUrl = new URL("/admin/login", request.url);
+      const loginPath = isAdminPage ? "/admin/login" : "/login";
+      const loginUrl = new URL(loginPath, request.url);
       loginUrl.searchParams.set("next", pathname);
       return NextResponse.redirect(loginUrl);
     }
 
-    if (session.role !== "admin") {
+    if ((isAdminPage || isAdminApi) && session.role !== "admin") {
       if (isAdminApi) {
         return NextResponse.json(
           { error: "Akses ditolak. Akun Anda tidak memiliki role admin." },
@@ -45,5 +58,12 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/api/admin/:path*"],
+  matcher: [
+    "/admin/:path*",
+    "/api/admin/:path*",
+    "/quests/:path*",
+    "/activity/:path*",
+    "/settings/:path*",
+    "/challenge/:path*",
+  ],
 };

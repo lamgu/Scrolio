@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME, signSessionToken, verifySessionToken, type SessionPayload } from "./session-token";
-import { getUserById } from "./db";
+import { getUserById, isSessionRevoked, revokeSession } from "./db";
 import type { PublicUser } from "./types";
 
 export function hashPassword(password: string): string {
@@ -27,6 +27,7 @@ export async function setSessionCookie(user: PublicUser): Promise<string> {
     email: user.email,
     username: user.username,
     role: user.role,
+    jti: crypto.randomUUID(),
   });
 
   const cookieStore = await cookies();
@@ -43,13 +44,30 @@ export async function setSessionCookie(user: PublicUser): Promise<string> {
 
 export async function clearSessionCookie(): Promise<void> {
   const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (token) {
+    const session = await verifySessionToken(token);
+    if (session?.jti) {
+      revokeSession(session.jti, session.exp);
+    }
+  }
+  cookieStore.set(SESSION_COOKIE_NAME, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 0,
+  });
   cookieStore.delete(SESSION_COOKIE_NAME);
 }
 
 export async function getCurrentSession(): Promise<SessionPayload | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  return verifySessionToken(token);
+  const session = await verifySessionToken(token);
+  if (!session) return null;
+  if (isSessionRevoked(session.jti)) return null;
+  return session;
 }
 
 export async function getCurrentUser(): Promise<PublicUser | null> {

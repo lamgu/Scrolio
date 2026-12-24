@@ -1,13 +1,16 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { LogIn, ShieldCheck, User } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
-import { getDefaultDemoUser } from "@/lib/db";
+import { LogoutButton } from "@/components/shared/LogoutButton";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
-  const sessionUser = await getCurrentUser();
-  const user = sessionUser || getDefaultDemoUser();
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/login?next=/settings");
+  }
 
   return (
     <div className="w-full max-w-[600px] mx-auto flex flex-col gap-6 pb-20 lg:pb-12">
@@ -20,51 +23,51 @@ export default async function SettingsPage() {
         </p>
       </div>
 
-      {user && (
-        <section className="rounded-[20px] border border-border-gray bg-pure-white p-5 flex flex-col gap-4">
-          <div className="flex items-center gap-3.5">
-            <img
-              src={user.avatar_url}
-              alt={user.display_name}
-              className="w-14 h-14 rounded-full object-cover border-2 border-primary-soft bg-warm-cream"
-            />
-            <div>
-              <h2 className="font-headline font-extrabold text-lg text-deep-charcoal">
-                {user.display_name}
-              </h2>
-              <p className="text-xs text-muted-ink">
-                @{user.username} • {user.email}
-              </p>
-              <div className="flex items-center gap-2 mt-1.5">
-                <span className="px-2.5 py-0.5 rounded-full bg-tertiary-soft text-mint-dark text-[11px] font-bold">
-                  Skill: {user.skill_level}
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-primary-soft text-primary-indigo text-[11px] font-bold">
-                  Role: {user.role}
-                </span>
-              </div>
+      <section className="rounded-[20px] border border-border-gray bg-pure-white p-5 flex flex-col gap-4">
+        <div className="flex items-center gap-3.5">
+          <img
+            src={user.avatar_url}
+            alt={user.display_name}
+            className="w-14 h-14 rounded-full object-cover border-2 border-primary-soft bg-warm-cream"
+          />
+          <div>
+            <h2 className="font-headline font-extrabold text-lg text-deep-charcoal">
+              {user.display_name}
+            </h2>
+            <p className="text-xs text-muted-ink">
+              @{user.username} • {user.email}
+            </p>
+            <div className="flex items-center gap-2 mt-1.5">
+              <span className="px-2.5 py-0.5 rounded-full bg-tertiary-soft text-mint-dark text-[11px] font-bold">
+                Skill: {user.skill_level}
+              </span>
+              <span className="px-2.5 py-0.5 rounded-full bg-primary-soft text-primary-indigo text-[11px] font-bold">
+                Role: {user.role}
+              </span>
             </div>
           </div>
+        </div>
 
-          <div className="grid sm:grid-cols-2 gap-3 pt-3 border-t border-border-gray">
-            <Link
-              href="/login"
-              className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-[14px] border border-border-gray bg-light-gray/60 hover:bg-warm-cream font-headline font-bold text-xs text-deep-charcoal transition-colors"
-            >
-              <LogIn className="w-4 h-4 text-primary-indigo" />
-              <span>{sessionUser ? "Ganti Akun Pengguna" : "Login Akun Pengguna"}</span>
-            </Link>
+        <div className="grid sm:grid-cols-3 gap-3 pt-3 border-t border-border-gray">
+          <Link
+            href="/login"
+            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-[14px] border border-border-gray bg-light-gray/60 hover:bg-warm-cream font-headline font-bold text-xs text-deep-charcoal transition-colors"
+          >
+            <LogIn className="w-4 h-4 text-primary-indigo" />
+            <span>Ganti Akun</span>
+          </Link>
 
-            <Link
-              href={user.role === "admin" ? "/admin" : "/admin/login"}
-              className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-[14px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-bold text-xs transition-colors"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>Buka Admin Dashboard</span>
-            </Link>
-          </div>
-        </section>
-      )}
+          <Link
+            href={user.role === "admin" ? "/admin" : "/admin/login"}
+            className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-[14px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-bold text-xs transition-colors"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>Admin Panel</span>
+          </Link>
+
+          <LogoutButton redirectTo="/login" />
+        </div>
+      </section>
 
       <section className="rounded-[20px] border border-border-gray bg-warm-cream p-5 flex items-start gap-3">
         <User className="w-5 h-5 text-primary-indigo shrink-0 mt-0.5" />

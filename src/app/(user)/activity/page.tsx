@@ -1,5 +1,9 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Clock, Sparkles } from "lucide-react";
+import { getCurrentUser } from "@/lib/auth";
+
+export const dynamic = "force-dynamic";
 
 const SAMPLE_HISTORY = [
   {
@@ -20,7 +24,11 @@ const SAMPLE_HISTORY = [
   },
 ];
 
-export default function ActivityPage() {
+export default async function ActivityPage() {
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/login?next=/activity");
+  }
   return (
     <div className="w-full max-w-[600px] mx-auto flex flex-col gap-6 pb-20 lg:pb-12">
       <div>
