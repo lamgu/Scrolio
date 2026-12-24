@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getUserEnergyState, getUserQuests } from "@/lib/db";
 import { UserShell } from "@/components/user/UserShell";
@@ -17,6 +18,7 @@ const GUEST_USER: PublicUser = {
   skill_level: "Beginner",
   total_xp: 0,
   current_streak: 0,
+  onboarding_completed: true,
 };
 
 function buildGuestEnergyState(): UserEnergyState {
@@ -40,6 +42,9 @@ export default async function UserLayout({
   children: React.ReactNode;
 }) {
   const sessionUser = await getCurrentUser();
+  if (sessionUser && !sessionUser.onboarding_completed) {
+    redirect("/onboarding");
+  }
   const rawUser = sessionUser || GUEST_USER;
   const activeUser: PublicUser = {
     ...rawUser,

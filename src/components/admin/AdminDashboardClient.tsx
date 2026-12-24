@@ -29,6 +29,7 @@ import { ContentFormModal } from "./ContentFormModal";
 import { AdminPreviewModal } from "./AdminPreviewModal";
 import { EnergyConfigModal } from "./EnergyConfigModal";
 import { MascotTrio } from "@/components/shared/ScrolioMascot";
+import { logoutSession } from "@/lib/auth-client";
 
 interface AdminDashboardClientProps {
   admin: PublicUser;
@@ -230,7 +231,7 @@ export function AdminDashboardClient({
   }
 
   async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
+    await logoutSession();
     router.push("/admin/login");
     router.refresh();
   }

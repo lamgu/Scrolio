@@ -20,8 +20,8 @@ export function seedDevelopmentData(db: DatabaseSync) {
 
   // 1. Seed Users (1 Regular Learner + 1 Admin)
   const insertUser = db.prepare(`
-    INSERT INTO users (id, username, display_name, email, password_hash, avatar_url, role, skill_level, total_xp, current_streak)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO users (id, username, display_name, email, password_hash, avatar_url, role, skill_level, total_xp, current_streak, onboarding_completed)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
   `);
 
   insertUser.run(
@@ -48,6 +48,19 @@ export function seedDevelopmentData(db: DatabaseSync) {
     "Advanced",
     3200,
     12
+  );
+
+  insertUser.run(
+    "usr_super_01",
+    "scrolio.superadmin",
+    "Super Admin Scrolio",
+    "superadmin@scrolio.app",
+    hashDevPassword("superadmin123"),
+    "/images/Jupi.svg",
+    "super_admin",
+    "Advanced",
+    5000,
+    30
   );
 
   // 2. Seed Daily Quests for demo learner

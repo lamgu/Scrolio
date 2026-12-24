@@ -84,7 +84,8 @@ export function LoginForm({ googleEnabled }: LoginFormProps) {
         return;
       }
 
-      router.push(nextPath);
+      const target = result.user.onboarding_completed ? nextPath : "/onboarding";
+      router.push(target);
       router.refresh();
     } finally {
       setSubmitting(false);

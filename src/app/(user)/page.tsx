@@ -1,5 +1,6 @@
 import { getCurrentUser } from "@/lib/auth";
 import { getUserProgressSnapshot, listContents } from "@/lib/db";
+import { canAccessAdmin } from "@/lib/rbac";
 import { DiscoverFeed } from "@/components/user/DiscoverFeed";
 import { resolveMascotAvatar } from "@/components/shared/ScrolioMascot";
 
@@ -23,6 +24,7 @@ export default async function DiscoverPage() {
       initialTotal={total}
       profileAvatar={resolveMascotAvatar(sessionUser?.avatar_url)}
       xpByMap={snapshot?.xpByMap}
+      canAccessAdminDashboard={Boolean(sessionUser && canAccessAdmin(sessionUser.role))}
     />
   );
 }

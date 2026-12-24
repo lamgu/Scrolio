@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getAdminStats, listCategories, listContents } from "@/lib/db";
+import { canAccessAdmin } from "@/lib/rbac";
 import { AdminDashboardClient } from "@/components/admin/AdminDashboardClient";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +12,7 @@ export default async function AdminDashboardPage() {
   if (!user) {
     redirect("/admin/login");
   }
-  if (user.role !== "admin") {
+  if (!canAccessAdmin(user.role)) {
     redirect("/admin/login?error=forbidden");
   }
 

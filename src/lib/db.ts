@@ -19,6 +19,7 @@ import type {
   XpTransactionRecord,
 } from "./types";
 import { seedDevelopmentData } from "./seed";
+import { normalizeUserRole } from "./rbac";
 import {
   LEARNING_MAP_IDS,
   LEARNING_MAPS,
@@ -47,7 +48,7 @@ import {
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "scrolio.db");
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 5;
 
 declare global {
   // eslint-disable-next-line no-var
@@ -77,6 +78,62 @@ function runMigrations(db: DatabaseSync) {
   db.exec(
     "CREATE INDEX IF NOT EXISTS idx_contents_status_sort ON contents(status, sort_order ASC, created_at DESC);"
   );
+
+  const userCols = db.prepare("PRAGMA table_info(users)").all() as {
+    name: string;
+  }[];
+  const userColNames = new Set(userCols.map((c) => c.name));
+  if (!userColNames.has("onboarding_completed")) {
+    db.exec(
+      "ALTER TABLE users ADD COLUMN onboarding_completed INTEGER NOT NULL DEFAULT 0;"
+    );
+    db.exec(
+      "UPDATE users SET onboarding_completed = 1 WHERE id IN ('usr_maya_01', 'usr_admin_01', 'usr_super_01');"
+    );
+  }
+
+  // Upgrade users.role CHECK constraint to include 'super_admin' if needed
+  const usersTableDef = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'")
+    .get() as { sql?: string } | undefined;
+  if (usersTableDef?.sql && !usersTableDef.sql.includes("'super_admin'")) {
+    db.exec("PRAGMA foreign_keys = OFF;");
+    db.exec("BEGIN;");
+    try {
+      db.exec(`
+        CREATE TABLE users_new (
+          id TEXT PRIMARY KEY,
+          username TEXT NOT NULL UNIQUE,
+          display_name TEXT NOT NULL,
+          email TEXT NOT NULL UNIQUE,
+          password_hash TEXT NOT NULL,
+          avatar_url TEXT NOT NULL DEFAULT '/images/scrolio-mascot.png',
+          role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin', 'super_admin')),
+          skill_level TEXT NOT NULL DEFAULT 'Beginner' CHECK (skill_level IN ('Beginner', 'Intermediate', 'Advanced')),
+          total_xp INTEGER NOT NULL DEFAULT 0,
+          current_streak INTEGER NOT NULL DEFAULT 0,
+          onboarding_completed INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        INSERT INTO users_new (
+          id, username, display_name, email, password_hash, avatar_url,
+          role, skill_level, total_xp, current_streak, onboarding_completed, created_at
+        )
+        SELECT
+          id, username, display_name, email, password_hash, avatar_url,
+          role, skill_level, total_xp, current_streak, onboarding_completed, created_at
+        FROM users;
+        DROP TABLE users;
+        ALTER TABLE users_new RENAME TO users;
+      `);
+      db.exec("COMMIT;");
+    } catch (err) {
+      db.exec("ROLLBACK;");
+      throw err;
+    } finally {
+      db.exec("PRAGMA foreign_keys = ON;");
+    }
+  }
 }
 
 function initSchema(db: DatabaseSync) {
@@ -91,10 +148,11 @@ function initSchema(db: DatabaseSync) {
       email TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
       avatar_url TEXT NOT NULL DEFAULT '/images/scrolio-mascot.png',
-      role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
+      role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin', 'super_admin')),
       skill_level TEXT NOT NULL DEFAULT 'Beginner' CHECK (skill_level IN ('Beginner', 'Intermediate', 'Advanced')),
       total_xp INTEGER NOT NULL DEFAULT 0,
       current_streak INTEGER NOT NULL DEFAULT 0,
+      onboarding_completed INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -352,10 +410,11 @@ function mapUserRow(row: Record<string, unknown>): PublicUser {
     display_name: String(row.display_name),
     email: String(row.email),
     avatar_url: String(row.avatar_url || "/images/Jupi.svg"),
-    role: row.role === "admin" ? "admin" : "user",
+    role: normalizeUserRole(row.role),
     skill_level: (progressLevel || String(row.skill_level || "Beginner")) as MainUserLevel,
     total_xp: xpSum,
     current_streak: Number(row.current_streak || 0),
+    onboarding_completed: Boolean(row.onboarding_completed),
   };
 }
 
@@ -559,6 +618,97 @@ export function findOrCreateOAuthUser(input: {
   return created;
 }
 
+function mapMainLevelToUserColumn(level: MainUserLevel): DifficultyLevel {
+  if (level === "Intermediate") return "Intermediate";
+  if (level === "Advanced" || level === "Expert") return "Advanced";
+  return "Beginner";
+}
+
+export class UsernameTakenError extends Error {
+  constructor() {
+    super("Username sudah digunakan oleh akun lain.");
+    this.name = "UsernameTakenError";
+  }
+}
+
+export function updateUserProfile(
+  userId: string,
+  patch: {
+    display_name?: string;
+    username?: string;
+    avatar_url?: string;
+    skill_level?: MainUserLevel;
+    onboarding_completed?: boolean;
+  }
+): PublicUser | null {
+  const db = getDb();
+  const existing = getUserById(userId);
+  if (!existing) return null;
+
+  if (patch.username !== undefined) {
+    const normalizedUsername = patch.username.trim().toLowerCase();
+    const conflict = db
+      .prepare(
+        "SELECT 1 FROM users WHERE lower(username) = lower(?) AND id != ? LIMIT 1"
+      )
+      .get(normalizedUsername, userId);
+    if (conflict) {
+      throw new UsernameTakenError();
+    }
+  }
+
+  const nextDisplayName =
+    patch.display_name !== undefined
+      ? patch.display_name.trim()
+      : existing.display_name;
+  const nextUsername =
+    patch.username !== undefined
+      ? patch.username.trim().toLowerCase()
+      : existing.username;
+  const nextAvatarUrl =
+    patch.avatar_url !== undefined ? patch.avatar_url.trim() : existing.avatar_url;
+  const nextSkillColumn =
+    patch.skill_level !== undefined
+      ? mapMainLevelToUserColumn(patch.skill_level)
+      : mapMainLevelToUserColumn(existing.skill_level);
+  const nextOnboarding =
+    patch.onboarding_completed !== undefined
+      ? patch.onboarding_completed
+        ? 1
+        : 0
+      : existing.onboarding_completed
+      ? 1
+      : 0;
+
+  db.prepare(
+    `UPDATE users
+     SET display_name = ?,
+         username = ?,
+         avatar_url = ?,
+         skill_level = ?,
+         onboarding_completed = ?
+     WHERE id = ?`
+  ).run(
+    nextDisplayName,
+    nextUsername,
+    nextAvatarUrl,
+    nextSkillColumn,
+    nextOnboarding,
+    userId
+  );
+
+  if (patch.skill_level !== undefined) {
+    ensureUserProgress(db, userId);
+    db.prepare(
+      `UPDATE user_progress
+       SET current_level = ?, updated_at = ?
+       WHERE user_id = ?`
+    ).run(patch.skill_level, new Date().toISOString(), userId);
+  }
+
+  return getUserById(userId);
+}
+
 // ============================================================================
 // SESSION REVOCATION
 // ============================================================================
@@ -676,7 +826,7 @@ export function listContents(filter: ListContentsFilter = {}): {
   const params: (string | number)[] = [];
 
   if (filter.adminAuthoredOnly) {
-    conditions.push("u.role = 'admin'");
+    conditions.push("u.role IN ('admin', 'super_admin')");
   }
 
   if (filter.status && filter.status !== "all") {
@@ -743,7 +893,7 @@ export function listContents(filter: ListContentsFilter = {}): {
 export function getContentById(id: string, requirePublishedAdmin = false): ContentItem | null {
   const db = getDb();
   const joinAndWhere = requirePublishedAdmin
-    ? "INNER JOIN users u ON u.id = c.created_by WHERE c.id = ? AND c.status = 'published' AND u.role = 'admin'"
+    ? "INNER JOIN users u ON u.id = c.created_by WHERE c.id = ? AND c.status = 'published' AND u.role IN ('admin', 'super_admin')"
     : "LEFT JOIN users u ON u.id = c.created_by WHERE c.id = ?";
 
   const row = db
@@ -1303,7 +1453,7 @@ export function getUserProgressSnapshot(userId: string): UserProgressSnapshot {
       `SELECT c.id
        FROM contents c
        INNER JOIN users u ON u.id = c.created_by
-       WHERE c.status = 'published' AND u.role = 'admin'
+       WHERE c.status = 'published' AND u.role IN ('admin', 'super_admin')
        ORDER BY c.sort_order ASC, c.created_at DESC
        LIMIT 24`
     )

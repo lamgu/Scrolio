@@ -3,7 +3,8 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME, signSessionToken, verifySessionToken, type SessionPayload } from "./session-token";
 import { getUserById, isSessionRevoked, revokeSession } from "./db";
-import type { PublicUser } from "./types";
+import { canAccessAdmin, isSuperAdminRole } from "./rbac";
+import type { PublicUser, UserRole } from "./types";
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -22,6 +23,15 @@ export function verifyPassword(password: string, storedHash: string): boolean {
 }
 
 export async function setSessionCookie(user: PublicUser): Promise<string> {
+  const cookieStore = await cookies();
+  const previousToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (previousToken) {
+    const previousSession = await verifySessionToken(previousToken);
+    if (previousSession?.jti) {
+      revokeSession(previousSession.jti, previousSession.exp);
+    }
+  }
+
   const token = await signSessionToken({
     sub: user.id,
     email: user.email,
@@ -30,7 +40,6 @@ export async function setSessionCookie(user: PublicUser): Promise<string> {
     jti: crypto.randomUUID(),
   });
 
-  const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -76,30 +85,46 @@ export async function getCurrentUser(): Promise<PublicUser | null> {
   return getUserById(session.sub);
 }
 
-export async function requireAdminApi(): Promise<
-  { ok: true; user: PublicUser } | { ok: false; response: NextResponse }
-> {
+async function requireAuthorizedApi(
+  predicate: (role: UserRole) => boolean,
+  unauthMessage: string,
+  forbiddenMessage: string
+): Promise<{ ok: true; user: PublicUser } | { ok: false; response: NextResponse }> {
   const session = await getCurrentSession();
   if (!session) {
     return {
       ok: false,
-      response: NextResponse.json(
-        { error: "Autentikasi diperlukan. Silakan login sebagai admin." },
-        { status: 401 }
-      ),
+      response: NextResponse.json({ error: unauthMessage }, { status: 401 }),
     };
   }
 
   const user = getUserById(session.sub);
-  if (!user || user.role !== "admin") {
+  if (!user || !predicate(user.role)) {
     return {
       ok: false,
-      response: NextResponse.json(
-        { error: "Akses ditolak. Halaman ini hanya untuk administrator." },
-        { status: 403 }
-      ),
+      response: NextResponse.json({ error: forbiddenMessage }, { status: 403 }),
     };
   }
 
   return { ok: true, user };
+}
+
+export async function requireAdminApi(): Promise<
+  { ok: true; user: PublicUser } | { ok: false; response: NextResponse }
+> {
+  return requireAuthorizedApi(
+    canAccessAdmin,
+    "Autentikasi diperlukan. Silakan login sebagai admin.",
+    "Akses ditolak. Halaman ini hanya untuk administrator."
+  );
+}
+
+export async function requireSuperAdminApi(): Promise<
+  { ok: true; user: PublicUser } | { ok: false; response: NextResponse }
+> {
+  return requireAuthorizedApi(
+    isSuperAdminRole,
+    "Autentikasi diperlukan. Silakan login sebagai Super Admin.",
+    "Akses ditolak. Fitur ini hanya untuk Super Admin."
+  );
 }

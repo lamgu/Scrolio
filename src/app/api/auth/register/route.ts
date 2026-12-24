@@ -39,7 +39,7 @@ export async function POST(request: Request) {
       {
         message: result.message,
         user: result.user,
-        redirectTo: "/",
+        redirectTo: result.user.onboarding_completed ? "/" : "/onboarding",
       },
       { status: 201 }
     );

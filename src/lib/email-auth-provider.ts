@@ -1,5 +1,6 @@
 import { createUser, getUserByEmail, getUserWithPasswordByEmail } from "./db";
 import { hashPassword, verifyPassword } from "./auth";
+import { canAccessAdmin } from "./rbac";
 import type { AuthOperationResult } from "./auth-providers";
 
 /**
@@ -22,7 +23,7 @@ export function authenticateWithEmail(input: {
     };
   }
 
-  if (input.requireAdmin && record.user.role !== "admin") {
+  if (input.requireAdmin && !canAccessAdmin(record.user.role)) {
     return {
       ok: false,
       status: 403,

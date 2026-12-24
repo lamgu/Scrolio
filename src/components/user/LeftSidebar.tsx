@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import type { PublicUser } from "@/lib/types";
 import { logoutSession } from "@/lib/auth-client";
+import { canAccessAdmin } from "@/lib/rbac";
 import {
   isOfficialMascotSvg,
   resolveMascotAvatar,
@@ -51,6 +52,8 @@ export function LeftSidebar({
 
   const resolvedAvatar = resolveMascotAvatar(user.avatar_url);
   const avatarIsSvg = isOfficialMascotSvg(resolvedAvatar);
+
+  const showAdminDashboard = isAuthenticated && canAccessAdmin(user.role);
 
   useEffect(() => {
     if (collapsed) setMenuOpen(false);
@@ -182,14 +185,16 @@ export function LeftSidebar({
                   <UserIcon className="w-3.5 h-3.5 text-muted-ink" />
                   <span>Profil</span>
                 </Link>
-                <Link
-                  href={user.role === "admin" ? "/admin" : "/admin/login"}
-                  onClick={() => setMenuOpen(false)}
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-xs font-medium text-primary-indigo hover:bg-primary-soft transition-colors"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>Admin Dashboard</span>
-                </Link>
+                {showAdminDashboard && (
+                  <Link
+                    href="/admin"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-xs font-medium text-primary-indigo hover:bg-primary-soft transition-colors"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>Admin Dashboard</span>
+                  </Link>
+                )}
                 {isAuthenticated ? (
                   <button
                     type="button"
@@ -254,16 +259,18 @@ export function LeftSidebar({
           </nav>
         </div>
 
-        {/* Bottom Admin Portal Shortcut */}
-        <div className="mt-6">
-          <Link
-            href={user.role === "admin" ? "/admin" : "/admin/login"}
-            className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-[12px] border border-border-gray text-xs font-semibold text-muted-ink hover:text-primary-indigo hover:border-primary-indigo/40 hover:bg-primary-soft/50 transition-colors"
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Admin Dashboard</span>
-          </Link>
-        </div>
+        {/* Bottom Admin Portal Shortcut (Admin & Super Admin only) */}
+        {showAdminDashboard && (
+          <div className="mt-6">
+            <Link
+              href="/admin"
+              className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-[12px] border border-border-gray text-xs font-semibold text-muted-ink hover:text-primary-indigo hover:border-primary-indigo/40 hover:bg-primary-soft/50 transition-colors"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Admin Dashboard</span>
+            </Link>
+          </div>
+        )}
       </div>
 
       {/* LAYER 2: Smooth Compact Icon Rail (cross-fades cleanly without DOM pop) */}
@@ -340,13 +347,15 @@ export function LeftSidebar({
           </nav>
         </div>
 
-        <Link
-          href={user.role === "admin" ? "/admin" : "/admin/login"}
-          title="Admin Dashboard"
-          className="w-11 h-11 rounded-[12px] border border-border-gray text-muted-ink hover:text-primary-indigo hover:border-primary-indigo/40 hover:bg-primary-soft/50 flex items-center justify-center transition-colors"
-        >
-          <ShieldCheck className="w-4 h-4" />
-        </Link>
+        {showAdminDashboard && (
+          <Link
+            href="/admin"
+            title="Admin Dashboard"
+            className="w-11 h-11 rounded-[12px] border border-border-gray text-muted-ink hover:text-primary-indigo hover:border-primary-indigo/40 hover:bg-primary-soft/50 flex items-center justify-center transition-colors"
+          >
+            <ShieldCheck className="w-4 h-4" />
+          </Link>
+        )}
       </div>
     </aside>
   );

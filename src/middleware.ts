@@ -1,7 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { canAccessAdmin } from "./lib/rbac";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "./lib/session-token";
 
-const PRIVATE_USER_PREFIXES = ["/quests", "/activity", "/settings", "/challenge"];
+const PRIVATE_USER_PREFIXES = [
+  "/quests",
+  "/activity",
+  "/settings",
+  "/challenge",
+  "/onboarding",
+];
 
 function matchesPrefix(pathname: string, prefixes: string[]): boolean {
   return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
@@ -41,7 +48,7 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(loginUrl);
     }
 
-    if ((isAdminPage || isAdminApi) && session.role !== "admin") {
+    if ((isAdminPage || isAdminApi) && !canAccessAdmin(session.role)) {
       if (isAdminApi) {
         return NextResponse.json(
           { error: "Akses ditolak. Akun Anda tidak memiliki role admin." },
@@ -65,5 +72,6 @@ export const config = {
     "/activity/:path*",
     "/settings/:path*",
     "/challenge/:path*",
+    "/onboarding/:path*",
   ],
 };
