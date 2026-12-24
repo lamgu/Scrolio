@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -14,15 +14,19 @@ import {
   Sparkles,
   Trophy,
   X,
+  Zap,
 } from "lucide-react";
 import type { DailyQuestItem, PublicUser } from "@/lib/types";
+import type { UserEnergyState } from "@/lib/energy";
 import { LeftSidebar } from "./LeftSidebar";
 import { RightSidebar } from "./RightSidebar";
+import { EnergyIndicator } from "@/components/shared/EnergyIndicator";
 
 interface UserShellProps {
   user: PublicUser;
   isAuthenticated: boolean;
   quests: DailyQuestItem[];
+  energy: UserEnergyState;
   children: React.ReactNode;
 }
 
@@ -34,14 +38,75 @@ const MOBILE_NAV = [
   { href: "/settings", label: "Profil", icon: Settings },
 ];
 
+const SCROLL_MIN_DEPTH_TO_COLLAPSE = 520;
+const SCROLL_DOWN_COLLAPSE_DISTANCE = 260;
+const SCROLL_UP_EXPAND_DISTANCE = 320;
+
 export function UserShell({
   user,
   isAuthenticated,
   quests,
+  energy,
   children,
 }: UserShellProps) {
   const pathname = usePathname();
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
+  const [scrollCollapsed, setScrollCollapsed] = useState(false);
+
+  const lastScrollYRef = useRef(0);
+  const downwardAccumRef = useRef(0);
+  const upwardAccumRef = useRef(0);
+
+  useEffect(() => {
+    lastScrollYRef.current = window.scrollY;
+
+    let rafId: number | null = null;
+
+    function handleScroll() {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        const currentY = Math.max(0, window.scrollY);
+        const delta = currentY - lastScrollYRef.current;
+        lastScrollYRef.current = currentY;
+
+        // Always expand smoothly when near the top of the page
+        if (currentY <= 80) {
+          downwardAccumRef.current = 0;
+          upwardAccumRef.current = 0;
+          setScrollCollapsed(false);
+          return;
+        }
+
+        if (delta > 1) {
+          // Scrolling down: require deliberate downward travel past the first post
+          upwardAccumRef.current = 0;
+          downwardAccumRef.current += delta;
+          if (
+            currentY > SCROLL_MIN_DEPTH_TO_COLLAPSE &&
+            downwardAccumRef.current >= SCROLL_DOWN_COLLAPSE_DISTANCE
+          ) {
+            downwardAccumRef.current = 0;
+            setScrollCollapsed(true);
+          }
+        } else if (delta < -1) {
+          // Scrolling up: require deliberate upward scroll before expanding
+          downwardAccumRef.current = 0;
+          upwardAccumRef.current += Math.abs(delta);
+          if (upwardAccumRef.current >= SCROLL_UP_EXPAND_DISTANCE) {
+            upwardAccumRef.current = 0;
+            setScrollCollapsed(false);
+          }
+        }
+      });
+    }
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   const completedQuests = quests.filter((q) => q.completed).length;
 
@@ -50,18 +115,21 @@ export function UserShell({
       {/* Mobile & Tablet Top Bar */}
       <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-2.5 border-b border-border-gray bg-pure-white/95 backdrop-blur-sm">
         <Link href="/" className="flex items-center gap-2">
-          <img
-            src="/images/scrolio-mascot.png"
-            alt="Scrolio"
-            className="w-8 h-8 rounded-full object-cover border border-border-gray bg-warm-cream"
-          />
+          <span className="w-8 h-8 rounded-full border border-border-gray bg-pure-white p-1 flex items-center justify-center shrink-0">
+            <img
+              src="/images/Jupi.svg"
+              alt="Jupi — Scrolio"
+              width={22}
+              height={26}
+              className="w-full h-full object-contain"
+            />
+          </span>
           <span className="font-headline font-extrabold text-xl text-primary-indigo tracking-tight">
             scrolio.
           </span>
         </Link>
 
         <div className="flex items-center gap-2">
-          {/* Compact Daily Progress Trigger */}
           <button
             type="button"
             onClick={() => setMobilePanelOpen((o) => !o)}
@@ -69,6 +137,11 @@ export function UserShell({
             aria-label="Buka panel Daily Streak dan Quests"
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-warm-cream border border-border-gray text-xs font-mono font-semibold text-deep-charcoal"
           >
+            <span className="inline-flex items-center gap-1 text-deep-charcoal">
+              <Zap className="w-3.5 h-3.5 fill-soft-yellow text-deep-charcoal" />
+              {energy.currentEnergy}/{energy.maxEnergy}
+            </span>
+            <span className="text-border-gray">|</span>
             <span className="inline-flex items-center gap-1 text-secondary-coral-dark">
               <Flame className="w-3.5 h-3.5 text-secondary-coral fill-secondary-coral/30" />
               {user.current_streak}d
@@ -107,6 +180,8 @@ export function UserShell({
             </button>
           </div>
 
+          <EnergyIndicator initialEnergy={energy} variant="card" />
+
           <div className="grid grid-cols-2 gap-2.5">
             <div className="rounded-[14px] bg-warm-cream border border-border-gray p-3">
               <div className="flex items-center gap-1.5 text-xs font-bold text-secondary-coral-dark">
@@ -116,7 +191,6 @@ export function UserShell({
               <p className="font-mono font-semibold text-base text-deep-charcoal mt-1 tabular-nums">
                 {user.current_streak} Hari
               </p>
-              <p className="text-[11px] text-muted-ink">5/7 hari minggu ini</p>
             </div>
 
             <div className="rounded-[14px] bg-primary-soft border border-primary-indigo/20 p-3">
@@ -127,14 +201,10 @@ export function UserShell({
               <p className="font-mono font-semibold text-base text-deep-charcoal mt-1 tabular-nums">
                 {user.total_xp.toLocaleString("id-ID")} XP
               </p>
-              <p className="text-[11px] text-muted-ink">{user.skill_level}</p>
             </div>
           </div>
 
           <div className="flex flex-col gap-2">
-            <span className="font-headline font-bold text-xs text-muted-ink">
-              Daily Quests ({completedQuests}/{quests.length})
-            </span>
             {quests.map((q) => {
               const pct = Math.min(100, Math.round((q.progress / q.target) * 100));
               return (
@@ -167,16 +237,27 @@ export function UserShell({
         </div>
       )}
 
-      {/* Desktop Left Sidebar — Profile & Navigation */}
-      <LeftSidebar user={user} isAuthenticated={isAuthenticated} />
+      {/* Desktop Left Sidebar — Profile & Navigation (auto-collapses smoothly on scroll) */}
+      <LeftSidebar
+        user={user}
+        isAuthenticated={isAuthenticated}
+        collapsed={scrollCollapsed}
+        onRequestExpand={() => setScrollCollapsed(false)}
+      />
 
       {/* Center Main Feed — Pure White */}
       <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-5 lg:py-6 bg-pure-white">
         {children}
       </main>
 
-      {/* Desktop Right Sidebar — Daily Streak & Quests */}
-      <RightSidebar user={user} quests={quests} />
+      {/* Desktop Right Sidebar — Energy, Daily Streak & Quests (auto-collapses smoothly on scroll) */}
+      <RightSidebar
+        user={user}
+        quests={quests}
+        energy={energy}
+        collapsed={scrollCollapsed}
+        onRequestExpand={() => setScrollCollapsed(false)}
+      />
 
       {/* Mobile Bottom Navigation */}
       <nav

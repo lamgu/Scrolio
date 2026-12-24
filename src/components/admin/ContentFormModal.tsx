@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle, Instagram, MessageSquare, Plus, Trash2, X } from "lucide-react";
+import {
+  AlertCircle,
+  Brain,
+  Instagram,
+  MessageSquare,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 import type {
   Category,
   ContentItem,
@@ -11,6 +19,12 @@ import type {
 } from "@/lib/types";
 import { parseInstagramUrl } from "@/lib/instagram";
 import { InstagramEmbed } from "@/components/shared/InstagramEmbed";
+import {
+  buildDefaultAssessmentConfig,
+  contentAssessmentConfigSchema,
+  type ContentAssessmentConfig,
+} from "@/lib/assessment-config";
+import { AssessmentConfigEditor } from "./AssessmentConfigEditor";
 
 interface ContentFormModalProps {
   open: boolean;
@@ -41,6 +55,10 @@ export function ContentFormModal({
   const [status, setStatus] = useState<ContentStatus>("draft");
   const [comments, setComments] = useState<SelectedComment[]>([]);
   const [questions, setQuestions] = useState<string[]>([]);
+  const [activeTab, setActiveTab] = useState<"content" | "assessment">("content");
+  const [assessmentConfig, setAssessmentConfig] =
+    useState<ContentAssessmentConfig>(() => buildDefaultAssessmentConfig());
+  const [loadingAssessment, setLoadingAssessment] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +66,7 @@ export function ContentFormModal({
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setActiveTab("content");
     if (editingItem) {
       setInstagramUrl(editingItem.instagram_url);
       setTitle(editingItem.title);
@@ -61,6 +80,24 @@ export function ContentFormModal({
       setStatus(editingItem.status);
       setComments(editingItem.selected_comments || []);
       setQuestions(editingItem.challenge_questions || []);
+      setAssessmentConfig(
+        buildDefaultAssessmentConfig({
+          title: editingItem.title,
+          context: editingItem.context,
+        })
+      );
+      setLoadingAssessment(true);
+      fetch(`/api/admin/contents/${editingItem.id}/assessment`, {
+        cache: "no-store",
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.config) {
+            setAssessmentConfig(data.config);
+          }
+        })
+        .catch(() => {})
+        .finally(() => setLoadingAssessment(false));
     } else {
       setInstagramUrl("");
       setTitle("");
@@ -74,6 +111,7 @@ export function ContentFormModal({
       setStatus("draft");
       setComments([{ author: "", text: "", perspective: "" }]);
       setQuestions([]);
+      setAssessmentConfig(buildDefaultAssessmentConfig());
     }
   }, [open, editingItem, categories, nextSortOrder]);
 
@@ -146,6 +184,32 @@ export function ContentFormModal({
       challenge_questions: cleanQuestions,
     };
 
+    const cleanAssessment: ContentAssessmentConfig = {
+      questions: assessmentConfig.questions.map((q) => ({
+        ...q,
+        question: q.question.trim(),
+        instructions: q.instructions.trim(),
+        expectedAnswer: q.expectedAnswer.trim(),
+        keyPoints: q.keyPoints.map((s) => s.trim()).filter(Boolean),
+        alternativeAnswers: q.alternativeAnswers
+          .map((s) => s.trim())
+          .filter(Boolean),
+      })),
+      rubrics: assessmentConfig.rubrics,
+    };
+
+    const parsedAssessment =
+      contentAssessmentConfigSchema.safeParse(cleanAssessment);
+    if (!parsedAssessment.success) {
+      setActiveTab("assessment");
+      setError(
+        parsedAssessment.error.issues[0]?.message ||
+          "Pastikan seluruh rubrik penilaian AI memiliki total bobot tepat 100%."
+      );
+      setSubmitting(false);
+      return;
+    }
+
     try {
       const endpoint = editingItem
         ? `/api/admin/contents/${editingItem.id}`
@@ -164,7 +228,28 @@ export function ContentFormModal({
         return;
       }
 
-      onSaved(data.item, Boolean(editingItem));
+      const savedItem = data.item as ContentItem;
+      // Persist Admin-Defined AI Assessment Config (questions, expected answers, key points, 100% rubrics)
+      const assessRes = await fetch(
+        `/api/admin/contents/${savedItem.id}/assessment`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ config: parsedAssessment.data }),
+        }
+      );
+
+      if (!assessRes.ok) {
+        const assessErr = await assessRes.json().catch(() => ({}));
+        setActiveTab("assessment");
+        setError(
+          assessErr?.error ||
+            "Konten tersimpan, tetapi konfigurasi penilaian AI gagal disimpan."
+        );
+        return;
+      }
+
+      onSaved(savedItem, Boolean(editingItem));
     } catch {
       setError("Terjadi kesalahan koneksi saat menyimpan konten.");
     } finally {
@@ -184,8 +269,8 @@ export function ContentFormModal({
         className="w-full max-w-5xl max-h-[92vh] overflow-hidden rounded-[24px] bg-pure-white border border-border-gray shadow-xl flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-border-gray flex items-center justify-between gap-3">
+        {/* Modal Header + Clean 2-Tab Switcher */}
+        <div className="px-6 py-4 border-b border-border-gray flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2
               id="content-form-title"
@@ -193,18 +278,44 @@ export function ContentFormModal({
             >
               {editingItem ? "Edit Konten Discover" : "Tambah Konten Baru"}
             </h2>
-            <p className="text-xs text-muted-ink">
-              Tentukan URL Instagram, urutan feed, konteks, dan komentar pilihan Admin.
-            </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup form"
-            className="w-9 h-9 rounded-full bg-light-gray hover:bg-primary-soft text-muted-ink hover:text-deep-charcoal flex items-center justify-center"
-          >
-            <X className="w-4 h-4" />
-          </button>
+
+          <div className="flex items-center gap-2">
+            <div className="inline-flex p-1 rounded-[12px] bg-light-gray border border-border-gray">
+              <button
+                type="button"
+                onClick={() => setActiveTab("content")}
+                className={`px-3 py-1.5 rounded-[9px] font-headline font-bold text-xs transition-colors ${
+                  activeTab === "content"
+                    ? "bg-pure-white text-deep-charcoal shadow-xs"
+                    : "text-muted-ink hover:text-deep-charcoal"
+                }`}
+              >
+                Detail Konten
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("assessment")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] font-headline font-bold text-xs transition-colors ${
+                  activeTab === "assessment"
+                    ? "bg-primary-indigo text-pure-white shadow-xs"
+                    : "text-muted-ink hover:text-deep-charcoal"
+                }`}
+              >
+                <Brain className="w-3.5 h-3.5" />
+                <span>Penilaian AI</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup form"
+              className="w-9 h-9 rounded-full bg-light-gray hover:bg-primary-soft text-muted-ink hover:text-deep-charcoal flex items-center justify-center"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Scrollable Two-Column Content */}
@@ -212,7 +323,7 @@ export function ContentFormModal({
           onSubmit={handleSubmit}
           className="flex-1 overflow-y-auto grid lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-border-gray"
         >
-          {/* Left: Form Inputs */}
+          {/* Left: Form Inputs or Admin Assessment Configurator */}
           <div className="lg:col-span-7 p-6 flex flex-col gap-4">
             {error && (
               <div className="rounded-[12px] border border-secondary-coral/40 bg-secondary-soft px-3.5 py-2.5 flex items-start gap-2 text-xs text-deep-charcoal">
@@ -220,6 +331,20 @@ export function ContentFormModal({
                 <span>{error}</span>
               </div>
             )}
+
+            {activeTab === "assessment" ? (
+              loadingAssessment ? (
+                <div className="py-12 text-center text-xs text-muted-ink">
+                  Memuat konfigurasi penilaian AI...
+                </div>
+              ) : (
+                <AssessmentConfigEditor
+                  config={assessmentConfig}
+                  onChange={setAssessmentConfig}
+                />
+              )
+            ) : (
+              <>
 
             {/* Instagram Post URL */}
             <div className="flex flex-col gap-1.5">
@@ -535,6 +660,8 @@ export function ContentFormModal({
                 </div>
               )}
             </div>
+              </>
+            )}
 
             {/* Form Footer Buttons */}
             <div className="flex items-center justify-end gap-2.5 pt-2">

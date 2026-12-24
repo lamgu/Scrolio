@@ -1,0 +1,99 @@
+"use client";
+
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import { AnswerTextarea } from "./AnswerTextarea";
+
+interface QuestionCardProps {
+  questionIndex: 1 | 2;
+  prompt: string;
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+  accent: "indigo" | "coral";
+  backLabel: string;
+  continueLabel: string;
+  onBack: () => void;
+  onContinue: () => void;
+}
+
+/**
+ * Clean Question Body inside the unified physical Stage Card.
+ */
+export function QuestionCard({
+  questionIndex,
+  prompt,
+  placeholder,
+  value,
+  onChange,
+  accent,
+  backLabel,
+  continueLabel,
+  onBack,
+  onContinue,
+}: QuestionCardProps) {
+  const dotActive =
+    accent === "coral" ? "bg-secondary-coral w-6" : "bg-primary-indigo w-6";
+
+  const primaryBtn =
+    accent === "coral"
+      ? "bg-secondary-coral hover:bg-secondary-coral-dark text-deep-charcoal border-secondary-coral-dark"
+      : "bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white border-primary-indigo-dark";
+
+  return (
+    <div
+      key={`question-${questionIndex}`}
+      className="flex flex-col gap-5 animate-question-in"
+    >
+      {/* Concise Prompt + Minimal 2-Dot Indicator */}
+      <div className="flex items-start justify-between gap-4">
+        <label
+          htmlFor={`challenge-q-${questionIndex}`}
+          className="font-headline font-extrabold text-lg sm:text-xl text-deep-charcoal leading-snug block"
+        >
+          {prompt}
+        </label>
+
+        <div className="flex items-center gap-1.5 pt-2 shrink-0" aria-hidden="true">
+          {[1, 2].map((i) => (
+            <span
+              key={i}
+              className={`h-2 rounded-full transition-all duration-300 ${
+                i === questionIndex ? dotActive : "w-2 bg-border-gray"
+              }`}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Answer Input */}
+      <AnswerTextarea
+        id={`challenge-q-${questionIndex}`}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        accent={accent}
+      />
+
+      {/* Navigation Buttons */}
+      <div className="pt-1 flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-2 px-4 py-3 rounded-[14px] border border-border-gray bg-pure-white hover:bg-warm-cream text-sm font-headline font-bold text-deep-charcoal transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4 text-muted-ink" />
+          <span>{backLabel}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onContinue}
+          className={`inline-flex items-center gap-2 px-5 sm:px-6 py-3 rounded-[14px] font-headline font-extrabold text-sm border-b-4 active:translate-y-0.5 transition-all ${primaryBtn}`}
+        >
+          <span>{continueLabel}</span>
+          <ArrowRight className="w-4 h-4" />
+        </button>
+      </div>
+    </div>
+  );
+}

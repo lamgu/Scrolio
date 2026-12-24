@@ -21,9 +21,380 @@
   scrollbar-width: none;
 }
 
+@keyframes scrolio-arrow-glide-left {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-6px, 0, 0);
+  }
+}
+
+.scrolio-arrow-glide {
+  animation: scrolio-arrow-glide-left 1.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes scrolio-question-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-question-in {
+  animation: scrolio-question-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes scrolio-slide-in-left {
+  from {
+    opacity: 0;
+    transform: translate3d(-44px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-slide-in-left {
+  animation: scrolio-slide-in-left 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes scrolio-reward-pop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-reward-pop {
+  animation: scrolio-reward-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes scrolio-celebrate-bounce {
+  0% {
+    opacity: 0;
+    transform: scale(0.75) translate3d(0, 18px, 0);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.05) translate3d(0, -4px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.animate-celebrate-bounce {
+  animation: scrolio-celebrate-bounce 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes scrolio-confetti-float {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.4) rotate(0deg);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--tx, 0px), var(--ty, -64px), 0) scale(1.05) rotate(var(--rot, 120deg));
+  }
+}
+
+.animate-confetti-piece {
+  animation: scrolio-confetti-float 1500ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes scrolio-float-bob {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+.animate-float-bob {
+  animation: scrolio-float-bob 2.2s ease-in-out infinite;
+}
+
+@keyframes scrolio-node-halo {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 0.2;
+  }
+}
+
+.animate-node-halo {
+  animation: scrolio-node-halo 2.4s ease-in-out infinite;
+}
+
+/* ==========================================================================
+   SCROLIO OFFICIAL MASCOT SIGNATURE MOTION SYSTEM
+   Small Motion, Strong Personality — transform & opacity only (zero layout shift)
+   ========================================================================== */
+
+/* --- JUPI (Purple Thumb — Speaking: Supportive, Confident, Friendly) --- */
+@keyframes scrolio-jupi-idle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  40% {
+    transform: translate3d(0, -4px, 0) rotate(-2.5deg);
+  }
+  72% {
+    transform: translate3d(0, -2px, 0) rotate(2deg);
+  }
+}
+
+@keyframes scrolio-jupi-start {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  28% {
+    transform: translate3d(0, 3px, 0) rotate(-5deg) scale(0.96);
+  }
+  68% {
+    transform: translate3d(0, -6px, 0) rotate(4deg) scale(1.05);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes scrolio-jupi-welldone {
+  0% {
+    transform: translate3d(0, 2px, 0) rotate(-6deg) scale(0.94);
+  }
+  38% {
+    transform: translate3d(0, -10px, 0) rotate(8deg) scale(1.08);
+  }
+  65% {
+    transform: translate3d(0, -2px, 0) rotate(-3deg) scale(0.99);
+  }
+  84% {
+    transform: translate3d(0, -4px, 0) rotate(2deg) scale(1.02);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes scrolio-jupi-achievement {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  35% {
+    transform: translate3d(0, -9px, 0) rotate(-9deg) scale(1.07);
+  }
+  70% {
+    transform: translate3d(0, -5px, 0) rotate(7deg) scale(1.04);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+/* --- TILO (Yellow Index Finger — Understanding: Curious, Observant, Smart) --- */
+@keyframes scrolio-tilo-idle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  30% {
+    transform: translate3d(-2px, -1.5px, 0) rotate(-3deg);
+  }
+  68% {
+    transform: translate3d(2.5px, -2px, 0) rotate(3deg);
+  }
+}
+
+@keyframes scrolio-tilo-start {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  35% {
+    transform: translate3d(4px, -3px, 0) rotate(6deg) scale(1.04);
+  }
+  70% {
+    transform: translate3d(1px, -1px, 0) rotate(2deg) scale(1.01);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes scrolio-tilo-progress {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  42% {
+    transform: translate3d(0, -8px, 0) rotate(4deg) scale(1.05);
+  }
+  75% {
+    transform: translate3d(0, -1px, 0) rotate(-1.5deg) scale(0.99);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes scrolio-tilo-welldone {
+  0% {
+    transform: translate3d(0, 2px, 0) rotate(0deg) scale(0.95);
+  }
+  35% {
+    transform: translate3d(0, -9px, 0) rotate(-6deg) scale(1.06);
+  }
+  68% {
+    transform: translate3d(0, -3px, 0) rotate(5deg) scale(1.02);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+/* --- BIBI (Coral Brain — Analyzing: Intelligent, Thoughtful, Analytical) --- */
+@keyframes scrolio-bibi-idle {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1, 1);
+  }
+  45% {
+    transform: translate3d(0, -3.5px, 0) scale(1.025, 0.975);
+  }
+  75% {
+    transform: translate3d(0, -1.5px, 0) scale(0.985, 1.02);
+  }
+}
+
+@keyframes scrolio-bibi-start {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  40% {
+    transform: translate3d(0, -3px, 0) scale(1.07, 0.96) rotate(-4deg);
+  }
+  74% {
+    transform: translate3d(0, -2px, 0) scale(0.99, 1.03) rotate(3deg);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes scrolio-bibi-progress {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  30% {
+    transform: translate3d(0, 1px, 0) scale(1.06, 0.94);
+  }
+  65% {
+    transform: translate3d(0, -6px, 0) scale(0.98, 1.04);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes scrolio-bibi-welldone {
+  0% {
+    transform: translate3d(0, 2px, 0) scale(0.94);
+  }
+  38% {
+    transform: translate3d(0, -8px, 0) scale(1.07, 0.96);
+  }
+  70% {
+    transform: translate3d(0, -2px, 0) scale(0.99, 1.03);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.scrolio-mascot-anim {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center bottom;
+  will-change: transform;
+}
+
+.scrolio-jupi-idle {
+  animation: scrolio-jupi-idle 3.4s ease-in-out infinite;
+}
+.scrolio-jupi-start {
+  animation: scrolio-jupi-start 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.scrolio-jupi-progress {
+  animation: scrolio-jupi-start 580ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.scrolio-jupi-welldone {
+  animation: scrolio-jupi-welldone 950ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.scrolio-jupi-achievement {
+  animation: scrolio-jupi-achievement 920ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.scrolio-tilo-idle {
+  animation: scrolio-tilo-idle 3.8s ease-in-out infinite;
+}
+.scrolio-tilo-start {
+  animation: scrolio-tilo-start 580ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.scrolio-tilo-progress {
+  animation: scrolio-tilo-progress 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.scrolio-tilo-welldone {
+  animation: scrolio-tilo-welldone 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.scrolio-tilo-achievement {
+  animation: scrolio-tilo-welldone 920ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.scrolio-bibi-idle {
+  animation: scrolio-bibi-idle 3.6s ease-in-out infinite;
+}
+.scrolio-bibi-start {
+  animation: scrolio-bibi-start 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.scrolio-bibi-progress {
+  animation: scrolio-bibi-progress 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.scrolio-bibi-welldone {
+  animation: scrolio-bibi-welldone 920ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.scrolio-bibi-achievement {
+  animation: scrolio-bibi-welldone 940ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Respect accessibility preference cleanly (static calm presentation, zero blinking) */
 @media (prefers-reduced-motion: reduce) {
-  * {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+  .scrolio-mascot-anim,
+  .animate-confetti-piece,
+  .animate-float-bob,
+  .animate-node-halo {
+    animation: none !important;
   }
 }

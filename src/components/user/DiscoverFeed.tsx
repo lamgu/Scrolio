@@ -1,17 +1,20 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, RefreshCw, ShieldCheck } from "lucide-react";
+import { AlertCircle, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import type { ContentItem } from "@/lib/types";
+import type { LearningMapId } from "@/lib/progression";
 import { CompetencyStories } from "./CompetencyStories";
 import { FeedCard } from "./FeedCard";
 import { CommentsModal } from "./CommentsModal";
+import { AnimatedMascotTrio } from "@/components/shared/AnimatedMascot";
 
 interface DiscoverFeedProps {
   initialContents: ContentItem[];
   initialTotal: number;
   profileAvatar?: string;
+  xpByMap?: Record<LearningMapId, number>;
 }
 
 const FEED_BATCH_SIZE = 3;
@@ -20,6 +23,7 @@ export function DiscoverFeed({
   initialContents,
   initialTotal,
   profileAvatar,
+  xpByMap,
 }: DiscoverFeedProps) {
   const [items, setItems] = useState<ContentItem[]>(initialContents);
   const [total, setTotal] = useState<number>(initialTotal);
@@ -28,7 +32,14 @@ export function DiscoverFeed({
   const [activeCommentsItem, setActiveCommentsItem] =
     useState<ContentItem | null>(null);
 
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const fetchingRef = useRef(false);
+
+  const hasMore = items.length < total;
+
   const loadMore = useCallback(async () => {
+    if (fetchingRef.current || items.length >= total) return;
+    fetchingRef.current = true;
     setLoadingMore(true);
     setError(null);
 
@@ -44,23 +55,47 @@ export function DiscoverFeed({
         throw new Error("Gagal memuat feed.");
       }
       const data = await res.json();
-      setItems((prev) => [...prev, ...data.items]);
+      setItems((prev) => {
+        const existingIds = new Set(prev.map((p) => p.id));
+        const fresh = (data.items as ContentItem[]).filter(
+          (item) => !existingIds.has(item.id)
+        );
+        return [...prev, ...fresh];
+      });
       setTotal(data.total ?? items.length + data.items.length);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Terjadi kesalahan saat memuat feed."
       );
     } finally {
+      fetchingRef.current = false;
       setLoadingMore(false);
     }
-  }, [items.length]);
+  }, [items.length, total]);
 
-  const hasMore = items.length < total;
+  // Automatic infinite scroll when reaching the bottom sentinel
+  useEffect(() => {
+    if (!hasMore) return;
+    const sentinel = sentinelRef.current;
+    if (!sentinel || typeof IntersectionObserver === "undefined") return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          loadMore();
+        }
+      },
+      { rootMargin: "320px 0px" }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMore, loadMore]);
 
   return (
     <div className="w-full max-w-[540px] mx-auto flex flex-col gap-5 pb-20 lg:pb-12">
       {/* Compact Story Row (Cari Kasus + 3 Competency Shortcuts) */}
-      <CompetencyStories profileAvatar={profileAvatar} />
+      <CompetencyStories profileAvatar={profileAvatar} xpByMap={xpByMap} />
 
       {/* Error State */}
       {error && (
@@ -82,14 +117,8 @@ export function DiscoverFeed({
 
       {/* Feed Content */}
       {items.length === 0 ? (
-        <div className="rounded-[20px] border border-border-gray bg-pure-white shadow-card p-8 text-center flex flex-col items-center gap-3">
-          <img
-            src="/images/scrolio-mascot.png"
-            alt="Scrolio"
-            width={72}
-            height={72}
-            className="w-18 h-18 rounded-full object-cover bg-warm-cream border border-border-gray"
-          />
+        <div className="rounded-[20px] border border-border-gray bg-pure-white shadow-card p-8 text-center flex flex-col items-center gap-4">
+          <AnimatedMascotTrio size="sm" motion="idle" />
           <h3 className="font-headline font-extrabold text-base text-deep-charcoal">
             Belum ada postingan
           </h3>
@@ -108,19 +137,22 @@ export function DiscoverFeed({
               key={item.id}
               item={item}
               index={idx}
+              isCommentsOpen={activeCommentsItem?.id === item.id}
               onOpenComments={(selected) => setActiveCommentsItem(selected)}
             />
           ))}
 
+          {/* Automatic Infinite Scroll Sentinel */}
           {hasMore && (
-            <button
-              type="button"
-              onClick={loadMore}
-              disabled={loadingMore}
-              className="w-full py-3 rounded-[14px] border border-border-gray bg-pure-white hover:bg-primary-soft/50 text-sm font-headline font-bold text-primary-indigo transition-colors disabled:opacity-60"
+            <div
+              ref={sentinelRef}
+              aria-hidden="true"
+              className="py-5 flex items-center justify-center"
             >
-              {loadingMore ? "Memuat..." : "Muat lainnya"}
-            </button>
+              {loadingMore && (
+                <Loader2 className="w-5 h-5 text-primary-indigo animate-spin" />
+              )}
+            </div>
           )}
         </div>
       )}

@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ArrowRight, Lock, Mail, ShieldCheck } from "lucide-react";
+import { MascotTrio } from "@/components/shared/ScrolioMascot";
 
 export default function UserLoginPage() {
   const router = useRouter();
@@ -23,7 +24,7 @@ export default function UserLoginPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password, requireAdmin: false }),
       });
-
+  
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Login gagal. Periksa kembali kredensial Anda.");
@@ -45,13 +46,7 @@ export default function UserLoginPage() {
       <div className="w-full max-w-md rounded-[24px] border border-border-gray bg-pure-white shadow-card p-7 flex flex-col gap-6">
         {/* Brand Header */}
         <div className="flex flex-col items-center text-center gap-3">
-          <div className="w-16 h-16 rounded-full bg-warm-cream border-2 border-primary-soft p-1">
-            <img
-              src="/images/scrolio-mascot.png"
-              alt="Scrolio Mascot"
-              className="w-full h-full rounded-full object-cover"
-            />
-          </div>
+          <MascotTrio size="sm" />
           <div>
             <h1 className="font-headline font-extrabold text-2xl text-primary-indigo tracking-tight">
               scrolio.
