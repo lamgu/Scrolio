@@ -22,10 +22,13 @@ import {
   Tag,
   Trash2,
   X,
+  Zap,
 } from "lucide-react";
 import type { AdminStats, Category, ContentItem, PublicUser } from "@/lib/types";
 import { ContentFormModal } from "./ContentFormModal";
 import { AdminPreviewModal } from "./AdminPreviewModal";
+import { EnergyConfigModal } from "./EnergyConfigModal";
+import { MascotTrio } from "@/components/shared/ScrolioMascot";
 
 interface AdminDashboardClientProps {
   admin: PublicUser;
@@ -55,6 +58,7 @@ export function AdminDashboardClient({
   const [deleteTarget, setDeleteTarget] = useState<ContentItem | null>(null);
 
   const [catModalOpen, setCatModalOpen] = useState(false);
+  const [energyModalOpen, setEnergyModalOpen] = useState(false);
   const [newCatName, setNewCatName] = useState("");
   const [newCatDesc, setNewCatDesc] = useState("");
   const [catSubmitting, setCatSubmitting] = useState(false);
@@ -257,13 +261,11 @@ export function AdminDashboardClient({
       <header className="sticky top-0 z-30 bg-pure-white border-b border-border-gray">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-[12px] bg-primary-indigo flex items-center justify-center border-b-2 border-secondary-coral">
+            <div className="w-9 h-9 rounded-[12px] bg-pure-white border border-primary-indigo/25 flex items-center justify-center p-1 shadow-xs">
               <img
-                src="/images/scrolio-mascot.png"
+                src="/images/Jupi.svg"
                 alt="Scrolio"
-                width={28}
-                height={28}
-                className="w-7 h-7 rounded-full object-cover bg-pure-white"
+                className="w-full h-full object-contain"
               />
             </div>
             <div>
@@ -408,6 +410,15 @@ export function AdminDashboardClient({
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
+                onClick={() => setEnergyModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[12px] border border-border-gray bg-warning-soft/70 hover:bg-warning-soft text-xs font-headline font-bold text-deep-charcoal transition-colors"
+              >
+                <Zap className="w-3.5 h-3.5 fill-soft-yellow" />
+                <span>Energi</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setCatModalOpen(true)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-[12px] border border-border-gray bg-pure-white hover:bg-warm-cream text-xs font-headline font-bold text-deep-charcoal transition-colors"
               >
@@ -490,13 +501,7 @@ export function AdminDashboardClient({
           {/* Content Table */}
           {filteredContents.length === 0 ? (
             <div className="p-12 text-center flex flex-col items-center gap-3">
-              <img
-                src="/images/scrolio-mascot.png"
-                alt="Scrolio"
-                width={64}
-                height={64}
-                className="w-16 h-16 rounded-full object-cover bg-warm-cream border border-border-gray"
-              />
+              <MascotTrio size="sm" />
               <div>
                 <p className="font-headline font-bold text-base text-deep-charcoal">
                   {contents.length === 0
@@ -788,6 +793,17 @@ export function AdminDashboardClient({
           </form>
         </div>
       )}
+
+      {/* Admin Energy System Configuration Modal */}
+      <EnergyConfigModal
+        open={energyModalOpen}
+        onClose={() => setEnergyModalOpen(false)}
+        onSaved={(cfg) =>
+          showToast(
+            `Pengaturan energi tersimpan (Max ${cfg.maxEnergy}, Biaya ${cfg.challengeCost}, Pulih ${cfg.recoveryIntervalMinutes} menit).`
+          )
+        }
+      />
 
       {/* Delete Confirmation Modal */}
       {deleteTarget && (

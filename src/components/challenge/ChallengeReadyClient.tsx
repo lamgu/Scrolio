@@ -1,0 +1,873 @@
+"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ChevronDown,
+  Clock,
+  CornerDownLeft,
+  Loader2,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Sparkles,
+  Zap,
+} from "lucide-react";
+import type {
+  ChallengeSessionRecord,
+  CompetencyAssessmentResult,
+  ContentItem,
+} from "@/lib/types";
+import type { ChallengeCompletionResult } from "@/lib/db";
+import type { ContentAssessmentConfig } from "@/lib/assessment-config";
+import type { UserEnergyState } from "@/lib/energy";
+import type { LearningMapId } from "@/lib/progression";
+import {
+  CHALLENGE_DURATION_BY_LEVEL,
+  CHALLENGE_LEVELS,
+  DEFAULT_CHALLENGE_LEVEL,
+  getSelectableLevels,
+  type ChallengeAnswers,
+  type ChallengeRecordingData,
+  type ChallengeUserLevel,
+} from "@/lib/challenge-config";
+import { ChallengeLayout } from "./ChallengeLayout";
+import { ChallengeProgress } from "./ChallengeProgress";
+import { StageUnderstanding } from "./StageUnderstanding";
+import { StagePerspectives } from "./StagePerspectives";
+import { StageSpeaking } from "./StageSpeaking";
+import { ChallengeCompleted } from "./ChallengeCompleted";
+import { AnimatedMascotTrio } from "@/components/shared/AnimatedMascot";
+import { EnergyIndicator } from "@/components/shared/EnergyIndicator";
+import { OutOfEnergyModal } from "@/components/shared/OutOfEnergyModal";
+import { soundManager } from "@/lib/sound";
+
+interface ChallengeReadyClientProps {
+  content: ContentItem;
+  initialLevel?: ChallengeUserLevel;
+  initialEnergy: UserEnergyState;
+  initialSession?: ChallengeSessionRecord | null;
+  assessmentConfig: ContentAssessmentConfig;
+  mapId?: LearningMapId;
+  nodeId?: string;
+}
+
+type ChallengePhase =
+  | "ready"
+  | "starting" // Beat 1: Stage 1 circle fills full Indigo on Ready screen before gliding up
+  | "stage1"
+  | "stage2"
+  | "stage3"
+  | "submitting"
+  | "completed";
+
+type ActiveStageKey = "stage1" | "stage2" | "stage3";
+
+type EvaluationFailure = {
+  code: string;
+  message: string;
+  canRetry: boolean;
+  canRefund: boolean;
+};
+
+type CompletedWithAiResult = ChallengeCompletionResult & {
+  assessmentResults?: CompetencyAssessmentResult[];
+  transcript?: string;
+};
+
+function createIdempotencyKey(sessionId: string): string {
+  const rand =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 10);
+  return `eval_${sessionId}_${rand}`;
+}
+
+export function ChallengeReadyClient({
+  content,
+  initialLevel = DEFAULT_CHALLENGE_LEVEL,
+  initialEnergy,
+  initialSession = null,
+  assessmentConfig,
+  mapId,
+  nodeId,
+}: ChallengeReadyClientProps) {
+  const router = useRouter();
+  const selectableLevels = getSelectableLevels(initialLevel);
+
+  const [selectedLevel, setSelectedLevel] = useState<ChallengeUserLevel>(
+    (initialSession?.selected_level as ChallengeUserLevel) || initialLevel
+  );
+  const [energy, setEnergy] = useState<UserEnergyState>(initialEnergy);
+  const [outOfEnergyOpen, setOutOfEnergyOpen] = useState(false);
+
+  const [sessionId, setSessionId] = useState<string | null>(
+    initialSession?.id || null
+  );
+  const [isResumableSession, setIsResumableSession] = useState<boolean>(
+    Boolean(initialSession)
+  );
+
+  const [phase, setPhase] = useState<ChallengePhase>("ready");
+  const [maxReachedStep, setMaxReachedStep] = useState<0 | 1 | 2 | 3>(
+    initialSession ? initialSession.stage_progress : 0
+  );
+
+  const [stage1Question, setStage1Question] = useState<1 | 2>(1);
+  const [stage2Question, setStage2Question] = useState<1 | 2>(1);
+
+  const durations = CHALLENGE_DURATION_BY_LEVEL[selectedLevel];
+  const [secondsLeft, setSecondsLeft] = useState<number>(durations.total * 60);
+
+  const [answers, setAnswers] = useState<ChallengeAnswers>(
+    initialSession?.answers || {
+      stage1Q1: "",
+      stage1Q2: "",
+      stage2Q1: "",
+      stage2Q2: "",
+    }
+  );
+
+  const [recording, setRecording] = useState<ChallengeRecordingData | null>(null);
+  const [completionResult, setCompletionResult] =
+    useState<CompletedWithAiResult | null>(null);
+  const [evalFailure, setEvalFailure] = useState<EvaluationFailure | null>(null);
+  const [refunding, setRefunding] = useState(false);
+
+  const evalIdempotencyKeyRef = useRef<string>("");
+  const startingLockRef = useRef<boolean>(false);
+  const stageSoundPlayedRef = useRef<Set<1 | 2>>(new Set());
+
+  // Precise, non-overlapping actual elapsed time tracker per stage (milliseconds)
+  const stageElapsedMsRef = useRef<Record<ActiveStageKey, number>>({
+    stage1: (initialSession?.stage1_duration_sec || 0) * 1000,
+    stage2: (initialSession?.stage2_duration_sec || 0) * 1000,
+    stage3: (initialSession?.stage3_duration_sec || 0) * 1000,
+  });
+  const activeStageTrackerRef = useRef<{
+    stage: ActiveStageKey;
+    startedAt: number;
+  } | null>(null);
+
+  const stepperContainerRef = useRef<HTMLDivElement>(null);
+  const previousStepperRectRef = useRef<DOMRect | null>(null);
+  const startTimerRef = useRef<number | null>(null);
+
+  // Extract Admin-configured questions for Stage 1 & Stage 2
+  const stage1CustomQuestions = [
+    assessmentConfig.questions.find((q) => q.id === "s1_q1"),
+    assessmentConfig.questions.find((q) => q.id === "s1_q2"),
+  ].map((q, idx) => ({
+    prompt: q?.question || (idx === 0 ? "Apa masalah utama dalam konten ini?" : "Mengapa masalah ini terjadi dan siapa yang terdampak?"),
+    placeholder: q?.placeholder || (idx === 0 ? "I think the main problem is..." : "I think this problem happens because..."),
+  }));
+
+  const stage2CustomQuestions = [
+    assessmentConfig.questions.find((q) => q.id === "s2_q1"),
+    assessmentConfig.questions.find((q) => q.id === "s2_q2"),
+  ].map((q, idx) => ({
+    prompt: q?.question || (idx === 0 ? "Bagaimana sudut pandang lain menanggapi masalah ini?" : "Bagaimana pendapatmu sendiri dan apa alasannya?"),
+    placeholder: q?.placeholder || (idx === 0 ? "From another perspective..." : "In my opinion..."),
+  }));
+
+  const transitionStageClock = useCallback((nextStage: ActiveStageKey | null) => {
+    const now = Date.now();
+    const current = activeStageTrackerRef.current;
+    if (current) {
+      const delta = Math.max(0, now - current.startedAt);
+      stageElapsedMsRef.current[current.stage] += delta;
+    }
+    if (nextStage) {
+      activeStageTrackerRef.current = { stage: nextStage, startedAt: now };
+    } else {
+      activeStageTrackerRef.current = null;
+    }
+  }, []);
+
+  // Quietly persist draft answers & stage durations to active challenge session
+  const persistDraftQuietly = useCallback(
+    (
+      activeSid: string | null,
+      stageProgress: 1 | 2 | 3,
+      currentAnswers: ChallengeAnswers
+    ) => {
+      if (!activeSid) return;
+      fetch("/api/challenges/session/draft", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId: activeSid,
+          stageProgress,
+          stageDurations: {
+            stage1Sec: Math.round(stageElapsedMsRef.current.stage1 / 1000),
+            stage2Sec: Math.round(stageElapsedMsRef.current.stage2 / 1000),
+            stage3Sec: Math.round(stageElapsedMsRef.current.stage3 / 1000),
+          },
+          answers: currentAnswers,
+        }),
+      }).catch(() => {});
+    },
+    []
+  );
+
+  const isLowerLevel =
+    CHALLENGE_LEVELS.indexOf(selectedLevel) <
+    CHALLENGE_LEVELS.indexOf(initialLevel);
+
+  const isInActiveStages =
+    phase === "stage1" || phase === "stage2" || phase === "stage3";
+  const isReadyLayout = phase === "ready" || phase === "starting";
+
+  // FLIP animation whenever the 3-circle container moves between Ready center and Stage page top
+  useLayoutEffect(() => {
+    const prevRect = previousStepperRectRef.current;
+    const el = stepperContainerRef.current;
+    if (!prevRect || !el) return;
+
+    previousStepperRectRef.current = null;
+    const nextRect = el.getBoundingClientRect();
+
+    const dx =
+      prevRect.left + prevRect.width / 2 - (nextRect.left + nextRect.width / 2);
+    const dy =
+      prevRect.top + prevRect.height / 2 - (nextRect.top + nextRect.height / 2);
+
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+
+    el.style.transition = "none";
+    el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+
+    el.getBoundingClientRect();
+    el.style.transition = "transform 620ms cubic-bezier(0.22, 1, 0.36, 1)";
+    el.style.transform = "translate3d(0, 0, 0)";
+
+    const cleanup = window.setTimeout(() => {
+      if (stepperContainerRef.current) {
+        stepperContainerRef.current.style.transition = "";
+        stepperContainerRef.current.style.transform = "";
+      }
+    }, 660);
+
+    return () => window.clearTimeout(cleanup);
+  }, [isReadyLayout]);
+
+  // Continuous countdown timer across Stage 1 -> Stage 2 -> Stage 3
+  useEffect(() => {
+    if (!isInActiveStages || secondsLeft <= 0) return;
+    const id = window.setInterval(() => {
+      setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isInActiveStages, secondsLeft]);
+
+  // Cleanup timers & recording object URL
+  useEffect(() => {
+    return () => {
+      if (startTimerRef.current !== null) {
+        window.clearTimeout(startTimerRef.current);
+      }
+      if (recording?.mediaUrl) {
+        URL.revokeObjectURL(recording.mediaUrl);
+      }
+    };
+  }, [recording]);
+
+  // Atomic Start / Resume Challenge Session (validates & deducts 1 energy ONLY once on server!)
+  const handleStart = useCallback(async () => {
+    if (phase !== "ready" || startingLockRef.current) return;
+    startingLockRef.current = true;
+    soundManager.unlockFromGesture();
+    setEvalFailure(null);
+
+    try {
+      const res = await fetch("/api/challenges/session/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          challengeId: content.id,
+          mapId,
+          nodeId,
+          selectedLevel,
+        }),
+      });
+
+      const data = await res.json();
+      if (data?.energy) {
+        setEnergy(data.energy);
+      }
+
+      if (res.status === 402 || data?.code === "OUT_OF_ENERGY") {
+        setOutOfEnergyOpen(true);
+        startingLockRef.current = false;
+        return;
+      }
+
+      if (!res.ok || !data?.session?.id) {
+        setEvalFailure({
+          code: "START_ERROR",
+          message: data?.error || "Gagal memulai sesi challenge.",
+          canRetry: true,
+          canRefund: false,
+        });
+        startingLockRef.current = false;
+        return;
+      }
+
+      const activeSession = data.session as ChallengeSessionRecord;
+      setSessionId(activeSession.id);
+      setIsResumableSession(true);
+      if (!evalIdempotencyKeyRef.current) {
+        evalIdempotencyKeyRef.current = createIdempotencyKey(activeSession.id);
+      }
+
+      // Restore any saved draft answers if resuming
+      if (data.resumed && activeSession.answers) {
+        setAnswers((prev) => ({
+          stage1Q1: prev.stage1Q1 || activeSession.answers.stage1Q1,
+          stage1Q2: prev.stage1Q2 || activeSession.answers.stage1Q2,
+          stage2Q1: prev.stage2Q1 || activeSession.answers.stage2Q1,
+          stage2Q2: prev.stage2Q2 || activeSession.answers.stage2Q2,
+        }));
+      }
+
+      setSecondsLeft(CHALLENGE_DURATION_BY_LEVEL[selectedLevel].total * 60);
+      setStage1Question(1);
+      // Play soft Challenge Start chime ONLY when a fresh challenge session actually begins
+      if (!data.resumed) {
+        soundManager.play("challengeStart");
+      } else {
+        soundManager.play("buttonTap");
+      }
+      setPhase("starting");
+
+      startTimerRef.current = window.setTimeout(() => {
+        startTimerRef.current = null;
+        if (stepperContainerRef.current) {
+          previousStepperRectRef.current =
+            stepperContainerRef.current.getBoundingClientRect();
+        }
+        const targetStage: ActiveStageKey =
+          data.resumed && activeSession.stage_progress === 3
+            ? "stage3"
+            : data.resumed && activeSession.stage_progress === 2
+            ? "stage2"
+            : "stage1";
+        transitionStageClock(targetStage);
+        setMaxReachedStep((prev) =>
+          Math.max(prev, activeSession.stage_progress) as 0 | 1 | 2 | 3
+        );
+        setPhase(targetStage);
+        startingLockRef.current = false;
+      }, 520);
+    } catch {
+      setEvalFailure({
+        code: "NETWORK_ERROR",
+        message: "Tidak dapat terhubung ke server untuk memeriksa energi.",
+        canRetry: true,
+        canRefund: false,
+      });
+      startingLockRef.current = false;
+    }
+  }, [phase, content.id, mapId, nodeId, selectedLevel, transitionStageClock]);
+
+  function handleBackToReady() {
+    transitionStageClock(null);
+    persistDraftQuietly(sessionId, Math.max(1, maxReachedStep) as 1 | 2 | 3, answers);
+    if (stepperContainerRef.current) {
+      previousStepperRectRef.current =
+        stepperContainerRef.current.getBoundingClientRect();
+    }
+    setPhase("ready");
+  }
+
+  // Keyboard shortcut: press Enter on Ready screen to start
+  useEffect(() => {
+    if (phase !== "ready" || outOfEnergyOpen) return;
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Enter") return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        ["INPUT", "TEXTAREA", "SELECT", "A", "BUTTON"].includes(target.tagName)
+      ) {
+        return;
+      }
+
+      e.preventDefault();
+      handleStart();
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [phase, outOfEnergyOpen, handleStart]);
+
+  function handleAnswerChange(key: keyof ChallengeAnswers, value: string) {
+    setAnswers((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function handleSelectStep(step: 1 | 2 | 3) {
+    if (step > maxReachedStep) return;
+    if (step === 1) {
+      transitionStageClock("stage1");
+      setPhase("stage1");
+    }
+    if (step === 2) {
+      transitionStageClock("stage2");
+      setPhase("stage2");
+    }
+    if (step === 3) {
+      transitionStageClock("stage3");
+      setPhase("stage3");
+    }
+  }
+
+  function handleRecordAgain() {
+    if (recording?.mediaUrl) {
+      URL.revokeObjectURL(recording.mediaUrl);
+    }
+    setRecording(null);
+  }
+
+  async function handleEvaluateChallenge() {
+    transitionStageClock(null);
+    setEvalFailure(null);
+
+    if (!sessionId) {
+      setEvalFailure({
+        code: "NO_SESSION",
+        message: "Sesi challenge belum aktif. Kembali ke halaman persiapan.",
+        canRetry: false,
+        canRefund: false,
+      });
+      return;
+    }
+
+    setPhase("submitting");
+
+    const stage1Sec = Math.max(
+      1,
+      Math.round(stageElapsedMsRef.current.stage1 / 1000)
+    );
+    const stage2Sec = Math.max(
+      1,
+      Math.round(stageElapsedMsRef.current.stage2 / 1000)
+    );
+    const stage3RawSec = Math.round(stageElapsedMsRef.current.stage3 / 1000);
+    const recSec = Math.max(0, Math.round(recording?.durationSeconds || 0));
+    const stage3Sec = Math.max(1, stage3RawSec, recSec);
+
+    if (!evalIdempotencyKeyRef.current) {
+      evalIdempotencyKeyRef.current = createIdempotencyKey(sessionId);
+    }
+
+    try {
+      const form = new FormData();
+      form.append(
+        "meta",
+        JSON.stringify({
+          sessionId,
+          challengeId: content.id,
+          idempotencyKey: evalIdempotencyKeyRef.current,
+          mapId,
+          nodeId,
+          selectedLevel,
+          stageDurations: {
+            stage1Sec,
+            stage2Sec,
+            stage3Sec,
+          },
+          answers,
+          recordingDurationSec: recSec,
+        })
+      );
+
+      const uploadBlob = recording?.audioBlob || recording?.blob;
+      const uploadMime =
+        recording?.audioMimeType || recording?.mimeType || "audio/webm";
+      if (uploadBlob && !recording?.isMock) {
+        const ext = uploadMime.includes("mp4")
+          ? "mp4"
+          : uploadMime.includes("ogg")
+          ? "ogg"
+          : uploadMime.includes("wav")
+          ? "wav"
+          : "webm";
+        form.append("audio", uploadBlob, `speaking.${ext}`);
+      }
+
+      const res = await fetch("/api/challenges/evaluate", {
+        method: "POST",
+        body: form,
+      });
+
+      const data = await res.json();
+      if (data?.energy) {
+        setEnergy(data.energy);
+      }
+
+      if (!res.ok) {
+        setEvalFailure({
+          code: data?.code || "EVAL_FAILED",
+          message:
+            data?.error ||
+            "Evaluasi AI gagal diproses. Kamu dapat mencoba lagi tanpa memotong energi tambahan.",
+          canRetry: data?.canRetry ?? true,
+          canRefund: Boolean(data?.canRefund),
+        });
+        setPhase("stage3");
+        return;
+      }
+
+      setCompletionResult(data as CompletedWithAiResult);
+      setPhase("completed");
+    } catch {
+      setEvalFailure({
+        code: "NETWORK_ERROR",
+        message:
+          "Koneksi terputus saat menghubungi server evaluasi. Coba lagi tanpa biaya energi tambahan.",
+        canRetry: true,
+        canRefund: false,
+      });
+      setPhase("stage3");
+    }
+  }
+
+  async function handleTechnicalRefund() {
+    if (!sessionId || refunding) return;
+    setRefunding(true);
+    try {
+      const res = await fetch("/api/challenges/session/refund", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId,
+          reason: evalFailure?.message || "Technical AI evaluation failure",
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        if (data?.energy) setEnergy(data.energy);
+        router.push("/");
+        router.refresh();
+      } else {
+        setEvalFailure((prev) =>
+          prev
+            ? { ...prev, message: data?.error || prev.message, canRefund: false }
+            : null
+        );
+      }
+    } finally {
+      setRefunding(false);
+    }
+  }
+
+  // ============================================================================
+  // AI EVALUATING STATE (Clear, calm loading before showing rewards)
+  // ============================================================================
+  if (phase === "submitting") {
+    return (
+      <div className="min-h-screen bg-pure-white flex items-center justify-center px-5">
+        <div className="max-w-sm flex flex-col items-center gap-5 text-center">
+          <div className="relative w-16 h-16 rounded-full bg-primary-soft flex items-center justify-center">
+            <Loader2 className="w-8 h-8 text-primary-indigo animate-spin" />
+            <Sparkles className="w-4 h-4 text-secondary-coral absolute -top-1 -right-1" />
+          </div>
+          <div className="flex flex-col gap-1">
+            <p className="font-headline font-extrabold text-xl text-deep-charcoal">
+              AI sedang menilai jawabanmu
+            </p>
+            <p className="text-xs text-muted-ink">
+              Stage 1 &amp; 2 + Transkrip &amp; Speaking
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ============================================================================
+  // COMPLETED SCREEN (Well Done -> Duration Summary -> Sequential XP -> Next Level)
+  // ============================================================================
+  if (phase === "completed" && completionResult) {
+    return <ChallengeCompleted result={completionResult} />;
+  }
+
+  // ============================================================================
+  // ACTIVE STAGES (1 -> 2 -> 3)
+  // ============================================================================
+  if (isInActiveStages) {
+    const currentStep: 1 | 2 | 3 =
+      phase === "stage1" ? 1 : phase === "stage2" ? 2 : 3;
+
+    return (
+      <ChallengeLayout
+        content={content}
+        currentStep={currentStep}
+        secondsLeft={secondsLeft}
+        stepperSlot={
+          <div
+            ref={stepperContainerRef}
+            className="w-full max-w-md will-change-transform"
+          >
+            <ChallengeProgress
+              litStep={currentStep}
+              variant="stage"
+              maxReachedStep={maxReachedStep}
+              onSelectStep={handleSelectStep}
+            />
+          </div>
+        }
+      >
+        {phase === "stage1" && (
+          <StageUnderstanding
+            questionIndex={stage1Question}
+            answers={answers}
+            customQuestions={stage1CustomQuestions}
+            onChangeAnswer={(key, val) => handleAnswerChange(key, val)}
+            onChangeQuestion={(q) => setStage1Question(q)}
+            onBackToReady={handleBackToReady}
+            onContinueToStage2={() => {
+              transitionStageClock("stage2");
+              persistDraftQuietly(sessionId, 2, answers);
+              if (!stageSoundPlayedRef.current.has(1)) {
+                stageSoundPlayedRef.current.add(1);
+                soundManager.play("stageComplete");
+              }
+              setStage2Question(1);
+              setPhase("stage2");
+              setMaxReachedStep((prev) => (prev < 2 ? 2 : prev));
+            }}
+          />
+        )}
+
+        {phase === "stage2" && (
+          <StagePerspectives
+            questionIndex={stage2Question}
+            answers={answers}
+            customQuestions={stage2CustomQuestions}
+            onChangeAnswer={(key, val) => handleAnswerChange(key, val)}
+            onChangeQuestion={(q) => setStage2Question(q)}
+            onBackToStage1={() => {
+              transitionStageClock("stage1");
+              setStage1Question(2);
+              setPhase("stage1");
+            }}
+            onContinueToStage3={() => {
+              transitionStageClock("stage3");
+              persistDraftQuietly(sessionId, 3, answers);
+              if (!stageSoundPlayedRef.current.has(2)) {
+                stageSoundPlayedRef.current.add(2);
+                soundManager.play("stageComplete");
+              }
+              setPhase("stage3");
+              setMaxReachedStep(3);
+            }}
+          />
+        )}
+
+        {phase === "stage3" && (
+          <div className="flex flex-col gap-4">
+            {evalFailure && (
+              <div className="rounded-[18px] border border-secondary-coral/40 bg-secondary-soft p-4 flex flex-col gap-3">
+                <div className="flex items-start gap-2.5 text-xs text-deep-charcoal leading-relaxed">
+                  <AlertCircle className="w-4 h-4 text-secondary-coral-dark shrink-0 mt-0.5" />
+                  <span>{evalFailure.message}</span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {evalFailure.canRetry && (
+                    <button
+                      type="button"
+                      onClick={handleEvaluateChallenge}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[12px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-bold text-xs transition-colors"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Coba Evaluasi Lagi</span>
+                    </button>
+                  )}
+
+                  {evalFailure.code === "INVALID_INPUT" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEvalFailure(null);
+                        transitionStageClock("stage1");
+                        setPhase("stage1");
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[12px] bg-pure-white border border-border-gray text-deep-charcoal font-headline font-bold text-xs hover:bg-warm-cream"
+                    >
+                      <span>Lengkapi Jawaban</span>
+                    </button>
+                  )}
+
+                  {evalFailure.canRefund && (
+                    <button
+                      type="button"
+                      disabled={refunding}
+                      onClick={handleTechnicalRefund}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[12px] bg-pure-white border border-border-gray text-secondary-coral-dark font-headline font-bold text-xs hover:bg-warm-cream disabled:opacity-60"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>
+                        {refunding ? "Memproses..." : "Refund Energi & Kembali"}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <StageSpeaking
+              recording={recording}
+              onRecordingComplete={(data) => setRecording(data)}
+              onRecordAgain={handleRecordAgain}
+              onBackToStage2={() => {
+                transitionStageClock("stage2");
+                setStage2Question(2);
+                setPhase("stage2");
+              }}
+              onFinishChallenge={handleEvaluateChallenge}
+            />
+          </div>
+        )}
+      </ChallengeLayout>
+    );
+  }
+
+  // ============================================================================
+  // READY SCREEN ("ready" & "starting" Beat 1 fill animation)
+  // ============================================================================
+  const isStarting = phase === "starting";
+
+  return (
+    <div className="min-h-screen bg-pure-white flex flex-col justify-between px-5 sm:px-8 py-6 sm:py-8">
+      {/* Top Bar: Back to Discover + Clean Server-Synced Energy Pill */}
+      <div className="w-full max-w-3xl mx-auto flex items-center justify-between gap-3">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-border-gray bg-pure-white hover:bg-warm-cream text-sm font-headline font-bold text-deep-charcoal shadow-card transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4 text-primary-indigo" />
+          <span>Discover</span>
+        </Link>
+
+        <EnergyIndicator
+          initialEnergy={energy}
+          variant="pill"
+          onEnergyUpdated={setEnergy}
+        />
+      </div>
+
+      {/* Centered Readiness Focus */}
+      <main className="w-full max-w-2xl mx-auto my-auto py-8 flex flex-col items-center gap-9">
+        <div
+          className={`flex flex-col items-center text-center gap-5 transition-all duration-[400ms] ${
+            isStarting ? "opacity-0 -translate-y-2" : "opacity-100 translate-y-0"
+          }`}
+        >
+          <AnimatedMascotTrio
+            size="sm"
+            motion={isStarting ? "start" : "idle"}
+          />
+
+          <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-deep-charcoal tracking-tight leading-tight max-w-lg">
+            Apakah kamu siap memulai tantangan?
+          </h1>
+        </div>
+
+        {/* Persistent 3 Connected Circles */}
+        <div ref={stepperContainerRef} className="w-full will-change-transform">
+          <ChallengeProgress
+            litStep={isStarting ? 1 : 0}
+            variant="ready"
+            maxReachedStep={0}
+          />
+        </div>
+
+        {/* Dropdown + Start CTA */}
+        <div
+          className={`w-full max-w-sm flex flex-col items-center gap-5 transition-all duration-[400ms] ${
+            isStarting
+              ? "opacity-0 translate-y-2 pointer-events-none"
+              : "opacity-100 translate-y-0"
+          }`}
+        >
+          {evalFailure && (
+            <div className="w-full rounded-[14px] border border-secondary-coral/40 bg-secondary-soft px-3.5 py-2.5 flex items-center gap-2 text-xs text-deep-charcoal">
+              <AlertCircle className="w-4 h-4 text-secondary-coral-dark shrink-0" />
+              <span>{evalFailure.message}</span>
+            </div>
+          )}
+
+          <div className="w-full flex flex-col items-center gap-2.5">
+            <div className="relative w-full">
+              <Clock className="w-4 h-4 text-primary-indigo absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <select
+                aria-label="Pilih level dan durasi tantangan"
+                value={selectedLevel}
+                disabled={isResumableSession}
+                onChange={(e) =>
+                  setSelectedLevel(e.target.value as ChallengeUserLevel)
+                }
+                className="w-full appearance-none pl-11 pr-10 py-3.5 rounded-full border-2 border-border-gray bg-warm-cream hover:border-primary-indigo/40 font-headline font-bold text-sm text-deep-charcoal focus:outline-none focus:border-primary-indigo cursor-pointer transition-colors disabled:opacity-75"
+              >
+                {selectableLevels.map((lvl) => {
+                  const cfg = CHALLENGE_DURATION_BY_LEVEL[lvl];
+                  return (
+                    <option key={lvl} value={lvl}>
+                      {lvl} — {cfg.total} menit
+                    </option>
+                  );
+                })}
+              </select>
+              <ChevronDown className="w-4 h-4 text-muted-ink absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
+            {isLowerLevel && (
+              <span className="px-3 py-1 rounded-full bg-warning-soft text-deep-charcoal font-headline font-bold text-xs">
+                Skor lebih rendah
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleStart}
+            disabled={isStarting}
+            className="w-full py-4 px-6 rounded-[20px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-lg border-b-4 border-primary-indigo-dark active:translate-y-0.5 shadow-soft flex items-center justify-center gap-3 transition-all"
+          >
+            <Play className="w-6 h-6 fill-pure-white" />
+            <span>
+              {isResumableSession ? "Lanjutkan Tantangan" : "Mulai Tantangan"}
+            </span>
+            {!isResumableSession && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[10px] bg-pure-white/20 font-mono text-xs font-semibold">
+                <Zap className="w-3.5 h-3.5 fill-soft-yellow text-soft-yellow" />
+                -{energy.challengeCost}
+              </span>
+            )}
+            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-[10px] bg-pure-white/15 font-mono text-[11px] font-semibold">
+              <CornerDownLeft className="w-3 h-3" />
+              Enter
+            </span>
+          </button>
+        </div>
+      </main>
+
+      <div className="h-4" aria-hidden="true" />
+
+      {/* Out of Energy Modal */}
+      <OutOfEnergyModal
+        open={outOfEnergyOpen}
+        energy={energy}
+        onClose={() => setOutOfEnergyOpen(false)}
+      />
+    </div>
+  );
+}

@@ -3,6 +3,11 @@ import { redirect } from "next/navigation";
 import { LogIn, ShieldCheck, User } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { LogoutButton } from "@/components/shared/LogoutButton";
+import {
+  isOfficialMascotSvg,
+  resolveMascotAvatar,
+} from "@/components/shared/ScrolioMascot";
+import { SoundSettingsCard } from "@/components/user/SoundSettingsCard";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +16,9 @@ export default async function SettingsPage() {
   if (!user) {
     redirect("/login?next=/settings");
   }
+
+  const avatarSrc = resolveMascotAvatar(user.avatar_url);
+  const isMascotAvatar = isOfficialMascotSvg(avatarSrc);
 
   return (
     <div className="w-full max-w-[600px] mx-auto flex flex-col gap-6 pb-20 lg:pb-12">
@@ -26,9 +34,13 @@ export default async function SettingsPage() {
       <section className="rounded-[20px] border border-border-gray bg-pure-white p-5 flex flex-col gap-4">
         <div className="flex items-center gap-3.5">
           <img
-            src={user.avatar_url}
+            src={avatarSrc}
             alt={user.display_name}
-            className="w-14 h-14 rounded-full object-cover border-2 border-primary-soft bg-warm-cream"
+            className={`w-14 h-14 rounded-full border-2 border-primary-soft ${
+              isMascotAvatar
+                ? "object-contain p-2 bg-pure-white"
+                : "object-cover bg-warm-cream"
+            }`}
           />
           <div>
             <h2 className="font-headline font-extrabold text-lg text-deep-charcoal">
@@ -68,6 +80,8 @@ export default async function SettingsPage() {
           <LogoutButton redirectTo="/login" />
         </div>
       </section>
+
+      <SoundSettingsCard />
 
       <section className="rounded-[20px] border border-border-gray bg-warm-cream p-5 flex items-start gap-3">
         <User className="w-5 h-5 text-primary-indigo shrink-0 mt-0.5" />

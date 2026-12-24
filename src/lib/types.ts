@@ -2,6 +2,12 @@ import { z } from "zod";
 
 export type UserRole = "user" | "admin";
 export type DifficultyLevel = "Beginner" | "Intermediate" | "Advanced";
+export type MainUserLevel =
+  | "Beginner"
+  | "Developing"
+  | "Intermediate"
+  | "Advanced"
+  | "Expert";
 export type ContentStatus = "draft" | "published";
 
 export interface PublicUser {
@@ -11,7 +17,7 @@ export interface PublicUser {
   email: string;
   avatar_url: string;
   role: UserRole;
-  skill_level: DifficultyLevel;
+  skill_level: MainUserLevel;
   total_xp: number;
   current_streak: number;
 }
@@ -153,4 +159,144 @@ export const registerInputSchema = z.object({
     .refine((val) => /[a-zA-Z]/.test(val) && /\d/.test(val), {
       message: "Password harus mengandung minimal 1 huruf dan 1 angka",
     }),
+});
+
+export const challengeCompletionInputSchema = z.object({
+  challengeId: z.string().trim().min(1),
+  attemptToken: z.string().trim().min(6).max(120),
+  nodeId: z.string().trim().max(60).optional(),
+  mapId: z
+    .enum(["understanding-problems", "analyzing-perspectives", "speaking"])
+    .optional(),
+  selectedLevel: z.enum([
+    "Beginner",
+    "Developing",
+    "Intermediate",
+    "Advanced",
+    "Expert",
+  ]),
+  stageDurations: z.object({
+    stage1Sec: z.number().int().min(0).max(7200),
+    stage2Sec: z.number().int().min(0).max(7200),
+    stage3Sec: z.number().int().min(0).max(7200),
+  }),
+  answers: z.object({
+    stage1Q1: z.string().max(4000).default(""),
+    stage1Q2: z.string().max(4000).default(""),
+    stage2Q1: z.string().max(4000).default(""),
+    stage2Q2: z.string().max(4000).default(""),
+  }),
+  recordingDurationSec: z.number().int().min(0).max(3600).default(0),
+});
+
+export interface ChallengeHistoryRecord {
+  id: string;
+  user_id: string;
+  challenge_id: string;
+  challenge_title: string;
+  category_name: string;
+  node_scope: string;
+  selected_level: MainUserLevel;
+  stage1_duration_sec: number;
+  stage2_duration_sec: number;
+  stage3_duration_sec: number;
+  score_understanding: number;
+  score_analyzing: number;
+  score_speaking: number;
+  xp_understanding: number;
+  xp_analyzing: number;
+  xp_speaking: number;
+  evaluation_source: "ai_assessment" | "provisional_completion";
+  leveled_up: boolean;
+  level_before: MainUserLevel;
+  level_after: MainUserLevel;
+  completed_at: string;
+}
+
+export interface XpTransactionRecord {
+  id: string;
+  user_id: string;
+  challenge_history_id: string;
+  challenge_id: string;
+  map_id: "understanding-problems" | "analyzing-perspectives" | "speaking";
+  xp_earned: number;
+  created_at: string;
+}
+
+export interface CriterionEvaluationItem {
+  name: string;
+  weight: number;
+  score: number;
+  reason: string;
+  evidence: string;
+  missing: string;
+}
+
+export interface CompetencyAssessmentResult {
+  competency: "understanding-problems" | "analyzing-perspectives" | "speaking";
+  score: number;
+  criteria: CriterionEvaluationItem[];
+  feedback: string;
+  articulationEvaluated?: boolean;
+}
+
+export interface ChallengeSessionRecord {
+  id: string;
+  user_id: string;
+  challenge_id: string;
+  node_scope: string;
+  selected_level: MainUserLevel;
+  session_status: "active" | "completed" | "abandoned" | "failed_refunded";
+  evaluation_status: "pending" | "processing" | "completed" | "failed";
+  energy_transaction_id: string | null;
+  stage_progress: 1 | 2 | 3;
+  stage1_duration_sec: number;
+  stage2_duration_sec: number;
+  stage3_duration_sec: number;
+  answers: {
+    stage1Q1: string;
+    stage1Q2: string;
+    stage2Q1: string;
+    stage2Q2: string;
+  };
+  transcript: string;
+  audio_duration_sec: number;
+  evaluation_error: string | null;
+  started_at: string;
+  completed_at: string | null;
+}
+
+export const startSessionInputSchema = z.object({
+  challengeId: z.string().trim().min(1),
+  nodeId: z.string().trim().max(60).optional(),
+  mapId: z
+    .enum(["understanding-problems", "analyzing-perspectives", "speaking"])
+    .optional(),
+  selectedLevel: z.enum([
+    "Beginner",
+    "Developing",
+    "Intermediate",
+    "Advanced",
+    "Expert",
+  ]),
+});
+
+export const updateSessionDraftSchema = z.object({
+  sessionId: z.string().trim().min(1),
+  stageProgress: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+  stageDurations: z
+    .object({
+      stage1Sec: z.number().int().min(0).max(7200),
+      stage2Sec: z.number().int().min(0).max(7200),
+      stage3Sec: z.number().int().min(0).max(7200),
+    })
+    .optional(),
+  answers: z
+    .object({
+      stage1Q1: z.string().max(2500),
+      stage1Q2: z.string().max(2500),
+      stage2Q1: z.string().max(2500),
+      stage2Q2: z.string().max(2500),
+    })
+    .optional(),
 });

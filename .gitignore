@@ -13,6 +13,7 @@
 # local database & env
 /data/*.db
 /data/*.db-*
+/data/uploads/
 .env*.local
 .env
 

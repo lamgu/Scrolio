@@ -1,0 +1,73 @@
+"use client";
+
+import { Scale } from "lucide-react";
+import {
+  STAGE_2_CONFIG,
+  type ChallengeAnswers,
+} from "@/lib/challenge-config";
+import { StageHeader } from "./StageHeader";
+import { QuestionCard } from "./QuestionCard";
+
+interface StagePerspectivesProps {
+  questionIndex: 1 | 2;
+  answers: ChallengeAnswers;
+  customQuestions?: { prompt: string; placeholder: string }[];
+  onChangeAnswer: (key: "stage2Q1" | "stage2Q2", value: string) => void;
+  onChangeQuestion: (nextQuestion: 1 | 2) => void;
+  onBackToStage1: () => void;
+  onContinueToStage3: () => void;
+}
+
+export function StagePerspectives({
+  questionIndex,
+  answers,
+  customQuestions,
+  onChangeAnswer,
+  onChangeQuestion,
+  onBackToStage1,
+  onContinueToStage3,
+}: StagePerspectivesProps) {
+  const activeQuestion =
+    customQuestions?.[questionIndex - 1] ||
+    STAGE_2_CONFIG.questions[questionIndex - 1];
+  const answerKey = questionIndex === 1 ? "stage2Q1" : "stage2Q2";
+
+  return (
+    <div className="rounded-[24px] border border-border-gray bg-pure-white shadow-card p-5 sm:p-7 flex flex-col gap-6 cursor-grab active:cursor-grabbing">
+      <StageHeader
+        title={STAGE_2_CONFIG.title}
+        infoTooltip={STAGE_2_CONFIG.infoTooltip}
+        icon={Scale}
+        accent="coral"
+        mascot="bibi"
+      />
+
+      <div className="border-t border-border-gray/80 pt-5">
+        <QuestionCard
+          questionIndex={questionIndex}
+          prompt={activeQuestion.prompt}
+          placeholder={activeQuestion.placeholder}
+          value={answers[answerKey]}
+          onChange={(val) => onChangeAnswer(answerKey, val)}
+          accent="coral"
+          backLabel="Back"
+          continueLabel={questionIndex === 1 ? "Continue" : "Next Stage"}
+          onBack={() => {
+            if (questionIndex === 1) {
+              onBackToStage1();
+            } else {
+              onChangeQuestion(1);
+            }
+          }}
+          onContinue={() => {
+            if (questionIndex === 1) {
+              onChangeQuestion(2);
+            } else {
+              onContinueToStage3();
+            }
+          }}
+        />
+      </div>
+    </div>
+  );
+}

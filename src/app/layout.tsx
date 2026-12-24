@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, Nunito, Red_Hat_Mono } from "next/font/google";
+import { WaveTransitionProvider } from "@/components/shared/WaveTransitionProvider";
 import "./globals.css";
 
 const nunito = Nunito({
@@ -40,7 +41,7 @@ export default function RootLayout({
       className={`${nunito.variable} ${inter.variable} ${redHatMono.variable}`}
     >
       <body className="bg-pure-white text-deep-charcoal font-body antialiased selection:bg-primary-soft selection:text-primary-indigo">
-        {children}
+        <WaveTransitionProvider>{children}</WaveTransitionProvider>
       </body>
     </html>
   );

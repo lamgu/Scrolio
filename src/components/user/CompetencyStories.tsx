@@ -3,42 +3,54 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Lightbulb, Loader2, Mic, Scale, Shuffle } from "lucide-react";
+import { Loader2, Shuffle } from "lucide-react";
 import { COMPETENCIES } from "@/lib/competencies";
+import type { LearningMapId } from "@/lib/progression";
+import {
+  isOfficialMascotSvg,
+  resolveMascotAvatar,
+  type MascotKey,
+} from "@/components/shared/ScrolioMascot";
+import { MascotIdle } from "@/components/shared/AnimatedMascot";
 
 interface CompetencyStoriesProps {
   profileAvatar?: string;
+  xpByMap?: Record<LearningMapId, number>;
 }
 
-function getCompetencyBadge(slug: string) {
+function getStoryVisual(slug: string) {
   switch (slug) {
     case "understanding-problems":
+      // Tilo — Yellow (#F5D66E) on Warm Cream (#FFF8EF) for crisp contrast
       return {
-        icon: Lightbulb,
-        bg: "bg-primary-indigo text-pure-white",
-        ring: "border-primary-indigo/25",
+        cardBg: "bg-warm-cream border-soft-yellow/80 hover:border-soft-yellow",
+        imgClass: "h-[68px] w-auto",
       };
     case "analyzing-perspectives":
+      // Bibi — Coral (#FF826E) on Soft Peach (#FFEDEA)
       return {
-        icon: Scale,
-        bg: "bg-secondary-coral text-deep-charcoal",
-        ring: "border-secondary-coral/35",
+        cardBg: "bg-secondary-soft border-secondary-coral/35 hover:border-secondary-coral",
+        imgClass: "w-[62px] h-auto",
       };
     default:
+      // Jupi — Purple (#6258D9) on Soft Lavender (#F3EEFF)
       return {
-        icon: Mic,
-        bg: "bg-mint-accent text-deep-charcoal",
-        ring: "border-mint-accent/80",
+        cardBg: "bg-primary-soft border-primary-indigo/25 hover:border-primary-indigo",
+        imgClass: "h-[56px] w-auto",
       };
   }
 }
 
 export function CompetencyStories({
-  profileAvatar = "/images/scrolio-mascot.png",
+  profileAvatar,
+  xpByMap,
 }: CompetencyStoriesProps) {
   const router = useRouter();
   const [findingCase, setFindingCase] = useState(false);
   const [emptyNotice, setEmptyNotice] = useState(false);
+
+  const avatarSrc = resolveMascotAvatar(profileAvatar);
+  const isSvg = isOfficialMascotSvg(avatarSrc);
 
   async function handleFindRandomCase() {
     if (findingCase) return;
@@ -67,7 +79,7 @@ export function CompetencyStories({
   return (
     <section aria-label="Story Navigation" className="w-full flex flex-col gap-1.5">
       <div className="flex sm:grid sm:grid-cols-4 gap-2.5 overflow-x-auto no-scrollbar pb-0.5 snap-x snap-mandatory">
-        {/* First Card: Find Random Case Study (circular Scrolio icon + action) */}
+        {/* First Card: Find Random Case Study */}
         <button
           type="button"
           onClick={handleFindRandomCase}
@@ -75,13 +87,15 @@ export function CompetencyStories({
           className="group snap-start shrink-0 w-[98px] sm:w-auto h-[132px] sm:h-[136px] rounded-[18px] border border-border-gray bg-pure-white shadow-card p-2.5 flex flex-col items-center justify-center gap-2.5 hover:border-primary-indigo/45 transition-all active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-primary-indigo disabled:opacity-75"
         >
           <div className="relative">
-            <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-primary-soft bg-warm-cream p-0.5">
+            <div className="w-12 h-12 rounded-full border-2 border-primary-soft bg-pure-white flex items-center justify-center overflow-hidden p-1.5">
               <img
-                src={profileAvatar}
+                src={avatarSrc}
                 alt="Cari Kasus"
-                width={48}
-                height={48}
-                className="w-full h-full rounded-full object-cover group-hover:scale-105 transition-transform duration-200"
+                width={44}
+                height={44}
+                className={`w-full h-full group-hover:scale-105 transition-transform duration-200 ${
+                  isSvg ? "object-contain" : "rounded-full object-cover"
+                }`}
               />
             </div>
             <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-primary-indigo text-pure-white border-2 border-pure-white flex items-center justify-center shadow-sm">
@@ -98,36 +112,41 @@ export function CompetencyStories({
           </span>
         </button>
 
-        {/* 3 Compact Rounded-Rectangle Competency Navigation Cards */}
-        {COMPETENCIES.map((comp) => {
-          const badge = getCompetencyBadge(comp.slug);
-          const BadgeIcon = badge.icon;
+        {/* 3 Official Mascot Competency Cards (Tilo, Bibi, Jupi on harmonious pastel tints) */}
+        {COMPETENCIES.map((comp, idx) => {
+          const visual = getStoryVisual(comp.slug);
+          const liveXp = xpByMap?.[comp.slug as LearningMapId];
+          const mascotKey: MascotKey =
+            comp.slug === "understanding-problems"
+              ? "tilo"
+              : comp.slug === "analyzing-perspectives"
+              ? "bibi"
+              : "jupi";
 
           return (
             <Link
               key={comp.slug}
               href={`/learning-maps/${comp.slug}`}
-              className={`group relative snap-start shrink-0 w-[98px] sm:w-auto h-[132px] sm:h-[136px] rounded-[18px] overflow-hidden border ${badge.ring} shadow-card bg-pure-white transition-transform duration-150 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-primary-indigo`}
+              className={`group relative snap-start shrink-0 w-[98px] sm:w-auto h-[132px] sm:h-[136px] rounded-[18px] border shadow-card p-2.5 flex flex-col items-center justify-between transition-all duration-150 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-primary-indigo ${visual.cardBg}`}
             >
-              <img
-                src={comp.mascotSrc}
-                alt={comp.name}
-                width={180}
-                height={220}
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-              />
-
-              <span
-                className={`absolute top-2 left-2 w-7 h-7 rounded-full border-2 border-pure-white shadow-sm flex items-center justify-center ${badge.bg}`}
-              >
-                <BadgeIcon className="w-3.5 h-3.5" strokeWidth={2.3} />
-              </span>
-
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-deep-charcoal/85 via-deep-charcoal/45 to-transparent pt-6 pb-2 px-2">
-                <span className="font-headline font-extrabold text-[10.5px] text-pure-white leading-tight line-clamp-2 block">
-                  {comp.shortName}
+              {typeof liveXp === "number" && (
+                <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-pure-white/90 border border-border-gray/70 font-mono text-[9.5px] font-bold text-deep-charcoal tabular-nums">
+                  {liveXp} XP
                 </span>
+              )}
+
+              <div className="flex-1 w-full flex items-center justify-center pt-1">
+                <MascotIdle
+                  name={mascotKey}
+                  delayMs={idx * 240}
+                  alt={`${comp.mascotName} — ${comp.name}`}
+                  className={`group-hover:scale-105 transition-transform duration-200 ${visual.imgClass}`}
+                />
               </div>
+
+              <span className="font-headline font-extrabold text-[10.5px] text-deep-charcoal text-center leading-tight line-clamp-2 w-full">
+                {comp.shortName}
+              </span>
             </Link>
           );
         })}
