@@ -7,6 +7,7 @@ export interface SessionPayload {
   email: string;
   username: string;
   role: UserRole;
+  jti: string;
   exp: number;
 }
 
@@ -45,9 +46,13 @@ async function importHmacKey(): Promise<CryptoKey> {
   );
 }
 
-export async function signSessionToken(payload: Omit<SessionPayload, "exp">, ttlSeconds = 60 * 60 * 24 * 7): Promise<string> {
+export async function signSessionToken(
+  payload: Omit<SessionPayload, "exp" | "jti"> & { jti?: string },
+  ttlSeconds = 60 * 60 * 24 * 7
+): Promise<string> {
   const fullPayload: SessionPayload = {
     ...payload,
+    jti: payload.jti || crypto.randomUUID(),
     exp: Math.floor(Date.now() / 1000) + ttlSeconds,
   };
   const encoder = new TextEncoder();

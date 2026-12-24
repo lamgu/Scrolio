@@ -129,8 +129,36 @@ export const categoryInputSchema = z.object({
 });
 
 export const loginInputSchema = z.object({
-  email: z.string().trim().email("Format email tidak valid"),
-  password: z.string().min(4, "Password minimal 4 karakter"),
+  email: z
+    .string()
+    .trim()
+    .min(1, "Email wajib diisi")
+    .email("Format email tidak valid")
+    .transform((v) => v.toLowerCase()),
+  password: z.string().min(1, "Password wajib diisi"),
+});
+
+export const registerInputSchema = z.object({
+  display_name: z
+    .string()
+    .trim()
+    .min(2, "Nama tampilan minimal 2 karakter")
+    .max(60, "Nama tampilan maksimal 60 karakter")
+    .optional(),
+  email: z
+    .string()
+    .trim()
+    .min(1, "Email wajib diisi")
+    .email("Format email tidak valid")
+    .max(120, "Email terlalu panjang")
+    .transform((v) => v.toLowerCase()),
+  password: z
+    .string()
+    .min(8, "Password minimal 8 karakter")
+    .max(128, "Password maksimal 128 karakter")
+    .refine((val) => /[a-zA-Z]/.test(val) && /\d/.test(val), {
+      message: "Password harus mengandung minimal 1 huruf dan 1 angka",
+    }),
 });
 
 export const challengeCompletionInputSchema = z.object({

@@ -17,6 +17,7 @@ import {
   User as UserIcon,
 } from "lucide-react";
 import type { PublicUser } from "@/lib/types";
+import { logoutSession } from "@/lib/auth-client";
 import {
   isOfficialMascotSvg,
   resolveMascotAvatar,
@@ -56,9 +57,10 @@ export function LeftSidebar({
   }, [collapsed]);
 
   async function handleLogout() {
+    if (loggingOut) return;
     setLoggingOut(true);
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      await logoutSession();
       setMenuOpen(false);
       router.push("/login");
       router.refresh();
@@ -152,13 +154,21 @@ export function LeftSidebar({
               </div>
 
               {!isAuthenticated && (
-                <Link
-                  href="/login"
-                  className="w-full py-2 px-3 rounded-[12px] bg-primary-soft text-primary-indigo hover:bg-primary-indigo hover:text-pure-white font-headline font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <LogIn className="w-3.5 h-3.5" />
-                  <span>Masuk</span>
-                </Link>
+                <div className="flex flex-col gap-1.5">
+                  <Link
+                    href="/login"
+                    className="w-full py-2 px-3 rounded-[12px] bg-primary-indigo text-pure-white hover:bg-primary-indigo-dark font-headline font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Masuk</span>
+                  </Link>
+                  <Link
+                    href="/register"
+                    className="w-full py-2 px-3 rounded-[12px] bg-primary-soft text-primary-indigo hover:bg-primary-indigo/15 font-headline font-bold text-xs flex items-center justify-center transition-colors"
+                  >
+                    <span>Daftar Akun</span>
+                  </Link>
+                </div>
               )}
             </div>
 

@@ -1,26 +1,38 @@
 import { getCurrentUser } from "@/lib/auth";
-import {
-  getDefaultDemoUser,
-  getUserEnergyState,
-  getUserQuests,
-} from "@/lib/db";
+import { getUserEnergyState, getUserQuests } from "@/lib/db";
 import { UserShell } from "@/components/user/UserShell";
 import { resolveMascotAvatar } from "@/components/shared/ScrolioMascot";
+import { DEFAULT_ENERGY_CONFIG, type UserEnergyState } from "@/lib/energy";
 import type { PublicUser } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-const FALLBACK_USER: PublicUser = {
+const GUEST_USER: PublicUser = {
   id: "guest",
-  username: "maya.lin",
-  display_name: "Maya Lin",
-  email: "maya@scrolio.app",
+  username: "tamu",
+  display_name: "Tamu",
+  email: "",
   avatar_url: "/images/Jupi.svg",
   role: "user",
-  skill_level: "Intermediate",
-  total_xp: 1420,
-  current_streak: 5,
+  skill_level: "Beginner",
+  total_xp: 0,
+  current_streak: 0,
 };
+
+function buildGuestEnergyState(): UserEnergyState {
+  const now = new Date().toISOString();
+  return {
+    userId: "guest",
+    currentEnergy: DEFAULT_ENERGY_CONFIG.maxEnergy,
+    maxEnergy: DEFAULT_ENERGY_CONFIG.maxEnergy,
+    challengeCost: DEFAULT_ENERGY_CONFIG.challengeCost,
+    recoveryIntervalMinutes: DEFAULT_ENERGY_CONFIG.recoveryIntervalMinutes,
+    lastRecoveryAt: now,
+    nextRecoveryAt: null,
+    secondsUntilNextRecovery: 0,
+    serverTime: now,
+  };
+}
 
 export default async function UserLayout({
   children,
@@ -28,14 +40,15 @@ export default async function UserLayout({
   children: React.ReactNode;
 }) {
   const sessionUser = await getCurrentUser();
-  const demoUser = sessionUser ? null : getDefaultDemoUser();
-  const rawUser = sessionUser || demoUser || FALLBACK_USER;
+  const rawUser = sessionUser || GUEST_USER;
   const activeUser: PublicUser = {
     ...rawUser,
     avatar_url: resolveMascotAvatar(rawUser.avatar_url),
   };
-  const quests = getUserQuests(activeUser.id);
-  const energy = getUserEnergyState(activeUser.id);
+  const quests = sessionUser ? getUserQuests(sessionUser.id) : [];
+  const energy = sessionUser
+    ? getUserEnergyState(sessionUser.id)
+    : buildGuestEnergyState();
 
   return (
     <UserShell

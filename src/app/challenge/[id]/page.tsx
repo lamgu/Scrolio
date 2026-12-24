@@ -1,10 +1,9 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
   getActiveChallengeSession,
   getContentAssessmentConfig,
   getContentById,
-  getDefaultDemoUser,
   getUserEnergyState,
   getUserProgressSnapshot,
 } from "@/lib/db";
@@ -34,17 +33,21 @@ export default async function ChallengePage({
 }) {
   const { id } = await params;
   const query = await searchParams;
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent(`/challenge/${id}`)}`);
+  }
+
   const content = getContentById(id, true);
 
   if (!content) {
     notFound();
   }
 
-  const user = (await getCurrentUser()) || getDefaultDemoUser();
-  const userId = user?.id || "usr_maya_01";
+  const userId = user.id;
   const snapshot = getUserProgressSnapshot(userId);
   const initialLevel = resolveUserLevel(
-    snapshot?.currentLevel || user?.skill_level
+    snapshot?.currentLevel || user.skill_level
   );
   const initialEnergy = getUserEnergyState(userId);
 

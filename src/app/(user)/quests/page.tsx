@@ -1,13 +1,17 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { CheckCircle2, Sparkles, Trophy } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
-import { getDefaultDemoUser, getUserQuests } from "@/lib/db";
+import { getUserQuests } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
 export default async function QuestsPage() {
-  const user = (await getCurrentUser()) || getDefaultDemoUser();
-  const quests = user ? getUserQuests(user.id) : [];
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/login?next=/quests");
+  }
+  const quests = getUserQuests(user.id);
 
   return (
     <div className="w-full max-w-[600px] mx-auto flex flex-col gap-6 pb-20 lg:pb-12">

@@ -1,0 +1,62 @@
+import { createUser, getUserByEmail, getUserWithPasswordByEmail } from "./db";
+import { hashPassword, verifyPassword } from "./auth";
+import type { AuthOperationResult } from "./auth-providers";
+
+/**
+ * Email & Password authentication provider.
+ * Future OAuth providers (e.g., google-oauth.ts)
+ * should follow the same AuthOperationResult contract and reuse setSessionCookie().
+ */
+export function authenticateWithEmail(input: {
+  email: string;
+  password: string;
+  requireAdmin?: boolean;
+}): AuthOperationResult {
+  const record = getUserWithPasswordByEmail(input.email);
+
+  if (!record || !verifyPassword(input.password, record.password_hash)) {
+    return {
+      ok: false,
+      status: 401,
+      error: "Email atau password salah.",
+    };
+  }
+
+  if (input.requireAdmin && record.user.role !== "admin") {
+    return {
+      ok: false,
+      status: 403,
+      error: "Akses ditolak. Akun ini tidak memiliki role administrator.",
+    };
+  }
+
+  return { ok: true, user: record.user };
+}
+
+export function registerWithEmail(input: {
+  email: string;
+  password: string;
+  display_name?: string;
+}): AuthOperationResult {
+  const existing = getUserByEmail(input.email);
+  if (existing) {
+    return {
+      ok: false,
+      status: 409,
+      error: "Email sudah terdaftar. Silakan masuk atau gunakan email lain.",
+    };
+  }
+
+  const passwordHash = hashPassword(input.password);
+  const user = createUser({
+    email: input.email,
+    password_hash: passwordHash,
+    display_name: input.display_name,
+  });
+
+  return {
+    ok: true,
+    user,
+    message: "Registrasi berhasil. Selamat datang di Scrolio!",
+  };
+}

@@ -1,8 +1,8 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Award, Clock, Compass, Sparkles } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  getDefaultDemoUser,
   getUserProgressSnapshot,
   listUserChallengeHistory,
 } from "@/lib/db";
@@ -27,11 +27,12 @@ function formatShortDate(iso: string): string {
 }
 
 export default async function ActivityPage() {
-  const user = (await getCurrentUser()) || getDefaultDemoUser();
-  const userId = user?.id || "usr_maya_01";
-  const snapshot = getUserProgressSnapshot(userId);
-  const history = listUserChallengeHistory(userId, 20);
-
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect("/login?next=/activity");
+  }
+  const snapshot = getUserProgressSnapshot(user.id);
+  const history = listUserChallengeHistory(user.id, 20);
   return (
     <div className="w-full max-w-[600px] mx-auto flex flex-col gap-6 pb-24 lg:pb-12">
       <div className="flex items-center justify-between gap-3">
