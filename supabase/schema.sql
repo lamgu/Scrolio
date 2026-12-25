@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS public.users (
   total_xp INTEGER NOT NULL DEFAULT 0,
   current_streak INTEGER NOT NULL DEFAULT 0,
   onboarding_completed BOOLEAN NOT NULL DEFAULT FALSE,
+  discovery_source TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

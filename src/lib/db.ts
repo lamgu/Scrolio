@@ -13,6 +13,7 @@ import type {
   CriterionEvaluationItem,
   DailyQuestItem,
   DifficultyLevel,
+  DiscoverySource,
   MainUserLevel,
   PublicUser,
   SelectedComment,
@@ -48,7 +49,7 @@ import {
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "scrolio.db");
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 declare global {
   // eslint-disable-next-line no-var
@@ -90,6 +91,10 @@ function runMigrations(db: DatabaseSync) {
     db.exec(
       "UPDATE users SET onboarding_completed = 1 WHERE id IN ('usr_maya_01', 'usr_admin_01', 'usr_super_01');"
     );
+  }
+
+  if (!userColNames.has("discovery_source")) {
+    db.exec("ALTER TABLE users ADD COLUMN discovery_source TEXT;");
   }
 
   // Upgrade users.role CHECK constraint to include 'super_admin' if needed
@@ -153,6 +158,7 @@ function initSchema(db: DatabaseSync) {
       total_xp INTEGER NOT NULL DEFAULT 0,
       current_streak INTEGER NOT NULL DEFAULT 0,
       onboarding_completed INTEGER NOT NULL DEFAULT 0,
+      discovery_source TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -415,6 +421,9 @@ function mapUserRow(row: Record<string, unknown>): PublicUser {
     total_xp: xpSum,
     current_streak: Number(row.current_streak || 0),
     onboarding_completed: Boolean(row.onboarding_completed),
+    discovery_source: row.discovery_source
+      ? (String(row.discovery_source) as DiscoverySource)
+      : null,
   };
 }
 
@@ -639,6 +648,7 @@ export function updateUserProfile(
     avatar_url?: string;
     skill_level?: MainUserLevel;
     onboarding_completed?: boolean;
+    discovery_source?: DiscoverySource;
   }
 ): PublicUser | null {
   const db = getDb();
@@ -679,6 +689,10 @@ export function updateUserProfile(
       : existing.onboarding_completed
       ? 1
       : 0;
+  const nextDiscoverySource =
+    patch.discovery_source !== undefined
+      ? patch.discovery_source
+      : existing.discovery_source ?? null;
 
   db.prepare(
     `UPDATE users
@@ -686,7 +700,8 @@ export function updateUserProfile(
          username = ?,
          avatar_url = ?,
          skill_level = ?,
-         onboarding_completed = ?
+         onboarding_completed = ?,
+         discovery_source = ?
      WHERE id = ?`
   ).run(
     nextDisplayName,
@@ -694,6 +709,7 @@ export function updateUserProfile(
     nextAvatarUrl,
     nextSkillColumn,
     nextOnboarding,
+    nextDiscoverySource,
     userId
   );
 

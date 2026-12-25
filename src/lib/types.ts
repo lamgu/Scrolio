@@ -10,6 +10,16 @@ export type MainUserLevel =
   | "Expert";
 export type ContentStatus = "draft" | "published";
 
+export type DiscoverySource =
+  | "Social Media"
+  | "Friends or Family"
+  | "School or University"
+  | "Teacher or Lecturer"
+  | "Search Engine"
+  | "Online Community"
+  | "Advertisement"
+  | "Other";
+
 export interface PublicUser {
   id: string;
   username: string;
@@ -21,6 +31,7 @@ export interface PublicUser {
   total_xp: number;
   current_streak: number;
   onboarding_completed: boolean;
+  discovery_source?: DiscoverySource | null;
 }
 
 export interface Category {
@@ -170,9 +181,21 @@ export const profileUpdateSchema = z
     message: "Minimal satu field harus diperbarui",
   });
 
+export const discoverySourceSchema = z.enum([
+  "Social Media",
+  "Friends or Family",
+  "School or University",
+  "Teacher or Lecturer",
+  "Search Engine",
+  "Online Community",
+  "Advertisement",
+  "Other",
+]);
+
 export const onboardingUpdateSchema = z.object({
   completed: z.boolean(),
   skill_level: skillLevelSchema.optional(),
+  discovery_source: discoverySourceSchema.optional(),
 });
 
 export const loginInputSchema = z.object({
