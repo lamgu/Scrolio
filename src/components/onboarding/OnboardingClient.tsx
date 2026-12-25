@@ -9,13 +9,13 @@ import {
   CheckCircle2,
   Compass,
   Flame,
-  Loader2,
   SkipForward,
 } from "lucide-react";
 import { ONBOARDING_SLIDES } from "@/lib/onboarding";
 import { SkillLevelSelector } from "@/components/shared/SkillLevelSelector";
+import { DiscoverySourceStep } from "@/components/onboarding/DiscoverySourceStep";
 import { AuthAlert } from "@/components/shared/auth/AuthAlert";
-import type { MainUserLevel } from "@/lib/types";
+import type { DiscoverySource, MainUserLevel } from "@/lib/types";
 
 interface OnboardingClientProps {
   displayName: string;
@@ -33,26 +33,42 @@ export function OnboardingClient({
   initialSkillLevel,
 }: OnboardingClientProps) {
   const router = useRouter();
-  const totalSteps = ONBOARDING_SLIDES.length + 1; // 3 feature slides + 1 skill level step
+  const totalSteps = ONBOARDING_SLIDES.length + 2; // 3 feature slides + skill level + discovery source
   const [stepIndex, setStepIndex] = useState(0);
   const [skillLevel, setSkillLevel] = useState<MainUserLevel>(initialSkillLevel);
+  const [discoverySource, setDiscoverySource] =
+    useState<DiscoverySource | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isSkillStep = stepIndex === ONBOARDING_SLIDES.length;
-  const currentSlide = !isSkillStep ? ONBOARDING_SLIDES[stepIndex] : null;
+  const skillStepIndex = ONBOARDING_SLIDES.length;
+  const discoveryStepIndex = ONBOARDING_SLIDES.length + 1;
 
-  async function submitOnboarding(includeSkill: boolean) {
+  const isSkillStep = stepIndex === skillStepIndex;
+  const isDiscoveryStep = stepIndex === discoveryStepIndex;
+  const currentSlide = stepIndex < skillStepIndex ? ONBOARDING_SLIDES[stepIndex] : null;
+
+  async function submitOnboarding(options: {
+    includeSkill: boolean;
+    includeDiscovery: boolean;
+  }) {
     if (submitting) return;
     setError(null);
     setSubmitting(true);
 
     try {
-      const payload: { completed: boolean; skill_level?: MainUserLevel } = {
+      const payload: {
+        completed: boolean;
+        skill_level?: MainUserLevel;
+        discovery_source?: DiscoverySource;
+      } = {
         completed: true,
       };
-      if (includeSkill) {
+      if (options.includeSkill) {
         payload.skill_level = skillLevel;
+      }
+      if (options.includeDiscovery && discoverySource) {
+        payload.discovery_source = discoverySource;
       }
 
       const res = await fetch("/api/onboarding", {
@@ -74,6 +90,29 @@ export function OnboardingClient({
     } finally {
       setSubmitting(false);
     }
+  }
+
+  if (isDiscoveryStep) {
+    return (
+      <DiscoverySourceStep
+        value={discoverySource}
+        onChange={(src) => {
+          setDiscoverySource(src);
+          if (error) setError(null);
+        }}
+        onBack={() => {
+          setError(null);
+          setStepIndex(skillStepIndex);
+        }}
+        onContinue={() =>
+          submitOnboarding({ includeSkill: true, includeDiscovery: true })
+        }
+        totalSteps={totalSteps}
+        currentStep={stepIndex}
+        submitting={submitting}
+        error={error}
+      />
+    );
   }
 
   return (
@@ -100,7 +139,9 @@ export function OnboardingClient({
           <button
             type="button"
             disabled={submitting}
-            onClick={() => submitOnboarding(false)}
+            onClick={() =>
+              submitOnboarding({ includeSkill: false, includeDiscovery: false })
+            }
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] text-xs font-headline font-bold text-muted-ink hover:text-deep-charcoal hover:bg-light-gray transition-colors disabled:opacity-50"
           >
             <span>Lewati</span>
@@ -175,11 +216,11 @@ export function OnboardingClient({
               ))}
             </ul>
           </div>
-        ) : (
+        ) : isSkillStep ? (
           <div className="flex flex-col gap-4">
             <div>
               <span className="inline-block px-2.5 py-0.5 rounded-full bg-primary-soft text-primary-indigo text-[11px] font-bold mb-1.5">
-                Langkah Terakhir
+                Langkah 4 dari 5
               </span>
               <h1 className="font-headline font-extrabold text-2xl text-deep-charcoal">
                 Pilih Tingkat Kemampuan Awal
@@ -197,7 +238,7 @@ export function OnboardingClient({
               label="Pilih tingkat kemampuan awal"
             />
           </div>
-        )}
+        ) : null}
 
         {/* Bottom Navigation */}
         <div className="flex items-center justify-between gap-3 pt-3 border-t border-border-gray">
@@ -211,38 +252,17 @@ export function OnboardingClient({
             <span>Sebelumnya</span>
           </button>
 
-          {!isSkillStep ? (
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() =>
-                setStepIndex((prev) => Math.min(totalSteps - 1, prev + 1))
-              }
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-[14px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-bold text-xs sm:text-sm border-b-2 border-primary-indigo-dark transition-colors disabled:opacity-60"
-            >
-              <span>Berikutnya</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => submitOnboarding(true)}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[14px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-bold text-xs sm:text-sm border-b-2 border-primary-indigo-dark transition-colors disabled:opacity-60"
-            >
-              {submitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Menyimpan...</span>
-                </>
-              ) : (
-                <>
-                  <span>Mulai Belajar</span>
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() =>
+              setStepIndex((prev) => Math.min(totalSteps - 1, prev + 1))
+            }
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-[14px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-bold text-xs sm:text-sm border-b-2 border-primary-indigo-dark transition-colors disabled:opacity-60"
+          >
+            <span>Berikutnya</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
         </div>
       </div>
     </div>

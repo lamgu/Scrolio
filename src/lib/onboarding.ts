@@ -1,3 +1,21 @@
+import type { DiscoverySource } from "./types";
+
+export interface DiscoverySourceOption {
+  value: DiscoverySource;
+  label: string;
+}
+
+export const DISCOVERY_SOURCE_OPTIONS: readonly DiscoverySourceOption[] = [
+  { value: "Social Media", label: "Social Media" },
+  { value: "Friends or Family", label: "Friends or Family" },
+  { value: "School or University", label: "School or University" },
+  { value: "Teacher or Lecturer", label: "Teacher or Lecturer" },
+  { value: "Search Engine", label: "Search Engine" },
+  { value: "Online Community", label: "Online Community" },
+  { value: "Advertisement", label: "Advertisement" },
+  { value: "Other", label: "Other" },
+] as const;
+
 export interface OnboardingFeatureSlide {
   id: "discover" | "challenge" | "evaluation";
   stepLabel: string;

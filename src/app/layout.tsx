@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Nunito, Red_Hat_Mono } from "next/font/google";
+import { Inter, Nunito, Onest, Red_Hat_Mono } from "next/font/google";
 import { WaveTransitionProvider } from "@/components/shared/WaveTransitionProvider";
 import "./globals.css";
 
@@ -14,6 +14,13 @@ const inter = Inter({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-inter",
+  display: "swap",
+});
+
+const onest = Onest({
+  subsets: ["latin"],
+  weight: ["500", "600", "700", "800"],
+  variable: "--font-onest",
   display: "swap",
 });
 
@@ -38,7 +45,7 @@ export default function RootLayout({
   return (
     <html
       lang="id"
-      className={`${nunito.variable} ${inter.variable} ${redHatMono.variable}`}
+      className={`${nunito.variable} ${inter.variable} ${onest.variable} ${redHatMono.variable}`}
     >
       <body className="bg-pure-white text-deep-charcoal font-body antialiased selection:bg-primary-soft selection:text-primary-indigo">
         <WaveTransitionProvider>{children}</WaveTransitionProvider>

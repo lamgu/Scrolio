@@ -34,6 +34,7 @@ export async function POST(request: Request) {
     const updatedUser = updateUserProfile(sessionUser.id, {
       onboarding_completed: parsed.data.completed,
       skill_level: parsed.data.skill_level,
+      discovery_source: parsed.data.discovery_source,
     });
 
     if (!updatedUser) {
