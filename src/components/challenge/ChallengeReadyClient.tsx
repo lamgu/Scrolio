@@ -40,6 +40,7 @@ import { StageUnderstanding } from "./StageUnderstanding";
 import { StagePerspectives } from "./StagePerspectives";
 import { StageSpeaking } from "./StageSpeaking";
 import { ChallengeCompleted } from "./ChallengeCompleted";
+import type { ChallengeMascotState } from "./ChallengeMascot";
 import { AnimatedMascotTrio } from "@/components/shared/AnimatedMascot";
 import { EnergyIndicator } from "@/components/shared/EnergyIndicator";
 import { OutOfEnergyModal } from "@/components/shared/OutOfEnergyModal";
@@ -77,6 +78,9 @@ type CompletedWithAiResult = ChallengeCompletionResult & {
   assessmentResults?: CompetencyAssessmentResult[];
   transcript?: string;
 };
+
+const TYPING_IDLE_DEBOUNCE_MS = 1800;
+const MIN_ANSWER_CHARS = 5;
 
 function createIdempotencyKey(sessionId: string): string {
   const rand =
@@ -137,9 +141,17 @@ export function ChallengeReadyClient({
   const [evalFailure, setEvalFailure] = useState<EvaluationFailure | null>(null);
   const [refunding, setRefunding] = useState(false);
 
+  // Reusable ChallengeMascot state machine (always starts idle — never plays success on mount/refresh)
+  const [mascotState, setMascotState] = useState<ChallengeMascotState>("idle");
+  const [stageError, setStageError] = useState<string | null>(null);
+  const [isSavingStage, setIsSavingStage] = useState(false);
+
   const evalIdempotencyKeyRef = useRef<string>("");
   const startingLockRef = useRef<boolean>(false);
   const stageSoundPlayedRef = useRef<Set<1 | 2>>(new Set());
+  const typingDebounceRef = useRef<number | null>(null);
+  const stageTransitionLockRef = useRef<boolean>(false);
+  const pendingTransitionRef = useRef<(() => void) | null>(null);
 
   // Precise, non-overlapping actual elapsed time tracker per stage (milliseconds)
   const stageElapsedMsRef = useRef<Record<ActiveStageKey, number>>({
@@ -187,6 +199,25 @@ export function ChallengeReadyClient({
     }
   }, []);
 
+  const clearTypingDebounce = useCallback(() => {
+    if (typingDebounceRef.current !== null) {
+      window.clearTimeout(typingDebounceRef.current);
+      typingDebounceRef.current = null;
+    }
+  }, []);
+
+  const handleMascotSuccessComplete = useCallback(() => {
+    const nextAction = pendingTransitionRef.current;
+    pendingTransitionRef.current = null;
+    if (nextAction) {
+      nextAction();
+    } else {
+      setMascotState("idle");
+      setIsSavingStage(false);
+      stageTransitionLockRef.current = false;
+    }
+  }, []);
+
   // Quietly persist draft answers & stage durations to active challenge session
   const persistDraftQuietly = useCallback(
     (
@@ -209,6 +240,56 @@ export function ChallengeReadyClient({
           answers: currentAnswers,
         }),
       }).catch(() => {});
+    },
+    []
+  );
+
+  // Strict DB save used before triggering mascot success & advancing stages
+  const persistDraftStrict = useCallback(
+    async (
+      activeSid: string | null,
+      stageProgress: 1 | 2 | 3,
+      currentAnswers: ChallengeAnswers
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (!activeSid) {
+        return {
+          ok: false,
+          error:
+            "Sesi challenge belum aktif. Kembali ke halaman persiapan lalu mulai ulang.",
+        };
+      }
+      try {
+        const res = await fetch("/api/challenges/session/draft", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionId: activeSid,
+            stageProgress,
+            stageDurations: {
+              stage1Sec: Math.round(stageElapsedMsRef.current.stage1 / 1000),
+              stage2Sec: Math.round(stageElapsedMsRef.current.stage2 / 1000),
+              stage3Sec: Math.round(stageElapsedMsRef.current.stage3 / 1000),
+            },
+            answers: currentAnswers,
+          }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          return {
+            ok: false,
+            error:
+              data?.error ||
+              "Gagal menyimpan jawaban ke database. Silakan coba lagi.",
+          };
+        }
+        return { ok: true };
+      } catch {
+        return {
+          ok: false,
+          error:
+            "Koneksi terputus saat menyimpan jawaban. Periksa internet lalu coba lagi.",
+        };
+      }
     },
     []
   );
@@ -268,6 +349,9 @@ export function ChallengeReadyClient({
     return () => {
       if (startTimerRef.current !== null) {
         window.clearTimeout(startTimerRef.current);
+      }
+      if (typingDebounceRef.current !== null) {
+        window.clearTimeout(typingDebounceRef.current);
       }
       if (recording?.mediaUrl) {
         URL.revokeObjectURL(recording.mediaUrl);
@@ -359,6 +443,10 @@ export function ChallengeReadyClient({
         setMaxReachedStep((prev) =>
           Math.max(prev, activeSession.stage_progress) as 0 | 1 | 2 | 3
         );
+        setMascotState("idle");
+        setStageError(null);
+        setIsSavingStage(false);
+        stageTransitionLockRef.current = false;
         setPhase(targetStage);
         startingLockRef.current = false;
       }, 520);
@@ -374,6 +462,10 @@ export function ChallengeReadyClient({
   }, [phase, content.id, mapId, nodeId, selectedLevel, transitionStageClock]);
 
   function handleBackToReady() {
+    if (stageTransitionLockRef.current) return;
+    clearTypingDebounce();
+    setStageError(null);
+    setMascotState("idle");
     transitionStageClock(null);
     persistDraftQuietly(sessionId, Math.max(1, maxReachedStep) as 1 | 2 | 3, answers);
     if (stepperContainerRef.current) {
@@ -409,10 +501,37 @@ export function ChallengeReadyClient({
 
   function handleAnswerChange(key: keyof ChallengeAnswers, value: string) {
     setAnswers((prev) => ({ ...prev, [key]: value }));
+    if (stageError) setStageError(null);
+
+    if (stageTransitionLockRef.current) return;
+
+    // Transition idle -> interacting once when typing starts (never reset per keystroke)
+    setMascotState((prev) => (prev === "idle" ? "interacting" : prev));
+    clearTypingDebounce();
+    typingDebounceRef.current = window.setTimeout(() => {
+      typingDebounceRef.current = null;
+      setMascotState((prev) => (prev === "interacting" ? "idle" : prev));
+    }, TYPING_IDLE_DEBOUNCE_MS);
   }
 
+  const handleSpeakingInteractionChange = useCallback(
+    (interacting: boolean) => {
+      if (stageTransitionLockRef.current) return;
+      clearTypingDebounce();
+      setMascotState((prev) => {
+        if (prev === "success") return prev;
+        return interacting ? "interacting" : "idle";
+      });
+    },
+    [clearTypingDebounce]
+  );
+
   function handleSelectStep(step: 1 | 2 | 3) {
+    if (stageTransitionLockRef.current) return;
     if (step > maxReachedStep) return;
+    clearTypingDebounce();
+    setStageError(null);
+    setMascotState("idle");
     if (step === 1) {
       transitionStageClock("stage1");
       setPhase("stage1");
@@ -427,14 +546,146 @@ export function ChallengeReadyClient({
     }
   }
 
+  function handleStage1QuestionChange(nextQ: 1 | 2) {
+    if (stageTransitionLockRef.current) return;
+    if (nextQ === 2 && answers.stage1Q1.trim().length < MIN_ANSWER_CHARS) {
+      setStageError(
+        "Tuliskan jawaban minimal 5 karakter sebelum melanjutkan ke pertanyaan berikutnya."
+      );
+      return;
+    }
+    setStageError(null);
+    clearTypingDebounce();
+    setMascotState("idle");
+    persistDraftQuietly(sessionId, Math.max(1, maxReachedStep) as 1 | 2 | 3, answers);
+    setStage1Question(nextQ);
+  }
+
+  async function handleCompleteStage1() {
+    if (stageTransitionLockRef.current) return;
+
+    if (
+      answers.stage1Q1.trim().length < MIN_ANSWER_CHARS ||
+      answers.stage1Q2.trim().length < MIN_ANSWER_CHARS
+    ) {
+      setStageError(
+        "Lengkapi jawaban Stage 1 (minimal 5 karakter pada setiap pertanyaan) sebelum melanjutkan."
+      );
+      return;
+    }
+
+    stageTransitionLockRef.current = true;
+    setIsSavingStage(true);
+    setStageError(null);
+    clearTypingDebounce();
+
+    // Flush elapsed Stage 1 time into ref before saving
+    transitionStageClock("stage1");
+    const saved = await persistDraftStrict(sessionId, 2, answers);
+    if (!saved.ok) {
+      setStageError(
+        saved.error || "Gagal menyimpan jawaban Stage 1. Silakan coba lagi."
+      );
+      setIsSavingStage(false);
+      setMascotState("idle");
+      stageTransitionLockRef.current = false;
+      return;
+    }
+
+    if (!stageSoundPlayedRef.current.has(1)) {
+      stageSoundPlayedRef.current.add(1);
+      soundManager.play("stageComplete");
+    }
+
+    pendingTransitionRef.current = () => {
+      transitionStageClock("stage2");
+      setStage2Question(1);
+      setMaxReachedStep((prev) => (prev < 2 ? 2 : prev));
+      setMascotState("idle");
+      setIsSavingStage(false);
+      stageTransitionLockRef.current = false;
+      setPhase("stage2");
+    };
+
+    // Play Jupi one-shot success animation; Stage 2 opens only after animation finishes
+    setMascotState("success");
+  }
+
+  function handleStage2QuestionChange(nextQ: 1 | 2) {
+    if (stageTransitionLockRef.current) return;
+    if (nextQ === 2 && answers.stage2Q1.trim().length < MIN_ANSWER_CHARS) {
+      setStageError(
+        "Tuliskan jawaban minimal 5 karakter sebelum melanjutkan ke pertanyaan berikutnya."
+      );
+      return;
+    }
+    setStageError(null);
+    clearTypingDebounce();
+    setMascotState("idle");
+    persistDraftQuietly(sessionId, Math.max(2, maxReachedStep) as 1 | 2 | 3, answers);
+    setStage2Question(nextQ);
+  }
+
+  async function handleCompleteStage2() {
+    if (stageTransitionLockRef.current) return;
+
+    if (
+      answers.stage2Q1.trim().length < MIN_ANSWER_CHARS ||
+      answers.stage2Q2.trim().length < MIN_ANSWER_CHARS
+    ) {
+      setStageError(
+        "Lengkapi jawaban Stage 2 (minimal 5 karakter pada setiap pertanyaan) sebelum melanjutkan."
+      );
+      return;
+    }
+
+    stageTransitionLockRef.current = true;
+    setIsSavingStage(true);
+    setStageError(null);
+    clearTypingDebounce();
+
+    transitionStageClock("stage2");
+    const saved = await persistDraftStrict(sessionId, 3, answers);
+    if (!saved.ok) {
+      setStageError(
+        saved.error || "Gagal menyimpan jawaban Stage 2. Silakan coba lagi."
+      );
+      setIsSavingStage(false);
+      setMascotState("idle");
+      stageTransitionLockRef.current = false;
+      return;
+    }
+
+    if (!stageSoundPlayedRef.current.has(2)) {
+      stageSoundPlayedRef.current.add(2);
+      soundManager.play("stageComplete");
+    }
+
+    pendingTransitionRef.current = () => {
+      transitionStageClock("stage3");
+      setMaxReachedStep(3);
+      setMascotState("idle");
+      setIsSavingStage(false);
+      stageTransitionLockRef.current = false;
+      setPhase("stage3");
+    };
+
+    // Play Tilo one-shot success animation; Stage 3 opens only after animation finishes
+    setMascotState("success");
+  }
+
   function handleRecordAgain() {
+    if (stageTransitionLockRef.current) return;
     if (recording?.mediaUrl) {
       URL.revokeObjectURL(recording.mediaUrl);
     }
     setRecording(null);
+    setMascotState("idle");
   }
 
   async function handleEvaluateChallenge() {
+    if (stageTransitionLockRef.current) return;
+    clearTypingDebounce();
     transitionStageClock(null);
     setEvalFailure(null);
 
@@ -448,7 +699,9 @@ export function ChallengeReadyClient({
       return;
     }
 
-    setPhase("submitting");
+    stageTransitionLockRef.current = true;
+    setIsSavingStage(true);
+    setMascotState("idle");
 
     const stage1Sec = Math.max(
       1,
@@ -520,12 +773,22 @@ export function ChallengeReadyClient({
           canRetry: data?.canRetry ?? true,
           canRefund: Boolean(data?.canRefund),
         });
-        setPhase("stage3");
+        setIsSavingStage(false);
+        setMascotState("idle");
+        stageTransitionLockRef.current = false;
         return;
       }
 
       setCompletionResult(data as CompletedWithAiResult);
-      setPhase("completed");
+      pendingTransitionRef.current = () => {
+        setMascotState("idle");
+        setIsSavingStage(false);
+        stageTransitionLockRef.current = false;
+        setPhase("completed");
+      };
+
+      // Play Bibi one-shot success animation before redirecting to Challenge Completed screen
+      setMascotState("success");
     } catch {
       setEvalFailure({
         code: "NETWORK_ERROR",
@@ -534,7 +797,9 @@ export function ChallengeReadyClient({
         canRetry: true,
         canRefund: false,
       });
-      setPhase("stage3");
+      setIsSavingStage(false);
+      setMascotState("idle");
+      stageTransitionLockRef.current = false;
     }
   }
 
@@ -629,20 +894,14 @@ export function ChallengeReadyClient({
             questionIndex={stage1Question}
             answers={answers}
             customQuestions={stage1CustomQuestions}
+            mascotState={mascotState}
+            onMascotSuccessComplete={handleMascotSuccessComplete}
+            errorMessage={stageError}
+            isSubmitting={isSavingStage}
             onChangeAnswer={(key, val) => handleAnswerChange(key, val)}
-            onChangeQuestion={(q) => setStage1Question(q)}
+            onChangeQuestion={handleStage1QuestionChange}
             onBackToReady={handleBackToReady}
-            onContinueToStage2={() => {
-              transitionStageClock("stage2");
-              persistDraftQuietly(sessionId, 2, answers);
-              if (!stageSoundPlayedRef.current.has(1)) {
-                stageSoundPlayedRef.current.add(1);
-                soundManager.play("stageComplete");
-              }
-              setStage2Question(1);
-              setPhase("stage2");
-              setMaxReachedStep((prev) => (prev < 2 ? 2 : prev));
-            }}
+            onContinueToStage2={handleCompleteStage1}
           />
         )}
 
@@ -651,28 +910,41 @@ export function ChallengeReadyClient({
             questionIndex={stage2Question}
             answers={answers}
             customQuestions={stage2CustomQuestions}
+            mascotState={mascotState}
+            onMascotSuccessComplete={handleMascotSuccessComplete}
+            errorMessage={stageError}
+            isSubmitting={isSavingStage}
             onChangeAnswer={(key, val) => handleAnswerChange(key, val)}
-            onChangeQuestion={(q) => setStage2Question(q)}
+            onChangeQuestion={handleStage2QuestionChange}
             onBackToStage1={() => {
+              if (stageTransitionLockRef.current) return;
+              clearTypingDebounce();
+              setStageError(null);
+              setMascotState("idle");
               transitionStageClock("stage1");
               setStage1Question(2);
               setPhase("stage1");
             }}
-            onContinueToStage3={() => {
-              transitionStageClock("stage3");
-              persistDraftQuietly(sessionId, 3, answers);
-              if (!stageSoundPlayedRef.current.has(2)) {
-                stageSoundPlayedRef.current.add(2);
-                soundManager.play("stageComplete");
-              }
-              setPhase("stage3");
-              setMaxReachedStep(3);
-            }}
+            onContinueToStage3={handleCompleteStage2}
           />
         )}
 
         {phase === "stage3" && (
           <div className="flex flex-col gap-4">
+            {isSavingStage && mascotState !== "success" && (
+              <div className="rounded-[18px] border border-primary-indigo/25 bg-primary-soft/65 px-4 py-3 flex items-center gap-3">
+                <Loader2 className="w-5 h-5 text-primary-indigo animate-spin shrink-0" />
+                <div className="flex flex-col">
+                  <span className="font-headline font-extrabold text-sm text-deep-charcoal">
+                    AI sedang menilai jawabanmu
+                  </span>
+                  <span className="text-xs text-muted-ink">
+                    Stage 1 &amp; 2 + Transkrip &amp; Speaking
+                  </span>
+                </div>
+              </div>
+            )}
+
             {evalFailure && (
               <div className="rounded-[18px] border border-secondary-coral/40 bg-secondary-soft p-4 flex flex-col gap-3">
                 <div className="flex items-start gap-2.5 text-xs text-deep-charcoal leading-relaxed">
@@ -697,6 +969,8 @@ export function ChallengeReadyClient({
                       type="button"
                       onClick={() => {
                         setEvalFailure(null);
+                        clearTypingDebounce();
+                        setMascotState("idle");
                         transitionStageClock("stage1");
                         setPhase("stage1");
                       }}
@@ -725,9 +999,17 @@ export function ChallengeReadyClient({
 
             <StageSpeaking
               recording={recording}
+              mascotState={mascotState}
+              onMascotSuccessComplete={handleMascotSuccessComplete}
+              onInteractionStateChange={handleSpeakingInteractionChange}
+              isSubmitting={isSavingStage}
               onRecordingComplete={(data) => setRecording(data)}
               onRecordAgain={handleRecordAgain}
               onBackToStage2={() => {
+                if (stageTransitionLockRef.current) return;
+                clearTypingDebounce();
+                setStageError(null);
+                setMascotState("idle");
                 transitionStageClock("stage2");
                 setStage2Question(2);
                 setPhase("stage2");

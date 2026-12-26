@@ -109,12 +109,12 @@ export function ChallengeProgress({
                     ? `w-20 h-20 sm:w-24 sm:h-24 border-b-4 shadow-card ${
                         isLit ? "border-primary-indigo" : node.readyIdleBg
                       }`
-                    : `w-14 h-14 shadow-card ${
+                    : `w-9 h-9 sm:w-10 sm:h-10 shadow-sm ${
                         isLit
                           ? node.stageRingLit
                           : "border-border-gray bg-pure-white"
                       }`
-                } ${isCurrent && !isReady ? "scale-110" : "scale-100"} ${
+                } ${isCurrent && !isReady ? "scale-105" : "scale-100"} ${
                   isClickable ? "cursor-pointer" : "cursor-default"
                 }`}
               >
@@ -138,7 +138,7 @@ export function ChallengeProgress({
                   />
                 ) : (
                   <Icon
-                    className={`relative z-10 w-6 h-6 transition-colors duration-300 ${
+                    className={`relative z-10 w-4 h-4 transition-colors duration-300 ${
                       isLit ? node.stageIconLit : "text-subtle-ink"
                     }`}
                     strokeWidth={2.3}
@@ -157,10 +157,10 @@ export function ChallengeProgress({
             {idx < NODES.length - 1 && (
               <div
                 aria-hidden="true"
-                className={`h-1.5 bg-border-gray rounded-full overflow-hidden transition-all duration-500 ${
+                className={`bg-border-gray rounded-full overflow-hidden transition-all duration-500 ${
                   isReady
-                    ? "flex-1 max-w-[72px] mt-10 sm:mt-12 mx-1 sm:mx-2"
-                    : "w-14 sm:w-24 mt-[26px] mx-1.5 sm:mx-2"
+                    ? "h-1.5 flex-1 max-w-[72px] mt-10 sm:mt-12 mx-1 sm:mx-2"
+                    : "h-1 w-10 sm:w-16 mt-[16px] sm:mt-[18px] mx-1.5 sm:mx-2"
                 }`}
               >
                 <div

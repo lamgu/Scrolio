@@ -7,11 +7,16 @@ import {
 } from "@/lib/challenge-config";
 import { StageHeader } from "./StageHeader";
 import { QuestionCard } from "./QuestionCard";
+import type { ChallengeMascotState } from "./ChallengeMascot";
 
 interface StagePerspectivesProps {
   questionIndex: 1 | 2;
   answers: ChallengeAnswers;
   customQuestions?: { prompt: string; placeholder: string }[];
+  mascotState: ChallengeMascotState;
+  onMascotSuccessComplete: () => void;
+  errorMessage?: string | null;
+  isSubmitting?: boolean;
   onChangeAnswer: (key: "stage2Q1" | "stage2Q2", value: string) => void;
   onChangeQuestion: (nextQuestion: 1 | 2) => void;
   onBackToStage1: () => void;
@@ -22,6 +27,10 @@ export function StagePerspectives({
   questionIndex,
   answers,
   customQuestions,
+  mascotState,
+  onMascotSuccessComplete,
+  errorMessage,
+  isSubmitting = false,
   onChangeAnswer,
   onChangeQuestion,
   onBackToStage1,
@@ -38,8 +47,10 @@ export function StagePerspectives({
         title={STAGE_2_CONFIG.title}
         infoTooltip={STAGE_2_CONFIG.infoTooltip}
         icon={Scale}
-        accent="coral"
-        mascot="bibi"
+        accent="yellow"
+        challengeMascot="tilo"
+        mascotAnimationState={mascotState}
+        onMascotSuccessComplete={onMascotSuccessComplete}
       />
 
       <div className="border-t border-border-gray/80 pt-5">
@@ -52,6 +63,8 @@ export function StagePerspectives({
           accent="coral"
           backLabel="Back"
           continueLabel={questionIndex === 1 ? "Continue" : "Next Stage"}
+          errorMessage={errorMessage}
+          isSubmitting={isSubmitting}
           onBack={() => {
             if (questionIndex === 1) {
               onBackToStage1();

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import { AnswerTextarea } from "./AnswerTextarea";
 
 interface QuestionCardProps {
@@ -14,6 +14,8 @@ interface QuestionCardProps {
   continueLabel: string;
   onBack: () => void;
   onContinue: () => void;
+  errorMessage?: string | null;
+  isSubmitting?: boolean;
 }
 
 /**
@@ -30,6 +32,8 @@ export function QuestionCard({
   continueLabel,
   onBack,
   onContinue,
+  errorMessage,
+  isSubmitting = false,
 }: QuestionCardProps) {
   const dotActive =
     accent === "coral" ? "bg-secondary-coral w-6" : "bg-primary-indigo w-6";
@@ -74,12 +78,24 @@ export function QuestionCard({
         accent={accent}
       />
 
+      {/* Inline Validation / Save Error */}
+      {errorMessage && (
+        <div
+          role="alert"
+          className="rounded-[14px] border border-secondary-coral/40 bg-secondary-soft px-3.5 py-2.5 flex items-start gap-2 text-xs font-medium text-deep-charcoal"
+        >
+          <AlertCircle className="w-4 h-4 text-secondary-coral-dark shrink-0 mt-0.5" />
+          <span>{errorMessage}</span>
+        </div>
+      )}
+
       {/* Navigation Buttons */}
       <div className="pt-1 flex items-center justify-between gap-3">
         <button
           type="button"
+          disabled={isSubmitting}
           onClick={onBack}
-          className="inline-flex items-center gap-2 px-4 py-3 rounded-[14px] border border-border-gray bg-pure-white hover:bg-warm-cream text-sm font-headline font-bold text-deep-charcoal transition-colors"
+          className="inline-flex items-center gap-2 px-4 py-3 rounded-[14px] border border-border-gray bg-pure-white hover:bg-warm-cream text-sm font-headline font-bold text-deep-charcoal transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
         >
           <ArrowLeft className="w-4 h-4 text-muted-ink" />
           <span>{backLabel}</span>
@@ -87,11 +103,21 @@ export function QuestionCard({
 
         <button
           type="button"
+          disabled={isSubmitting}
           onClick={onContinue}
-          className={`inline-flex items-center gap-2 px-5 sm:px-6 py-3 rounded-[14px] font-headline font-extrabold text-sm border-b-4 active:translate-y-0.5 transition-all ${primaryBtn}`}
+          className={`inline-flex items-center gap-2 px-5 sm:px-6 py-3 rounded-[14px] font-headline font-extrabold text-sm border-b-4 active:translate-y-0.5 transition-all disabled:opacity-65 disabled:cursor-not-allowed ${primaryBtn}`}
         >
-          <span>{continueLabel}</span>
-          <ArrowRight className="w-4 h-4" />
+          {isSubmitting ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Menyimpan...</span>
+            </>
+          ) : (
+            <>
+              <span>{continueLabel}</span>
+              <ArrowRight className="w-4 h-4" />
+            </>
+          )}
         </button>
       </div>
     </div>

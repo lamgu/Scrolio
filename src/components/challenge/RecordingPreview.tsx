@@ -5,6 +5,7 @@ import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
+  Loader2,
   Pause,
   Play,
   RotateCcw,
@@ -13,6 +14,7 @@ import type { ChallengeRecordingData } from "@/lib/challenge-config";
 
 interface RecordingPreviewProps {
   recording: ChallengeRecordingData;
+  isSubmitting?: boolean;
   onRecordAgain: () => void;
   onContinue: () => void;
 }
@@ -26,6 +28,7 @@ function formatSeconds(sec: number): string {
 
 export function RecordingPreview({
   recording,
+  isSubmitting = false,
   onRecordAgain,
   onContinue,
 }: RecordingPreviewProps) {
@@ -115,8 +118,9 @@ export function RecordingPreview({
       <div className="flex items-center justify-between gap-3">
         <button
           type="button"
+          disabled={isSubmitting}
           onClick={onRecordAgain}
-          className="inline-flex items-center gap-2 px-4 py-3 rounded-[14px] border border-border-gray bg-pure-white hover:bg-warm-cream text-sm font-headline font-bold text-deep-charcoal transition-colors"
+          className="inline-flex items-center gap-2 px-4 py-3 rounded-[14px] border border-border-gray bg-pure-white hover:bg-warm-cream text-sm font-headline font-bold text-deep-charcoal transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
         >
           <RotateCcw className="w-4 h-4 text-muted-ink" />
           <span>Record Again</span>
@@ -124,11 +128,21 @@ export function RecordingPreview({
 
         <button
           type="button"
+          disabled={isSubmitting}
           onClick={onContinue}
-          className="inline-flex items-center gap-2 px-6 py-3 rounded-[14px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-sm border-b-4 border-primary-indigo-dark active:translate-y-0.5 transition-all"
+          className="inline-flex items-center gap-2 px-6 py-3 rounded-[14px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-sm border-b-4 border-primary-indigo-dark active:translate-y-0.5 transition-all disabled:opacity-65 disabled:cursor-not-allowed"
         >
-          <span>Continue</span>
-          <ArrowRight className="w-4 h-4" />
+          {isSubmitting ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Menilai...</span>
+            </>
+          ) : (
+            <>
+              <span>Continue</span>
+              <ArrowRight className="w-4 h-4" />
+            </>
+          )}
         </button>
       </div>
     </div>

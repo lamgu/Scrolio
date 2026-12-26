@@ -134,7 +134,7 @@ export function ChallengeLayout({
       </header>
 
       {/* Main Page Canvas: 3 Connected Circles + Card Deck (Stage 1 & 2) OR Camera (Stage 3) */}
-      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col items-center gap-8">
+      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-6 flex flex-col items-center gap-5">
         <div className="w-full flex justify-center">{stepperSlot}</div>
 
         {showDeck ? (

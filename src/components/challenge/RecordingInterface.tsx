@@ -19,6 +19,7 @@ import type { ChallengeRecordingData } from "@/lib/challenge-config";
 
 interface RecordingInterfaceProps {
   onRecordingComplete: (data: ChallengeRecordingData) => void;
+  onInteractionStateChange?: (interacting: boolean) => void;
 }
 
 type RecorderState = "idle" | "recording" | "paused";
@@ -68,6 +69,7 @@ function pickSupportedVideoMime(): string {
 
 export function RecordingInterface({
   onRecordingComplete,
+  onInteractionStateChange,
 }: RecordingInterfaceProps) {
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>("requesting");
   const [status, setStatus] = useState<RecorderState>("idle");
@@ -103,7 +105,14 @@ export function RecordingInterface({
 
   useEffect(() => {
     statusRef.current = status;
-  }, [status]);
+    onInteractionStateChange?.(status === "recording");
+  }, [status, onInteractionStateChange]);
+
+  useEffect(() => {
+    return () => {
+      onInteractionStateChange?.(false);
+    };
+  }, [onInteractionStateChange]);
 
   const attachAnalyser = useCallback((stream: MediaStream) => {
     try {
