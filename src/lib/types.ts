@@ -20,6 +20,22 @@ export type DiscoverySource =
   | "Advertisement"
   | "Other";
 
+export type AppLanguage = "id" | "en";
+
+export type SocialMediaPlatform =
+  | "Instagram"
+  | "TikTok"
+  | "Twitter"
+  | "Threads";
+
+export type SocialMediaDuration =
+  | "< 1 hour"
+  | "1 - 2 hours"
+  | "3 - 4 hours"
+  | "> 4 hours";
+
+export type UserGender = "male" | "female" | "other";
+
 export interface PublicUser {
   id: string;
   username: string;
@@ -31,6 +47,12 @@ export interface PublicUser {
   total_xp: number;
   current_streak: number;
   onboarding_completed: boolean;
+  preferred_language: AppLanguage;
+  gender?: UserGender | null;
+  birth_year?: number | null;
+  email_verified?: boolean;
+  favorite_social_media?: SocialMediaPlatform[];
+  daily_social_media_duration?: SocialMediaDuration | null;
   discovery_source?: DiscoverySource | null;
 }
 
@@ -148,6 +170,22 @@ export const skillLevelSchema = z.enum([
   "Expert",
 ]);
 
+export const appLanguageSchema = z.enum(["id", "en"]);
+
+export const socialMediaPlatformSchema = z.enum([
+  "Instagram",
+  "TikTok",
+  "Twitter",
+  "Threads",
+]);
+
+export const socialMediaDurationSchema = z.enum([
+  "< 1 hour",
+  "1 - 2 hours",
+  "3 - 4 hours",
+  "> 4 hours",
+]);
+
 export const profileUpdateSchema = z
   .object({
     display_name: z
@@ -176,6 +214,7 @@ export const profileUpdateSchema = z
       )
       .optional(),
     skill_level: skillLevelSchema.optional(),
+    preferred_language: appLanguageSchema.optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: "Minimal satu field harus diperbarui",
@@ -194,6 +233,15 @@ export const discoverySourceSchema = z.enum([
 
 export const onboardingUpdateSchema = z.object({
   completed: z.boolean(),
+  display_name: z
+    .string()
+    .trim()
+    .min(2, "Nama panggilan minimal 2 karakter")
+    .max(60, "Nama panggilan maksimal 60 karakter")
+    .optional(),
+  preferred_language: appLanguageSchema.optional(),
+  favorite_social_media: z.array(socialMediaPlatformSchema).max(4).optional(),
+  daily_social_media_duration: socialMediaDurationSchema.optional(),
   skill_level: skillLevelSchema.optional(),
   discovery_source: discoverySourceSchema.optional(),
 });
@@ -207,6 +255,14 @@ export const loginInputSchema = z.object({
     .transform((v) => v.toLowerCase()),
   password: z.string().min(1, "Password wajib diisi"),
 });
+
+export const userGenderSchema = z.enum(["male", "female", "other"]);
+
+export const birthYearSchema = z.coerce
+  .number()
+  .int("Tahun kelahiran harus berupa angka bulat")
+  .min(1940, "Tahun kelahiran minimal 1940")
+  .max(new Date().getFullYear() - 6, "Tahun kelahiran tidak valid");
 
 export const registerInputSchema = z.object({
   display_name: z
@@ -222,6 +278,57 @@ export const registerInputSchema = z.object({
     .email("Format email tidak valid")
     .max(120, "Email terlalu panjang")
     .transform((v) => v.toLowerCase()),
+  password: z
+    .string()
+    .min(8, "Password minimal 8 karakter")
+    .max(128, "Password maksimal 128 karakter")
+    .refine((val) => /[a-zA-Z]/.test(val) && /\d/.test(val), {
+      message: "Password harus mengandung minimal 1 huruf dan 1 angka",
+    }),
+  gender: userGenderSchema,
+  birth_year: birthYearSchema,
+});
+
+export const verifyEmailCodeSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .min(1, "Email wajib diisi")
+    .email("Format email tidak valid")
+    .transform((v) => v.toLowerCase()),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "Kode verifikasi harus 6 digit angka"),
+});
+
+export const resendEmailCodeSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .min(1, "Email wajib diisi")
+    .email("Format email tidak valid")
+    .transform((v) => v.toLowerCase()),
+});
+
+export const forgotPasswordEmailSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .min(1, "Email wajib diisi")
+    .email("Format email tidak valid")
+    .max(120, "Email terlalu panjang")
+    .transform((v) => v.toLowerCase()),
+});
+
+export const resetPasswordSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .min(1, "Email wajib diisi")
+    .email("Format email tidak valid")
+    .transform((v) => v.toLowerCase()),
+  resetToken: z.string().trim().min(32, "Token reset tidak valid").max(256),
   password: z
     .string()
     .min(8, "Password minimal 8 karakter")
@@ -286,10 +393,12 @@ export interface ChallengeHistoryRecord {
 export interface XpTransactionRecord {
   id: string;
   user_id: string;
-  challenge_history_id: string;
+  challenge_history_id: string | null;
   challenge_id: string;
   map_id: "understanding-problems" | "analyzing-perspectives" | "speaking";
   xp_earned: number;
+  source?: "challenge_completion" | "daily_quest";
+  reference_id?: string;
   created_at: string;
 }
 

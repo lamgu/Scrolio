@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Inter, Nunito, Onest, Red_Hat_Mono } from "next/font/google";
 import { WaveTransitionProvider } from "@/components/shared/WaveTransitionProvider";
+import { LanguageProvider } from "@/components/shared/LanguageProvider";
+import { getServerLanguage } from "@/lib/i18n-server";
 import "./globals.css";
 
 const nunito = Nunito({
@@ -37,18 +39,22 @@ export const metadata: Metadata = {
     "Platform pembelajaran Critical Thinking dan Public Speaking yang mengubah kebiasaan scrolling menjadi aktivitas berpikir yang bermakna.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const initialLang = await getServerLanguage();
+
   return (
     <html
-      lang="id"
+      lang={initialLang}
       className={`${nunito.variable} ${inter.variable} ${onest.variable} ${redHatMono.variable}`}
     >
       <body className="bg-pure-white text-deep-charcoal font-body antialiased selection:bg-primary-soft selection:text-primary-indigo">
-        <WaveTransitionProvider>{children}</WaveTransitionProvider>
+        <LanguageProvider initialLang={initialLang}>
+          <WaveTransitionProvider>{children}</WaveTransitionProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

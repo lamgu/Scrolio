@@ -148,6 +148,62 @@
   animation: scrolio-node-halo 2.4s ease-in-out infinite;
 }
 
+@keyframes scrolio-streak-ignite {
+  0% {
+    transform: scale(0.72) rotate(-10deg);
+    filter: brightness(0.9);
+  }
+  40% {
+    transform: scale(1.26) rotate(8deg);
+    filter: brightness(1.15);
+  }
+  70% {
+    transform: scale(0.95) rotate(-4deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    filter: brightness(1);
+  }
+}
+
+.animate-streak-ignite {
+  animation: scrolio-streak-ignite 720ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes scrolio-streak-ring {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+
+.animate-streak-ring {
+  animation: scrolio-streak-ring 780ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes scrolio-feed-marquee-rtl {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-feed-marquee-rtl {
+  animation: scrolio-feed-marquee-rtl 11s linear infinite;
+  will-change: transform;
+}
+
+.animate-feed-marquee-rtl-fast {
+  animation: scrolio-feed-marquee-rtl 1.35s linear infinite;
+  will-change: transform;
+}
+
 /* ==========================================================================
    SCROLIO OFFICIAL MASCOT SIGNATURE MOTION SYSTEM
    Small Motion, Strong Personality — transform & opacity only (zero layout shift)

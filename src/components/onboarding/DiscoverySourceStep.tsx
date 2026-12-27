@@ -137,7 +137,7 @@ export function DiscoverySourceStep({
                     isSelected ? "text-[#6258D9]" : "text-deep-charcoal"
                   }`}
                 >
-                  {option.label}
+                  {option.labelEn}
                 </span>
               </button>
             );

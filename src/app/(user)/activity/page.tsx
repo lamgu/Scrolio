@@ -11,14 +11,16 @@ import {
   LEARNING_MAP_IDS,
   formatDurationMMSS,
 } from "@/lib/progression";
+import { getServerLanguage } from "@/lib/i18n-server";
+import { getLocaleCode, pickText, UI_TEXT } from "@/lib/i18n";
 import { AnimatedMascotTrio } from "@/components/shared/AnimatedMascot";
 
 export const dynamic = "force-dynamic";
 
-function formatShortDate(iso: string): string {
+function formatShortDate(iso: string, locale: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("id-ID", {
+  return new Intl.DateTimeFormat(locale, {
     day: "numeric",
     month: "short",
     hour: "2-digit",
@@ -31,13 +33,16 @@ export default async function ActivityPage() {
   if (!user) {
     redirect("/login?next=/activity");
   }
+  const lang = await getServerLanguage();
+  const locale = getLocaleCode(lang);
+  const t = UI_TEXT[lang];
   const snapshot = getUserProgressSnapshot(user.id);
   const history = listUserChallengeHistory(user.id, 20);
   return (
     <div className="w-full max-w-[600px] mx-auto flex flex-col gap-6 pb-24 lg:pb-12">
       <div className="flex items-center justify-between gap-3">
         <h1 className="font-headline font-extrabold text-2xl text-deep-charcoal">
-          Activity &amp; History
+          {t.activity.title}
         </h1>
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-soft text-primary-indigo font-headline font-bold text-xs">
           <Award className="w-3.5 h-3.5" />
@@ -76,13 +81,13 @@ export default async function ActivityPage() {
         <div className="rounded-[20px] border border-border-gray bg-pure-white p-8 flex flex-col items-center text-center gap-4">
           <AnimatedMascotTrio size="sm" motion="idle" />
           <p className="font-headline font-bold text-base text-deep-charcoal">
-            Belum ada challenge yang diselesaikan
+            {t.activity.emptyTitle}
           </p>
           <Link
             href="/"
             className="px-4 py-2.5 rounded-[14px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-bold text-sm transition-colors"
           >
-            Mulai dari Discover
+            {t.activity.exploreDiscover}
           </Link>
         </div>
       ) : (
@@ -158,7 +163,7 @@ export default async function ActivityPage() {
                     {formatDurationMMSS(entry.stage2_duration_sec)} /{" "}
                     {formatDurationMMSS(entry.stage3_duration_sec)})
                   </span>
-                  <span>{formatShortDate(entry.completed_at)}</span>
+                  <span>{formatShortDate(entry.completed_at, locale)}</span>
                 </div>
               </div>
             );
@@ -171,7 +176,7 @@ export default async function ActivityPage() {
         className="w-fit inline-flex items-center gap-2 px-4 py-2.5 rounded-[14px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-bold text-sm transition-colors"
       >
         <Compass className="w-4 h-4" />
-        <span>Back to Discover</span>
+        <span>{pickText(lang, "Kembali ke Discover", "Back to Discover")}</span>
       </Link>
     </div>
   );

@@ -1,57 +1,146 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Flame,
   PanelRightClose,
   PanelRightOpen,
-  Sparkles,
   Trophy,
 } from "lucide-react";
-import type { DailyQuestItem, PublicUser } from "@/lib/types";
+import type { PublicUser } from "@/lib/types";
+import type { DailyQuestPeriodPayload } from "@/lib/daily-quests";
 import type { UserEnergyState } from "@/lib/energy";
+import type { UserStreakState } from "@/lib/streak";
 import { EnergyIndicator } from "@/components/shared/EnergyIndicator";
+import { DailyQuestPanel } from "@/components/quests/DailyQuestPanel";
+import { soundManager } from "@/lib/sound";
+import { useLanguage } from "@/components/shared/LanguageProvider";
 
 interface RightSidebarProps {
   user: PublicUser;
-  quests: DailyQuestItem[];
+  dailyQuests: DailyQuestPeriodPayload;
   energy: UserEnergyState;
+  streak: UserStreakState;
   collapsed?: boolean;
   onRequestExpand?: () => void;
 }
 
-const WEEK_DAYS = [
-  { label: "S", active: true, today: false },
-  { label: "S", active: true, today: false },
-  { label: "R", active: true, today: false },
-  { label: "K", active: true, today: false },
-  { label: "J", active: true, today: true },
-  { label: "S", active: false, today: false },
-  { label: "M", active: false, today: false },
-];
+export function getStreakPendingAnimationKey(dateKey: string): string {
+  return `scrolio_streak_lit_pending:${dateKey}`;
+}
 
 export function RightSidebar({
-  user,
-  quests,
+  dailyQuests,
   energy,
+  streak: initialStreak,
   collapsed = false,
   onRequestExpand,
 }: RightSidebarProps) {
+  const { t, tr } = useLanguage();
   const [manualCompact, setManualCompact] = useState(false);
   const [streakOpen, setStreakOpen] = useState(true);
-  const [questsOpen, setQuestsOpen] = useState(true);
+  const [streak, setStreak] = useState<UserStreakState>(initialStreak);
+  const [igniting, setIgniting] = useState(false);
+
+  const prevActiveTodayRef = useRef<boolean>(initialStreak.activeToday);
+  const fetchingStreakRef = useRef(false);
 
   const isCompact = collapsed || manualCompact;
-  const completedQuests = quests.filter((q) => q.completed).length;
+  const claimedQuests = dailyQuests.quests.filter((q) => q.rewardGranted).length;
+  const hasClaimableQuest = dailyQuests.quests.some(
+    (q) => q.status === "completed" && !q.rewardGranted
+  );
 
-  function expandSidebar(openSection?: "streak" | "quests") {
+  const triggerIgnitionAnimation = useCallback(() => {
+    setStreakOpen(true);
+    setIgniting(true);
+    soundManager.play("stageComplete");
+    const timer = window.setTimeout(() => {
+      setIgniting(false);
+    }, 1700);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Sync when server prop changes + detect live ignition transition (false -> true)
+  useEffect(() => {
+    const justLitLive =
+      !prevActiveTodayRef.current && initialStreak.activeToday;
+    prevActiveTodayRef.current = initialStreak.activeToday;
+    setStreak(initialStreak);
+
+    if (justLitLive) {
+      return triggerIgnitionAnimation();
+    }
+  }, [initialStreak, triggerIgnitionAnimation]);
+
+  // Check if ChallengeCompleted queued a one-time streak ignition animation for today
+  useEffect(() => {
+    if (!streak.activeToday || typeof window === "undefined") return;
+    const key = getStreakPendingAnimationKey(streak.todayKey);
+    try {
+      if (window.localStorage.getItem(key) === "1") {
+        window.localStorage.removeItem(key);
+        return triggerIgnitionAnimation();
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [streak.activeToday, streak.todayKey, triggerIgnitionAnimation]);
+
+  const refreshStreakFromServer = useCallback(async () => {
+    if (fetchingStreakRef.current) return;
+    fetchingStreakRef.current = true;
+    try {
+      const res = await fetch("/api/streak", { cache: "no-store" });
+      if (!res.ok) return;
+      const fresh = (await res.json()) as UserStreakState;
+      const justLit = !prevActiveTodayRef.current && fresh.activeToday;
+      prevActiveTodayRef.current = fresh.activeToday;
+      setStreak(fresh);
+      if (justLit) {
+        triggerIgnitionAnimation();
+      }
+    } catch {
+      // ignore transient error
+    } finally {
+      fetchingStreakRef.current = false;
+    }
+  }, [triggerIgnitionAnimation]);
+
+  // Auto-refresh at 00:00 WIB rollover and on tab refocus so new day automatically dims flame until next feed
+  useEffect(() => {
+    const resetAtMs = Date.parse(streak.nextResetAt);
+    if (!Number.isFinite(resetAtMs)) return;
+
+    const msUntilRollover = Math.max(1500, resetAtMs - Date.now() + 1500);
+    const rolloverTimer =
+      msUntilRollover <= 2_147_000_000
+        ? window.setTimeout(() => {
+            void refreshStreakFromServer();
+          }, msUntilRollover)
+        : null;
+
+    function handleVisibility() {
+      if (document.visibilityState === "visible") {
+        if (Date.now() >= resetAtMs) {
+          void refreshStreakFromServer();
+        }
+      }
+    }
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      if (rolloverTimer !== null) window.clearTimeout(rolloverTimer);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [streak.nextResetAt, refreshStreakFromServer]);
+
+  function expandSidebar(openSection?: "streak") {
     setManualCompact(false);
     onRequestExpand?.();
     if (openSection === "streak") setStreakOpen(true);
-    if (openSection === "quests") setQuestsOpen(true);
   }
 
   return (
@@ -61,7 +150,7 @@ export function RightSidebar({
         isCompact ? "w-[78px]" : "w-[272px] xl:w-[288px]"
       }`}
     >
-      {/* LAYER 1: Full Expanded Sidebar (locked width prevents jitter/reflow) */}
+      {/* LAYER 1: Full Expanded Sidebar */}
       <div
         aria-hidden={isCompact}
         className={`w-[272px] xl:w-[288px] h-full p-5 flex flex-col justify-between overflow-y-auto no-scrollbar transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
@@ -88,8 +177,16 @@ export function RightSidebar({
           {/* Server-Synced Energy Indicator */}
           <EnergyIndicator initialEnergy={energy} variant="card" />
 
-          {/* Daily Streak (Independently Collapsible) */}
-          <section className="rounded-[18px] border border-border-gray bg-warm-cream overflow-hidden">
+          {/* Real Server-Backed Daily Streak (WIB Calendar + Ignition Animation) */}
+          <section
+            className={`rounded-[18px] border overflow-hidden transition-all duration-500 ${
+              igniting
+                ? "border-secondary-coral bg-warm-cream ring-2 ring-secondary-coral/40 shadow-soft"
+                : streak.activeToday
+                ? "border-secondary-coral/40 bg-warm-cream"
+                : "border-border-gray bg-pure-white"
+            }`}
+          >
             <button
               type="button"
               onClick={() => setStreakOpen((prev) => !prev)}
@@ -97,15 +194,41 @@ export function RightSidebar({
               className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-pure-white/40 transition-colors"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-9 h-9 rounded-[12px] bg-secondary-soft border border-secondary-coral/25 flex items-center justify-center shrink-0">
-                  <Flame className="w-5 h-5 text-secondary-coral fill-secondary-coral/30" />
+                <span
+                  className={`relative w-9 h-9 rounded-[12px] border flex items-center justify-center shrink-0 transition-colors duration-500 ${
+                    streak.activeToday
+                      ? "bg-secondary-soft border-secondary-coral/35"
+                      : "bg-light-gray border-border-gray"
+                  }`}
+                >
+                  {igniting && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-[12px] border-2 border-secondary-coral animate-streak-ring"
+                    />
+                  )}
+                  <Flame
+                    className={`w-5 h-5 transition-colors duration-500 ${
+                      igniting ? "animate-streak-ignite" : ""
+                    } ${
+                      streak.activeToday
+                        ? "text-secondary-coral fill-secondary-coral/40"
+                        : "text-subtle-ink"
+                    }`}
+                  />
                 </span>
                 <div className="min-w-0">
                   <h3 className="font-headline font-bold text-sm text-deep-charcoal leading-tight truncate">
                     Daily Streak
                   </h3>
-                  <span className="font-mono text-xs font-semibold text-secondary-coral-dark tabular-nums">
-                    {user.current_streak} hari
+                  <span
+                    className={`font-mono text-xs font-semibold tabular-nums transition-colors ${
+                      streak.activeToday
+                        ? "text-secondary-coral-dark"
+                        : "text-muted-ink"
+                    }`}
+                  >
+                    {streak.currentStreak} {t.rightSidebar.daysSuffix}
                   </span>
                 </div>
               </div>
@@ -119,126 +242,47 @@ export function RightSidebar({
             </button>
 
             {streakOpen && (
-              <div className="px-4 pb-4 pt-1">
+              <div className="px-4 pb-4 pt-1 flex flex-col gap-2">
                 <div className="grid grid-cols-7 gap-1.5 text-center">
-                  {WEEK_DAYS.map((day, idx) => (
-                    <div
-                      key={idx}
-                      className={`py-1.5 rounded-[10px] font-headline text-xs font-bold ${
-                        day.today
-                          ? "bg-secondary-coral text-deep-charcoal"
-                          : day.active
-                          ? "bg-primary-indigo text-pure-white"
-                          : "bg-pure-white border border-border-gray text-subtle-ink"
-                      }`}
-                    >
-                      {day.label}
-                    </div>
-                  ))}
+                  {streak.weekDays.map((day) => {
+                    const tileClass =
+                      day.isToday && day.isCompleted
+                        ? `bg-secondary-coral text-deep-charcoal shadow-xs ${
+                            igniting ? "animate-reward-pop" : ""
+                          }`
+                        : day.isCompleted
+                        ? "bg-primary-indigo text-pure-white"
+                        : day.isToday
+                        ? "bg-pure-white border-2 border-dashed border-secondary-coral/70 text-deep-charcoal"
+                        : "bg-pure-white border border-border-gray text-subtle-ink";
+
+                    return (
+                      <div
+                        key={day.dateKey}
+                        title={`${day.dateKey}${
+                          day.isCompleted
+                            ? tr(" · Selesai", " · Done")
+                            : day.isToday
+                            ? tr(" · Hari ini", " · Today")
+                            : ""
+                        }`}
+                        className={`py-1.5 rounded-[10px] font-headline text-xs font-bold transition-all duration-300 ${tileClass}`}
+                      >
+                        {day.label}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
           </section>
 
-          {/* Daily Quests (Independently Collapsible) */}
-          <section className="rounded-[18px] border border-border-gray bg-pure-white overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setQuestsOpen((prev) => !prev)}
-              aria-expanded={questsOpen}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-light-gray/70 transition-colors"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-9 h-9 rounded-[12px] bg-primary-soft border border-primary-indigo/15 flex items-center justify-center shrink-0">
-                  <Trophy className="w-4 h-4 text-primary-indigo" />
-                </span>
-                <div className="min-w-0">
-                  <h3 className="font-headline font-bold text-sm text-deep-charcoal leading-tight truncate">
-                    Daily Quests
-                  </h3>
-                  <span className="font-mono text-xs font-semibold text-primary-indigo tabular-nums">
-                    {completedQuests}/{quests.length}
-                  </span>
-                </div>
-              </div>
-              <span className="w-7 h-7 rounded-full bg-light-gray border border-border-gray flex items-center justify-center text-muted-ink shrink-0">
-                {questsOpen ? (
-                  <ChevronUp className="w-4 h-4" />
-                ) : (
-                  <ChevronDown className="w-4 h-4" />
-                )}
-              </span>
-            </button>
-
-            {questsOpen && (
-              <div className="px-4 pb-4 pt-1 flex flex-col gap-2.5">
-                {quests.map((quest) => {
-                  const pct = Math.min(
-                    100,
-                    Math.round((quest.progress / quest.target) * 100)
-                  );
-                  const barClass =
-                    quest.completed || quest.accent === "mint"
-                      ? "bg-mint-accent"
-                      : quest.accent === "yellow"
-                      ? "bg-soft-yellow"
-                      : quest.accent === "coral"
-                      ? "bg-secondary-coral"
-                      : "bg-primary-indigo";
-
-                  return (
-                    <div
-                      key={quest.id}
-                      className="rounded-[14px] border border-border-gray bg-light-gray/45 p-3 flex flex-col gap-2"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="font-headline font-bold text-[13px] text-deep-charcoal leading-snug">
-                          {quest.title}
-                        </span>
-                        {quest.completed ? (
-                          <CheckCircle2 className="w-4 h-4 text-mint-dark shrink-0" />
-                        ) : (
-                          <span className="font-mono text-xs font-semibold text-primary-indigo tabular-nums shrink-0">
-                            {quest.progress}/{quest.target}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="w-full h-2 rounded-full bg-pure-white border border-border-gray/70 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${barClass}`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-
-                      <span className="font-mono text-[11px] font-semibold text-muted-ink tabular-nums">
-                        +{quest.xp_reward} XP
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        </div>
-
-        {/* Bottom Daily Goal */}
-        <div className="mt-5 w-full rounded-[16px] border border-border-gray bg-warm-cream p-3.5 flex flex-col gap-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-headline font-bold text-deep-charcoal">
-              Daily Goal
-            </span>
-            <span className="font-mono font-semibold text-primary-indigo tabular-nums">
-              140 / 200 XP
-            </span>
-          </div>
-          <div className="w-full h-2 rounded-full bg-pure-white border border-border-gray overflow-hidden">
-            <div className="h-full w-[70%] rounded-full bg-primary-indigo" />
-          </div>
+          {/* Real Database-Backed Daily Quest */}
+          <DailyQuestPanel initialData={dailyQuests} variant="sidebar" />
         </div>
       </div>
 
-      {/* LAYER 2: Smooth Compact Rail (cross-fades cleanly without DOM pop) */}
+      {/* LAYER 2: Smooth Compact Rail */}
       <div
         aria-hidden={!isCompact}
         className={`absolute inset-0 w-[78px] py-5 px-3 flex flex-col items-center justify-between transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
@@ -267,39 +311,47 @@ export function RightSidebar({
           <button
             type="button"
             onClick={() => expandSidebar("streak")}
-            title={`Daily Streak: ${user.current_streak} hari`}
-            className="w-12 py-2.5 rounded-[14px] bg-warm-cream border border-border-gray flex flex-col items-center gap-1 hover:border-secondary-coral transition-colors"
+            title={`Daily Streak: ${streak.currentStreak} hari${
+              streak.activeToday ? " (Aktif hari ini)" : " (Belum menyala hari ini)"
+            }`}
+            className={`relative w-12 py-2.5 rounded-[14px] border flex flex-col items-center gap-1 transition-colors ${
+              streak.activeToday
+                ? "bg-warm-cream border-secondary-coral/45 hover:border-secondary-coral"
+                : "bg-pure-white border-border-gray hover:border-secondary-coral"
+            }`}
           >
-            <Flame className="w-5 h-5 text-secondary-coral fill-secondary-coral/25" />
+            <Flame
+              className={`w-5 h-5 ${
+                igniting ? "animate-streak-ignite" : ""
+              } ${
+                streak.activeToday
+                  ? "text-secondary-coral fill-secondary-coral/40"
+                  : "text-subtle-ink"
+              }`}
+            />
             <span className="font-mono text-xs font-semibold text-deep-charcoal tabular-nums">
-              {user.current_streak}d
+              {streak.currentStreak}d
             </span>
           </button>
 
           <button
             type="button"
-            onClick={() => expandSidebar("quests")}
-            title={`Daily Quests: ${completedQuests}/${quests.length}`}
-            className="w-12 py-2.5 rounded-[14px] bg-primary-soft border border-border-gray flex flex-col items-center gap-1 hover:border-primary-indigo transition-colors"
+            onClick={() => expandSidebar()}
+            title={`Daily Quest: ${claimedQuests}/${dailyQuests.quests.length}`}
+            className="relative w-12 py-2.5 rounded-[14px] bg-primary-soft border border-border-gray flex flex-col items-center gap-1 hover:border-primary-indigo transition-colors"
           >
+            {hasClaimableQuest && (
+              <span
+                aria-label="Ada reward Daily Quest siap diklaim"
+                className="absolute -top-0.5 -left-0.5 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-pure-white"
+              />
+            )}
             <Trophy className="w-5 h-5 text-primary-indigo" />
             <span className="font-mono text-xs font-semibold text-primary-indigo tabular-nums">
-              {completedQuests}/{quests.length}
+              {claimedQuests}/{dailyQuests.quests.length}
             </span>
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => expandSidebar()}
-          title="Daily Goal: 140 / 200 XP"
-          className="w-12 py-2.5 rounded-[14px] bg-warm-cream border border-border-gray flex flex-col items-center gap-1 hover:border-primary-indigo transition-colors"
-        >
-          <Sparkles className="w-4 h-4 text-primary-indigo" />
-          <span className="font-mono text-[10px] font-semibold text-primary-indigo tabular-nums">
-            70%
-          </span>
-        </button>
       </div>
     </aside>
   );

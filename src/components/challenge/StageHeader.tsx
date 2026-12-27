@@ -55,7 +55,7 @@ export function StageHeader({
         <ChallengeMascot
           mascot={challengeMascot}
           animationState={mascotAnimationState}
-          size="lg"
+          size="xl"
           onSuccessComplete={onMascotSuccessComplete}
         />
       ) : (

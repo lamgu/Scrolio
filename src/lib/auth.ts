@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME, signSessionToken, verifySessionToken, type SessionPayload } from "./session-token";
 import { getUserById, isSessionRevoked, revokeSession } from "./db";
 import { canAccessAdmin, isSuperAdminRole } from "./rbac";
+import { LANGUAGE_COOKIE_NAME } from "./i18n";
 import type { PublicUser, UserRole } from "./types";
 
 export function hashPassword(password: string): string {
@@ -46,6 +47,14 @@ export async function setSessionCookie(user: PublicUser): Promise<string> {
     secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: 60 * 60 * 24 * 7,
+  });
+
+  cookieStore.set(LANGUAGE_COOKIE_NAME, user.preferred_language || "id", {
+    httpOnly: false,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
   });
 
   return token;

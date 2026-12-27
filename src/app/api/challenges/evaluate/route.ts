@@ -7,6 +7,7 @@ import {
   getContentAssessmentConfig,
   getContentById,
   getDefaultDemoUser,
+  getPublishedScoringConfig,
   getSessionAssessmentResults,
   getUserEnergyState,
   markSessionEvaluationFailed,
@@ -249,13 +250,15 @@ export async function POST(request: Request) {
     );
   }
 
-  // 6. Execute Token-Optimized 2-Call AI Assessment (Batch Stage 1+2, then Stage 3 Speaking)
+  // 6. Execute Token-Optimized 2-Call AI Assessment using authoritative PUBLISHED Scoring Configuration
   try {
     const assessmentConfig = getContentAssessmentConfig(content.id);
+    const publishedScoringConfig = getPublishedScoringConfig();
     const aiOutput = await runFullChallengeAiAssessment({
       contentTitle: content.title,
       contentContext: content.context,
       config: assessmentConfig,
+      scoringConfig: publishedScoringConfig,
       answers: data.answers,
       audio: uploadedAudio
         ? {
@@ -279,6 +282,8 @@ export async function POST(request: Request) {
       recordingDurationSec: data.recordingDurationSec,
       transcript: aiOutput.transcript,
       modelUsed: aiOutput.modelUsed,
+      scoringConfigVersionId: publishedScoringConfig.id,
+      scoringConfigVersionNumber: publishedScoringConfig.versionNumber,
       results: aiOutput.results,
       tokenUsage: aiOutput.tokenUsage,
     });

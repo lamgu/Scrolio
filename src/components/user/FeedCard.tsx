@@ -16,6 +16,7 @@ import type { ContentItem } from "@/lib/types";
 import { InstagramEmbed } from "@/components/shared/InstagramEmbed";
 import { ShinyStrokeGlow } from "@/components/ui/shiny-stroke-glow";
 import { useWaveTransition } from "@/components/shared/WaveTransitionProvider";
+import { useLanguage } from "@/components/shared/LanguageProvider";
 
 interface FeedCardProps {
   item: ContentItem;
@@ -47,6 +48,7 @@ export function FeedCard({
   onOpenComments,
 }: FeedCardProps) {
   const { triggerWaveNavigate } = useWaveTransition();
+  const { tr } = useLanguage();
 
   const [liked, setLiked] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -561,7 +563,7 @@ export function FeedCard({
                   <Send className="w-[22px] h-[22px]" strokeWidth={2} />
                   {copied && (
                     <span className="text-[11px] font-semibold text-primary-indigo">
-                      Disalin
+                      {tr("Disalin", "Copied")}
                     </span>
                   )}
                 </button>
@@ -600,7 +602,10 @@ export function FeedCard({
                 onClick={handleOpenCommentsClick}
                 className="text-xs font-medium text-muted-ink hover:text-deep-charcoal text-left w-fit transition-colors"
               >
-                Lihat {commentCount} komentar
+                {tr(
+                  `Lihat ${commentCount} komentar`,
+                  `View ${commentCount} ${commentCount === 1 ? "comment" : "comments"}`
+                )}
               </button>
             )}
           </div>

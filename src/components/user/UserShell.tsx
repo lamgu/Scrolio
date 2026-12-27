@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  CheckCircle2,
+  Award,
+  BookOpen,
   Clock,
   Compass,
   Flame,
@@ -16,25 +17,30 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import type { DailyQuestItem, PublicUser } from "@/lib/types";
+import type { PublicUser } from "@/lib/types";
+import type { DailyQuestPeriodPayload } from "@/lib/daily-quests";
 import type { UserEnergyState } from "@/lib/energy";
+import type { UserStreakState } from "@/lib/streak";
 import { canAccessAdmin } from "@/lib/rbac";
 import { LeftSidebar } from "./LeftSidebar";
 import { RightSidebar } from "./RightSidebar";
 import { EnergyIndicator } from "@/components/shared/EnergyIndicator";
+import { DailyQuestPanel } from "@/components/quests/DailyQuestPanel";
+import { useLanguage } from "@/components/shared/LanguageProvider";
 
 interface UserShellProps {
   user: PublicUser;
   isAuthenticated: boolean;
-  quests: DailyQuestItem[];
+  dailyQuests: DailyQuestPeriodPayload;
   energy: UserEnergyState;
+  streak: UserStreakState;
   children: React.ReactNode;
 }
 
 const MOBILE_NAV = [
   { href: "/", label: "Discover", icon: Compass },
   { href: "/learning-maps", label: "Maps", icon: Map },
-  { href: "/quests", label: "Quests", icon: Trophy },
+  { href: "/level", label: "Level", icon: Award },
   { href: "/activity", label: "Activity", icon: Clock },
   { href: "/settings", label: "Profil", icon: Settings },
 ];
@@ -46,11 +52,13 @@ const SCROLL_UP_EXPAND_DISTANCE = 320;
 export function UserShell({
   user,
   isAuthenticated,
-  quests,
+  dailyQuests,
   energy,
+  streak,
   children,
 }: UserShellProps) {
   const pathname = usePathname();
+  const { t } = useLanguage();
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [scrollCollapsed, setScrollCollapsed] = useState(false);
 
@@ -109,7 +117,13 @@ export function UserShell({
     };
   }, []);
 
-  const completedQuests = quests.filter((q) => q.completed).length;
+  const isRankPage = pathname === "/level" || pathname.startsWith("/level/");
+  const claimedDailyQuests = dailyQuests.quests.filter(
+    (q) => q.rewardGranted
+  ).length;
+  const hasClaimableDailyQuest = dailyQuests.quests.some(
+    (q) => q.status === "completed" && !q.rewardGranted
+  );
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-pure-white">
@@ -135,7 +149,7 @@ export function UserShell({
             type="button"
             onClick={() => setMobilePanelOpen((o) => !o)}
             aria-expanded={mobilePanelOpen}
-            aria-label="Buka panel Daily Streak dan Quests"
+            aria-label="Buka panel Energi dan Daily Streak"
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-warm-cream border border-border-gray text-xs font-mono font-semibold text-deep-charcoal"
           >
             <span className="inline-flex items-center gap-1 text-deep-charcoal">
@@ -143,16 +157,52 @@ export function UserShell({
               {energy.currentEnergy}/{energy.maxEnergy}
             </span>
             <span className="text-border-gray">|</span>
-            <span className="inline-flex items-center gap-1 text-secondary-coral-dark">
-              <Flame className="w-3.5 h-3.5 text-secondary-coral fill-secondary-coral/30" />
-              {user.current_streak}d
+            <span
+              className={`inline-flex items-center gap-1 ${
+                streak.activeToday
+                  ? "text-secondary-coral-dark"
+                  : "text-muted-ink"
+              }`}
+            >
+              <Flame
+                className={`w-3.5 h-3.5 ${
+                  streak.activeToday
+                    ? "text-secondary-coral fill-secondary-coral/40"
+                    : "text-subtle-ink"
+                }`}
+              />
+              {streak.currentStreak}d
             </span>
-            <span className="text-border-gray">|</span>
-            <span className="inline-flex items-center gap-1 text-primary-indigo">
-              <Trophy className="w-3.5 h-3.5" />
-              {completedQuests}/{quests.length}
-            </span>
+            {dailyQuests.quests.length > 0 && (
+              <>
+                <span className="text-border-gray">|</span>
+                <span className="relative inline-flex items-center gap-1 text-primary-indigo">
+                  <span className="relative inline-flex">
+                    <Trophy className="w-3.5 h-3.5" />
+                    {hasClaimableDailyQuest && !mobilePanelOpen && (
+                      <span
+                        aria-label="Ada reward Daily Quest siap diklaim"
+                        className="absolute -top-1 -left-1 w-2 h-2 rounded-full bg-red-500 ring-2 ring-warm-cream"
+                      />
+                    )}
+                  </span>
+                  {claimedDailyQuests}/{dailyQuests.quests.length}
+                </span>
+              </>
+            )}
           </button>
+
+          <Link
+            href="/how-to-play"
+            aria-label="How to Play"
+            className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
+              pathname === "/how-to-play"
+                ? "border-primary-indigo bg-primary-soft text-primary-indigo"
+                : "border-border-gray bg-pure-white text-muted-ink hover:text-primary-indigo"
+            }`}
+          >
+            <BookOpen className="w-4 h-4" />
+          </Link>
 
           {isAuthenticated && canAccessAdmin(user.role) && (
             <Link
@@ -187,12 +237,24 @@ export function UserShell({
 
           <div className="grid grid-cols-2 gap-2.5">
             <div className="rounded-[14px] bg-warm-cream border border-border-gray p-3">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-secondary-coral-dark">
-                <Flame className="w-4 h-4 text-secondary-coral" />
+              <div
+                className={`flex items-center gap-1.5 text-xs font-bold ${
+                  streak.activeToday
+                    ? "text-secondary-coral-dark"
+                    : "text-muted-ink"
+                }`}
+              >
+                <Flame
+                  className={`w-4 h-4 ${
+                    streak.activeToday
+                      ? "text-secondary-coral fill-secondary-coral/40"
+                      : "text-subtle-ink"
+                  }`}
+                />
                 <span>Daily Streak</span>
               </div>
               <p className="font-mono font-semibold text-base text-deep-charcoal mt-1 tabular-nums">
-                {user.current_streak} Hari
+                {streak.currentStreak} Hari
               </p>
             </div>
 
@@ -207,36 +269,7 @@ export function UserShell({
             </div>
           </div>
 
-          <div className="flex flex-col gap-2">
-            {quests.map((q) => {
-              const pct = Math.min(100, Math.round((q.progress / q.target) * 100));
-              return (
-                <div
-                  key={q.id}
-                  className="rounded-[12px] border border-border-gray px-3 py-2 flex flex-col gap-1.5"
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-deep-charcoal">{q.title}</span>
-                    {q.completed ? (
-                      <CheckCircle2 className="w-4 h-4 text-mint-dark shrink-0" />
-                    ) : (
-                      <span className="font-mono text-primary-indigo font-semibold">
-                        {q.progress}/{q.target}
-                      </span>
-                    )}
-                  </div>
-                  <div className="h-1.5 w-full rounded-full bg-light-gray overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${
-                        q.completed ? "bg-mint-accent" : "bg-primary-indigo"
-                      }`}
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <DailyQuestPanel initialData={dailyQuests} variant="mobile" />
         </div>
       )}
 
@@ -253,14 +286,17 @@ export function UserShell({
         {children}
       </main>
 
-      {/* Desktop Right Sidebar — Energy, Daily Streak & Quests (auto-collapses smoothly on scroll) */}
-      <RightSidebar
-        user={user}
-        quests={quests}
-        energy={energy}
-        collapsed={scrollCollapsed}
-        onRequestExpand={() => setScrollCollapsed(false)}
-      />
+      {/* Desktop Right Sidebar — Energy, Daily Streak & Daily Quest (hidden on Rank page so Leaderboard occupies the right side) */}
+      {!isRankPage && (
+        <RightSidebar
+          user={user}
+          dailyQuests={dailyQuests}
+          energy={energy}
+          streak={streak}
+          collapsed={scrollCollapsed}
+          onRequestExpand={() => setScrollCollapsed(false)}
+        />
+      )}
 
       {/* Mobile Bottom Navigation */}
       <nav
@@ -283,7 +319,9 @@ export function UserShell({
               }`}
             >
               <Icon className="w-5 h-5" strokeWidth={isActive ? 2.4 : 2} />
-              <span>{item.label}</span>
+              <span>
+                {item.href === "/settings" ? t.nav.profileShort : item.label}
+              </span>
             </Link>
           );
         })}

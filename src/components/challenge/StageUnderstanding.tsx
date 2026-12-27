@@ -8,6 +8,7 @@ import {
 import { StageHeader } from "./StageHeader";
 import { QuestionCard } from "./QuestionCard";
 import type { ChallengeMascotState } from "./ChallengeMascot";
+import { useLanguage } from "@/components/shared/LanguageProvider";
 
 interface StageUnderstandingProps {
   questionIndex: 1 | 2;
@@ -36,16 +37,32 @@ export function StageUnderstanding({
   onBackToReady,
   onContinueToStage2,
 }: StageUnderstandingProps) {
+  const { lang, tr } = useLanguage();
+  const defaultEnQuestions = [
+    {
+      prompt: "What is the main issue shown in that post?",
+      placeholder: "I think the main problem is...",
+    },
+    {
+      prompt: "Why does the issue in that post happen, and who is affected?",
+      placeholder: "I think this problem happens because...",
+    },
+  ];
   const activeQuestion =
     customQuestions?.[questionIndex - 1] ||
-    STAGE_1_CONFIG.questions[questionIndex - 1];
+    (lang === "en"
+      ? defaultEnQuestions[questionIndex - 1]
+      : STAGE_1_CONFIG.questions[questionIndex - 1]);
   const answerKey = questionIndex === 1 ? "stage1Q1" : "stage1Q2";
 
   return (
     <div className="rounded-[24px] border border-border-gray bg-pure-white shadow-card p-5 sm:p-7 flex flex-col gap-6 cursor-grab active:cursor-grabbing">
       <StageHeader
         title={STAGE_1_CONFIG.title}
-        infoTooltip={STAGE_1_CONFIG.infoTooltip}
+        infoTooltip={tr(
+          STAGE_1_CONFIG.infoTooltip,
+          "Understand the core issue from the selected post before analyzing it further."
+        )}
         icon={Lightbulb}
         accent="indigo"
         challengeMascot="jupi"

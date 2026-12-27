@@ -9,6 +9,7 @@ import { StageHeader } from "./StageHeader";
 import { RecordingInterface } from "./RecordingInterface";
 import { RecordingPreview } from "./RecordingPreview";
 import type { ChallengeMascotState } from "./ChallengeMascot";
+import { useLanguage } from "@/components/shared/LanguageProvider";
 
 interface StageSpeakingProps {
   recording: ChallengeRecordingData | null;
@@ -33,11 +34,15 @@ export function StageSpeaking({
   onBackToStage2,
   onFinishChallenge,
 }: StageSpeakingProps) {
+  const { tr } = useLanguage();
   return (
     <div className="flex flex-col gap-5">
       <StageHeader
         title={STAGE_3_CONFIG.title}
-        infoTooltip={STAGE_3_CONFIG.infoTooltip}
+        infoTooltip={tr(
+          STAGE_3_CONFIG.infoTooltip,
+          "Express your understanding, the perspectives you considered, and your own conclusion aloud."
+        )}
         icon={Mic}
         accent="coral"
         challengeMascot="bibi"

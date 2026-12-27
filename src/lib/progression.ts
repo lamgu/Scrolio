@@ -159,18 +159,17 @@ export function evaluateLevelProgression(input: {
   const allQualityMet = LEARNING_MAP_IDS.every(
     (id) => perMap[id].qualityMetForNextLevel
   );
-  const eligibleForLevelUp = Boolean(nextThreshold && allXpMet && allQualityMet);
+  // Rank upgrade eligibility is determined strictly by all 3 Learning Maps
+  // independently meeting the next Rank's minimum XP threshold.
+  const eligibleForLevelUp = Boolean(nextThreshold && allXpMet);
 
-  let statusMessage = "You've reached the highest Scrolio level: Expert!";
+  let statusMessage = "You've reached the highest Scrolio rank: Expert!";
   if (nextThreshold) {
     if (eligibleForLevelUp) {
-      statusMessage = `All requirements met! Welcome to ${nextThreshold.name}.`;
-    } else if (allXpMet && !allQualityMet) {
-      statusMessage =
-        "Your XP goal is complete. Keep improving your consistency to unlock the next level.";
+      statusMessage = `Semua Learning Map siap! Tingkatkan Rank ke ${nextThreshold.name}.`;
     } else {
       statusMessage =
-        "Keep going! Complete your remaining progress to unlock the next level.";
+        "Lengkapi XP pada ketiga Learning Map untuk membuka Rank berikutnya.";
     }
   }
 
@@ -259,19 +258,19 @@ export const LEARNING_MAPS: Record<LearningMapId, LearningMapDefinition> = {
     mascotName: "Tilo",
     mascotSrc: "/images/Tilo.svg",
     keyword: "Understand",
-    accentHex: "#6258D9",
-    accentDarkHex: "#4F46BA",
+    accentHex: "#F5D66E",
+    accentDarkHex: "#D4B143",
     theme: {
-      pillBg: "bg-primary-indigo",
-      pillText: "text-pure-white",
-      nodeActiveBg: "bg-primary-indigo",
-      nodeActiveBorder: "border-primary-indigo-dark",
-      nodeActiveText: "text-pure-white",
-      ringStroke: "#6258D9",
-      barFill: "bg-primary-indigo",
-      softSurface: "bg-primary-soft",
-      softBorder: "border-primary-indigo/25",
-      // Tilo is yellow (#F5D66E) — keep Warm Cream / White behind Tilo SVG for crisp contrast!
+      pillBg: "bg-soft-yellow",
+      pillText: "text-deep-charcoal",
+      nodeActiveBg: "bg-soft-yellow",
+      nodeActiveBorder: "border-[#D4B143]",
+      nodeActiveText: "text-deep-charcoal",
+      ringStroke: "#F5D66E",
+      barFill: "bg-soft-yellow",
+      softSurface: "bg-warm-cream",
+      softBorder: "border-soft-yellow/80",
+      // Tilo is yellow (#F5D66E) — soft Warm Cream with yellow border harmonizes with Tilo
       mascotBadgeBg: "bg-warm-cream border-soft-yellow/80",
     },
     infoTooltip:
@@ -474,19 +473,19 @@ export const LEARNING_MAPS: Record<LearningMapId, LearningMapDefinition> = {
     mascotName: "Jupi",
     mascotSrc: "/images/Jupi.svg",
     keyword: "Express",
-    accentHex: "#F5D66E",
-    accentDarkHex: "#D4B143",
+    accentHex: "#6258D9",
+    accentDarkHex: "#4F46BA",
     theme: {
-      pillBg: "bg-soft-yellow",
-      pillText: "text-deep-charcoal",
-      nodeActiveBg: "bg-soft-yellow",
-      nodeActiveBorder: "border-[#D4B143]",
-      nodeActiveText: "text-deep-charcoal",
-      ringStroke: "#F5D66E",
-      barFill: "bg-soft-yellow",
-      softSurface: "bg-warm-cream",
-      softBorder: "border-soft-yellow/80",
-      // Jupi is purple (#6258D9) — soft lavender / white keeps Jupi crisp!
+      pillBg: "bg-primary-indigo",
+      pillText: "text-pure-white",
+      nodeActiveBg: "bg-primary-indigo",
+      nodeActiveBorder: "border-primary-indigo-dark",
+      nodeActiveText: "text-pure-white",
+      ringStroke: "#6258D9",
+      barFill: "bg-primary-indigo",
+      softSurface: "bg-primary-soft",
+      softBorder: "border-primary-indigo/25",
+      // Jupi is purple (#6258D9) — soft lavender keeps Jupi crisp!
       mascotBadgeBg: "bg-primary-soft border-primary-indigo/25",
     },
     infoTooltip:
@@ -600,12 +599,35 @@ export function resolveLearningMapNodes(
 } {
   const def = LEARNING_MAPS[mapId];
   const completedSet = new Set(completedNodeIds);
+  const safeXp = Math.max(0, Math.round(mapXp || 0));
 
-  let foundCurrent = false;
-  let currentNodeId = def.nodes[def.nodes.length - 1].id;
+  // Highest node index unlocked by the user's current map XP
+  let highestUnlockedIdx = 0;
+  for (let i = 0; i < def.nodes.length; i++) {
+    if (safeXp >= def.nodes[i].requiredXp) {
+      highestUnlockedIdx = i;
+    }
+  }
+
+  let currentNodeId = def.nodes[highestUnlockedIdx].id;
 
   const resolved: ResolvedLearningNode[] = def.nodes.map((node, index) => {
-    if (completedSet.has(node.id)) {
+    const isLockedByXp = safeXp < node.requiredXp;
+    const isExplicitlyCompleted = completedSet.has(node.id);
+
+    if (isLockedByXp && !isExplicitlyCompleted) {
+      const remainingXp = Math.max(0, node.requiredXp - safeXp);
+      return {
+        ...node,
+        status: "locked",
+        unlockRequirementText: `Butuh minimal ${node.requiredXp.toLocaleString(
+          "id-ID"
+        )} XP di ${def.name} (kurang ${remainingXp.toLocaleString("id-ID")} XP lagi).`,
+      };
+    }
+
+    // Any node strictly below the highest XP-unlocked frontier is completed
+    if (index < highestUnlockedIdx) {
       return {
         ...node,
         status: "completed",
@@ -613,12 +635,16 @@ export function resolveLearningMapNodes(
       };
     }
 
-    const prevNode = index > 0 ? def.nodes[index - 1] : null;
-    const prevCompleted = !prevNode || completedSet.has(prevNode.id);
-    const hasXp = mapXp >= node.requiredXp;
-
-    if (!foundCurrent && prevCompleted && hasXp) {
-      foundCurrent = true;
+    // At the highest XP-unlocked frontier:
+    // If it's the final node and already completed, mark completed; otherwise it's the active current node
+    if (index === highestUnlockedIdx) {
+      if (index === def.nodes.length - 1 && isExplicitlyCompleted) {
+        return {
+          ...node,
+          status: "completed",
+          unlockRequirementText: null,
+        };
+      }
       currentNodeId = node.id;
       return {
         ...node,
@@ -627,29 +653,14 @@ export function resolveLearningMapNodes(
       };
     }
 
-    let reqText = "";
-    if (!prevCompleted && prevNode) {
-      reqText = `Selesaikan "${prevNode.title}" terlebih dahulu.`;
-    } else if (!hasXp) {
-      reqText = `Kumpulkan minimal ${node.requiredXp} XP di ${def.name} untuk membuka node ini.`;
-    } else {
-      reqText = `Selesaikan node sebelumnya untuk membuka tantangan ini.`;
-    }
-
     return {
       ...node,
-      status: "locked",
-      unlockRequirementText: reqText,
+      status: isExplicitlyCompleted ? "completed" : "locked",
+      unlockRequirementText: isExplicitlyCompleted
+        ? null
+        : `Butuh minimal ${node.requiredXp.toLocaleString("id-ID")} XP di ${def.name}.`,
     };
   });
-
-  // If no node was unlocked because XP hasn't reached the next node yet, point currentNodeId to the first locked node
-  if (!foundCurrent) {
-    const firstPending = resolved.find((n) => n.status !== "completed");
-    if (firstPending) {
-      currentNodeId = firstPending.id;
-    }
-  }
 
   const completedCount = resolved.filter((n) => n.status === "completed").length;
   const totalCount = resolved.length;

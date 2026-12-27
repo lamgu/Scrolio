@@ -41,7 +41,8 @@ export interface ChallengeEvaluationProvider {
 }
 
 function clampScore(value: number): number {
-  return Math.max(40, Math.min(100, Math.round(value)));
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(100, Math.round(value)));
 }
 
 /**

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { logoutSession } from "@/lib/auth-client";
+import { useLanguage } from "@/components/shared/LanguageProvider";
 
 interface LogoutButtonProps {
   redirectTo?: string;
@@ -14,9 +15,10 @@ interface LogoutButtonProps {
 export function LogoutButton({
   redirectTo = "/login",
   className,
-  label = "Keluar",
+  label,
 }: LogoutButtonProps) {
   const router = useRouter();
+  const { t } = useLanguage();
   const [loading, setLoading] = useState(false);
 
   async function handleLogout() {
@@ -42,7 +44,7 @@ export function LogoutButton({
       }
     >
       <LogOut className="w-4 h-4" />
-      <span>{loading ? "Keluar..." : label}</span>
+      <span>{loading ? t.nav.signingOut : label || t.nav.signOut}</span>
     </button>
   );
 }

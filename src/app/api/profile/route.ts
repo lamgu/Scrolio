@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { updateUserProfile, UsernameTakenError } from "@/lib/db";
+import { LANGUAGE_COOKIE_NAME } from "@/lib/i18n";
 import { profileUpdateSchema } from "@/lib/types";
 
 export async function GET() {
@@ -51,10 +52,28 @@ export async function PATCH(request: Request) {
       );
     }
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       user: updatedUser,
-      message: "Perubahan profil berhasil disimpan.",
+      message:
+        updatedUser.preferred_language === "en"
+          ? "Profile changes saved."
+          : "Perubahan profil berhasil disimpan.",
     });
+
+    if (parsed.data.preferred_language) {
+      response.cookies.set(
+        LANGUAGE_COOKIE_NAME,
+        updatedUser.preferred_language,
+        {
+          httpOnly: false,
+          sameSite: "lax",
+          path: "/",
+          maxAge: 60 * 60 * 24 * 365,
+        }
+      );
+    }
+
+    return response;
   } catch (err) {
     if (err instanceof UsernameTakenError) {
       return NextResponse.json({ error: err.message }, { status: 409 });

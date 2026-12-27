@@ -11,7 +11,6 @@ interface ChallengeLayoutProps {
   content: ContentItem;
   currentStep: 1 | 2 | 3;
   secondsLeft: number;
-  stepperSlot: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -32,7 +31,6 @@ export function ChallengeLayout({
   content,
   currentStep,
   secondsLeft,
-  stepperSlot,
   children,
 }: ChallengeLayoutProps) {
   const handle = content.creator_name.replace(/^@/, "");
@@ -133,10 +131,8 @@ export function ChallengeLayout({
         </div>
       </header>
 
-      {/* Main Page Canvas: 3 Connected Circles + Card Deck (Stage 1 & 2) OR Camera (Stage 3) */}
-      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-6 flex flex-col items-center gap-5">
-        <div className="w-full flex justify-center">{stepperSlot}</div>
-
+      {/* Main Page Canvas: Card Deck (Stage 1 & 2) OR Camera (Stage 3) — no connected circles in stages 1-3 */}
+      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col items-center justify-center gap-5">
         {showDeck ? (
           <CardDeckSwitcher
             resetKey={currentStep}

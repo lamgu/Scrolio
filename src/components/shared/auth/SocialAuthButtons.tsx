@@ -1,4 +1,7 @@
+"use client";
+
 import { SOCIAL_AUTH_PROVIDERS } from "@/lib/auth-providers";
+import { useLanguage } from "@/components/shared/LanguageProvider";
 
 interface SocialAuthButtonsProps {
   mode: "login" | "register";
@@ -34,14 +37,16 @@ export function SocialAuthButtons({
   nextPath = "/",
   enabledProviders = {},
 }: SocialAuthButtonsProps) {
-  const heading = mode === "login" ? "atau masuk dengan" : "atau daftar dengan";
+  const { tr } = useLanguage();
+  const heading =
+    mode === "login"
+      ? tr("atau masuk dengan", "or sign in with")
+      : tr("atau daftar dengan", "or sign up with");
 
   const providers = SOCIAL_AUTH_PROVIDERS.map((p) => ({
     ...p,
     enabled: Boolean(enabledProviders[p.id] ?? p.enabled),
   }));
-
-  const disabledLabels = providers.filter((p) => !p.enabled).map((p) => p.label);
 
   return (
     <div className="flex flex-col gap-3">
@@ -58,6 +63,11 @@ export function SocialAuthButtons({
               ? `/api/auth/oauth/${provider.id}?next=${encodeURIComponent(nextPath)}`
               : `/api/auth/oauth/${provider.id}`;
 
+          const buttonLabel =
+            provider.id === "google"
+              ? tr("Lanjutkan dengan Google", "Continue with Google")
+              : provider.label;
+
           if (provider.enabled) {
             return (
               <a
@@ -66,7 +76,7 @@ export function SocialAuthButtons({
                 className="w-full py-2.5 px-4 rounded-[12px] border border-border-gray bg-pure-white hover:bg-light-gray active:translate-y-[1px] text-deep-charcoal font-headline font-bold text-xs inline-flex items-center justify-center gap-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-indigo/35"
               >
                 <GoogleIcon />
-                <span>{provider.label}</span>
+                <span>{buttonLabel}</span>
               </a>
             );
           }
@@ -81,17 +91,11 @@ export function SocialAuthButtons({
               className="w-full py-2.5 px-4 rounded-[12px] border border-border-gray bg-light-gray/60 text-deep-charcoal font-headline font-bold text-xs inline-flex items-center justify-center gap-2 opacity-60 cursor-not-allowed"
             >
               <GoogleIcon />
-              <span>{provider.label}</span>
+              <span>{buttonLabel}</span>
             </button>
           );
         })}
       </div>
-
-      {disabledLabels.length > 0 && (
-        <p className="text-[11px] text-center text-subtle-ink leading-relaxed">
-          Integrasi Google belum diaktifkan.
-        </p>
-      )}
     </div>
   );
 }

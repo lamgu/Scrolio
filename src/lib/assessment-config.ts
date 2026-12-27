@@ -180,7 +180,7 @@ export function buildDefaultAssessmentConfig(content?: {
         id: "s1_q1",
         stage: 1,
         competency: "understanding-problems",
-        question: "Apa masalah utama dalam konten ini?",
+        question: "Apa masalah utama dalam postingan tersebut?",
         instructions: "Jelaskan inti permasalahan dengan bahasamu sendiri.",
         placeholder: "I think the main problem is...",
         expectedAnswer: contextHint
@@ -198,7 +198,7 @@ export function buildDefaultAssessmentConfig(content?: {
         id: "s1_q2",
         stage: 1,
         competency: "understanding-problems",
-        question: "Mengapa masalah ini terjadi dan siapa yang terdampak?",
+        question: "Mengapa masalah pada postingan tersebut terjadi dan siapa yang terdampak?",
         instructions: "Sebutkan penyebab utama, pihak terdampak, dan relevansinya.",
         placeholder: "I think this problem happens because...",
         expectedAnswer:
@@ -216,7 +216,7 @@ export function buildDefaultAssessmentConfig(content?: {
         id: "s2_q1",
         stage: 2,
         competency: "analyzing-perspectives",
-        question: "Bagaimana sudut pandang lain menanggapi masalah ini?",
+        question: "Bagaimana sudut pandang lain menanggapi postingan tersebut?",
         instructions:
           "Pertimbangkan minimal dua sudut pandang berbeda secara objektif.",
         placeholder: "From another perspective...",
@@ -234,7 +234,7 @@ export function buildDefaultAssessmentConfig(content?: {
         id: "s2_q2",
         stage: 2,
         competency: "analyzing-perspectives",
-        question: "Bagaimana pendapatmu sendiri dan apa alasannya?",
+        question: "Bagaimana pendapatmu sendiri terhadap postingan tersebut dan apa alasannya?",
         instructions:
           "Sampaikan kesimpulan pribadimu disertai alasan atau bukti pendukung.",
         placeholder: "In my opinion...",

@@ -10,6 +10,7 @@ import {
   ChevronUp,
   Clock,
   Compass,
+  Flame,
   Info,
   Map,
   Sparkles,
@@ -22,11 +23,16 @@ import {
   formatDurationMMSS,
   type LearningMapId,
 } from "@/lib/progression";
+import { getRankConfig } from "@/lib/rank-config";
+import { RankBadge } from "@/components/rank/RankBadge";
 import {
   AnimatedMascotTrio,
   Mascot,
 } from "@/components/shared/AnimatedMascot";
 import { soundManager } from "@/lib/sound";
+import { markDailyQuestCelebrated } from "@/components/quests/DailyQuestPanel";
+import { getStreakPendingAnimationKey } from "@/components/user/RightSidebar";
+import { seedUnseenMapXpBeforeGain } from "@/lib/map-xp-sync";
 
 interface ChallengeCompletedProps {
   result: ChallengeCompletionResult & {
@@ -35,7 +41,7 @@ interface ChallengeCompletedProps {
   };
 }
 
-type CompletionStep = "welldone" | "durations" | "rewards";
+type CompletionStep = "welldone" | "durations" | "rewards" | "streak";
 
 const CONFETTI_PIECES = [
   { color: "#6258D9", left: "16%", top: "34%", tx: "-38px", ty: "-68px", rot: "-95deg", delay: "0ms", size: "w-2.5 h-2.5 rounded-full" },
@@ -74,6 +80,11 @@ function SequentialXpRewardCard({
   const [displayXp, setDisplayXp] = useState(0);
   const [barPercent, setBarPercent] = useState(0);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const onDoneRef = useRef(onAnimationDone);
+
+  useEffect(() => {
+    onDoneRef.current = onAnimationDone;
+  }, [onAnimationDone]);
 
   useEffect(() => {
     if (!active) return;
@@ -103,7 +114,7 @@ function SequentialXpRewardCard({
 
     // Signal next reward card after count-up + bar fill completes
     const doneTimer = window.setTimeout(() => {
-      onAnimationDone();
+      onDoneRef.current();
     }, 860);
 
     return () => {
@@ -111,7 +122,7 @@ function SequentialXpRewardCard({
       window.clearTimeout(barTimer);
       window.clearTimeout(doneTimer);
     };
-  }, [active, xpEarned, targetPercent, onAnimationDone]);
+  }, [active, xpEarned, targetPercent]);
 
   const mascotImgClass =
     mapId === "understanding-problems"
@@ -234,10 +245,21 @@ export function ChallengeCompleted({ result }: ChallengeCompletedProps) {
   const [completedRewardCount, setCompletedRewardCount] = useState<number>(0);
   const [showInfoTip, setShowInfoTip] = useState(false);
   const [showLevelInfo, setShowLevelInfo] = useState(false);
+  const [streakIgnited, setStreakIgnited] = useState(false);
+  const [showStreakCta, setShowStreakCta] = useState(false);
 
   // Guard refs ensure celebration chimes play strictly once and never loop on re-renders
   const wellDonePlayedRef = useRef(false);
   const levelUpPlayedRef = useRef(false);
+  const streakSoundPlayedRef = useRef(false);
+
+  // Record each map's pre-challenge XP baseline so opening any Learning Map later
+  // smoothly animates the accumulated XP gains from all completed challenges!
+  useEffect(() => {
+    if (!result.alreadyAwarded && result.snapshot?.userId && result.xpBefore) {
+      seedUnseenMapXpBeforeGain(result.snapshot.userId, result.xpBefore);
+    }
+  }, [result.alreadyAwarded, result.snapshot?.userId, result.xpBefore]);
 
   // Beat 1: Well Done celebration -> play celebration chime once + reveal Continue
   useEffect(() => {
@@ -265,6 +287,41 @@ export function ChallengeCompleted({ result }: ChallengeCompletedProps) {
     setCompletedRewardCount(0);
   }, [step]);
 
+  // Beat 4: Dedicated Full-Screen Daily Streak Ignition Page choreography
+  useEffect(() => {
+    if (step !== "streak") return;
+    setStreakIgnited(false);
+    setShowStreakCta(false);
+
+    if (result.streakUpdate?.activityDate && typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(
+          getStreakPendingAnimationKey(result.streakUpdate.activityDate),
+          "1"
+        );
+      } catch {
+        // ignore storage errors
+      }
+    }
+
+    const tIgnite = window.setTimeout(() => {
+      setStreakIgnited(true);
+      if (!streakSoundPlayedRef.current) {
+        streakSoundPlayedRef.current = true;
+        soundManager.play("levelUp");
+      }
+    }, 440);
+
+    const tCta = window.setTimeout(() => {
+      setShowStreakCta(true);
+    }, 1150);
+
+    return () => {
+      window.clearTimeout(tIgnite);
+      window.clearTimeout(tCta);
+    };
+  }, [step, result.streakUpdate?.activityDate]);
+
   function handleRewardCardDone(idx: number) {
     setCompletedRewardCount((prev) => Math.max(prev, idx + 1));
     if (idx < 2) {
@@ -284,20 +341,30 @@ export function ChallengeCompleted({ result }: ChallengeCompletedProps) {
     router.refresh();
   }
 
-  const allRewardsDone = completedRewardCount >= 3;
+  function handleGoToRankUpgrade() {
+    soundManager.play("buttonTap");
+    router.push("/level");
+    router.refresh();
+  }
 
-  // Play elegant ascending Level Up chime once when Level Up banner reveals
+  const allRewardsDone = completedRewardCount >= 3;
+  const hasStreakIgnitionStep = Boolean(result.streakUpdate?.litNow);
+  const canUpgradeRank = Boolean(
+    result.levelEvaluation.eligibleForLevelUp && result.levelEvaluation.nextLevel
+  );
+
+  // Play gentle celebratory cue once when Rank Upgrade becomes unlocked
   useEffect(() => {
     if (
       step === "rewards" &&
       allRewardsDone &&
-      result.leveledUp &&
+      canUpgradeRank &&
       !levelUpPlayedRef.current
     ) {
       levelUpPlayedRef.current = true;
       soundManager.play("levelUp");
     }
-  }, [step, allRewardsDone, result.leveledUp]);
+  }, [step, allRewardsDone, canUpgradeRank]);
 
   const durationItems: {
     mapId: LearningMapId;
@@ -318,6 +385,165 @@ export function ChallengeCompleted({ result }: ChallengeCompletedProps) {
   ];
 
   const levelEval = result.levelEvaluation;
+
+  // ============================================================================
+  // STEP 4: DEDICATED FULL-SCREEN DAILY STREAK IGNITION PAGE
+  // ============================================================================
+  if (step === "streak" && result.streakUpdate) {
+    const su = result.streakUpdate;
+    const shownCount = streakIgnited ? su.currentStreak : su.previousStreak;
+
+    return (
+      <div className="min-h-screen w-full bg-pure-white flex flex-col items-center justify-center px-5 py-10 overflow-hidden">
+        <div className="w-full max-w-[440px] flex flex-col items-center text-center gap-7">
+          {/* Giant Center Flame Emblem with Ignition Burst */}
+          <div className="relative flex items-center justify-center w-44 h-44">
+            {/* Ambient radial glow that blooms on ignition */}
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-0 rounded-full blur-3xl transition-all duration-700 ${
+                streakIgnited
+                  ? "bg-secondary-coral/40 scale-110 opacity-100"
+                  : "bg-border-gray/30 scale-75 opacity-40"
+              }`}
+            />
+
+            {/* Expanding ring burst on ignition */}
+            {streakIgnited && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-4 rounded-full border-4 border-secondary-coral/70 animate-streak-ring"
+              />
+            )}
+
+            {/* Subtle celebration confetti when ignited */}
+            {streakIgnited &&
+              CONFETTI_PIECES.map((c, idx) => (
+                <span
+                  key={idx}
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute ${c.size} animate-confetti-burst`}
+                  style={
+                    {
+                      backgroundColor:
+                        idx % 2 === 0 ? "#FF826E" : "#F5D66E",
+                      left: c.left,
+                      top: c.top,
+                      animationDelay: c.delay,
+                      "--tx": c.tx,
+                      "--ty": c.ty,
+                      "--rot": c.rot,
+                    } as CSSProperties
+                  }
+                />
+              ))}
+
+            {/* Flame Container */}
+            <div
+              className={`relative z-10 w-32 h-32 rounded-full border-4 flex items-center justify-center transition-all duration-500 ${
+                streakIgnited
+                  ? "bg-warm-cream border-secondary-coral shadow-soft"
+                  : "bg-light-gray/80 border-border-gray"
+              }`}
+            >
+              <Flame
+                className={`w-16 h-16 transition-colors duration-500 ${
+                  streakIgnited
+                    ? "text-secondary-coral fill-soft-yellow animate-streak-ignite"
+                    : "text-subtle-ink"
+                }`}
+                strokeWidth={2.2}
+              />
+            </div>
+          </div>
+
+          {/* Streak Counter & Title */}
+          <div className="flex flex-col items-center gap-1.5">
+            <span
+              className={`font-headline font-extrabold text-6xl sm:text-7xl tabular-nums leading-none transition-all duration-500 ${
+                streakIgnited
+                  ? "text-secondary-coral-dark scale-105"
+                  : "text-muted-ink scale-95"
+              }`}
+            >
+              {shownCount}
+            </span>
+            <h1 className="font-headline font-extrabold text-2xl sm:text-3xl text-deep-charcoal tracking-tight">
+              Hari Streak!
+            </h1>
+          </div>
+
+          {/* 7-Day Weekly Calendar Strip (Today's tile ignites live!) */}
+          <div className="w-full rounded-[22px] border border-border-gray bg-warm-cream/65 p-4">
+            <div className="grid grid-cols-7 gap-2 text-center">
+              {su.weekDays.map((day) => {
+                const isLitToday = day.isToday && streakIgnited;
+                const isPastDone = !day.isToday && day.isCompleted;
+
+                return (
+                  <div
+                    key={day.dateKey}
+                    className="flex flex-col items-center gap-1.5"
+                  >
+                    <span className="font-headline font-bold text-[11px] text-muted-ink">
+                      {day.label}
+                    </span>
+                    <div
+                      className={`w-9 h-9 rounded-full flex items-center justify-center font-headline text-xs font-bold transition-all duration-500 ${
+                        isLitToday
+                          ? "bg-secondary-coral text-deep-charcoal ring-4 ring-secondary-coral/25 animate-reward-pop"
+                          : isPastDone
+                          ? "bg-primary-indigo text-pure-white"
+                          : day.isToday
+                          ? "bg-pure-white border-2 border-dashed border-secondary-coral/60 text-muted-ink"
+                          : "bg-pure-white border border-border-gray text-subtle-ink"
+                      }`}
+                    >
+                      {isLitToday || isPastDone ? (
+                        <Check className="w-4 h-4" strokeWidth={3} />
+                      ) : (
+                        <span className="w-1.5 h-1.5 rounded-full bg-border-gray" />
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Bottom Actions */}
+          <div
+            className={`w-full flex flex-col gap-2.5 transition-all duration-500 ${
+              showStreakCta
+                ? "opacity-100 translate-y-0"
+                : "opacity-0 translate-y-3 pointer-events-none"
+            }`}
+          >
+            {canUpgradeRank && levelEval.nextLevel && (
+              <button
+                type="button"
+                onClick={handleGoToRankUpgrade}
+                className="w-full py-3.5 px-6 rounded-[18px] bg-soft-yellow hover:brightness-95 text-deep-charcoal font-headline font-extrabold text-sm border-b-4 border-deep-charcoal/20 inline-flex items-center justify-center gap-2 transition-all"
+              >
+                <Award className="w-4 h-4" />
+                <span>Tingkatkan Rank</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleBackToDiscover}
+              className="w-full py-4 px-6 rounded-[18px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-base border-b-4 border-primary-indigo-dark active:translate-y-0.5 shadow-soft inline-flex items-center justify-center gap-2.5 transition-all"
+            >
+              <Compass className="w-5 h-5" />
+              <span>Back to Discover</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // ============================================================================
   // STEP 1: WELL DONE CELEBRATION
@@ -537,137 +763,228 @@ export function ChallengeCompleted({ result }: ChallengeCompletedProps) {
           })}
         </div>
 
-        {/* Progress Toward Next Level + Level-Up Celebration */}
-        {allRewardsDone && (
-          <section className="animate-reward-pop rounded-[22px] border border-border-gray bg-warm-cream/70 p-5 flex flex-col gap-4">
-            {result.leveledUp && (
-              <div className="animate-celebrate-bounce rounded-[16px] bg-primary-indigo text-pure-white px-4 py-3.5 flex items-center justify-between gap-3 border-b-4 border-primary-indigo-dark">
-                <div className="flex items-center gap-3">
-                  <span className="w-11 h-11 rounded-full bg-pure-white border-2 border-soft-yellow p-1.5 flex items-center justify-center shrink-0">
-                    <Mascot
-                      name="jupi"
-                      motion="achievement"
-                      className="h-7 w-auto"
-                    />
-                  </span>
-                  <div>
-                    <span className="font-headline font-extrabold text-xs uppercase tracking-wider text-mint-accent block">
-                      Level Up!
-                    </span>
-                    <span className="font-headline font-extrabold text-lg leading-tight">
-                      {result.levelBefore} → {result.levelAfter}
-                    </span>
-                  </div>
-                </div>
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-pure-white/15 font-mono text-xs font-bold">
-                  <Award className="w-3.5 h-3.5 text-soft-yellow" />
-                  Unlocked
-                </span>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <h2 className="font-headline font-extrabold text-base sm:text-lg text-deep-charcoal">
-                  {levelEval.nextLevel
-                    ? `Next Level: ${levelEval.nextLevel}`
-                    : "Expert Level Unlocked"}
-                </h2>
-
-                <div
-                  className="relative"
-                  onMouseEnter={() => setShowLevelInfo(true)}
-                  onMouseLeave={() => setShowLevelInfo(false)}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setShowLevelInfo((v) => !v)}
-                    aria-label="Syarat naik level"
-                    className="w-6 h-6 rounded-full border border-border-gray bg-pure-white hover:bg-primary-soft text-muted-ink hover:text-primary-indigo flex items-center justify-center transition-colors"
-                  >
-                    <Info className="w-3 h-3" />
-                  </button>
-                  {showLevelInfo && (
-                    <div
-                      role="tooltip"
-                      className="absolute right-0 sm:left-0 top-8 z-40 w-64 rounded-[14px] bg-deep-charcoal text-pure-white px-3.5 py-2.5 text-xs leading-relaxed shadow-lg"
-                    >
-                      {levelEval.nextLevel
-                        ? `Butuh minimal ${levelEval.targetXpPerMap} XP dan rata-rata 3 challenge terakhir ≥ ${levelEval.targetQualityAvg} pada ketiga Learning Map secara terpisah.`
-                        : "Kamu sudah mencapai level tertinggi di Scrolio."}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <span className="px-2.5 py-0.5 rounded-full bg-pure-white border border-border-gray font-headline font-bold text-xs text-deep-charcoal">
-                {levelEval.currentLevel}
-              </span>
-            </div>
-
-            {/* Per-map progress bars toward next level */}
+        {/* Newly Completed Daily Quest — XP for All Celebration Card */}
+        {allRewardsDone &&
+          result.completedDailyQuests &&
+          result.completedDailyQuests.length > 0 && (
             <div className="flex flex-col gap-3">
-              {LEARNING_MAP_IDS.map((mapId) => {
-                const def = LEARNING_MAPS[mapId];
-                const info = levelEval.perMap[mapId];
+              {result.completedDailyQuests.map((grant) => {
+                markDailyQuestCelebrated(grant.idempotencyKey);
                 return (
-                  <div key={mapId} className="flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-headline font-bold text-deep-charcoal flex items-center gap-1.5">
-                        {info.xpMetForNextLevel && (
-                          <span className="w-4 h-4 rounded-full bg-mint-accent text-mint-dark inline-flex items-center justify-center">
-                            <Check className="w-2.5 h-2.5" strokeWidth={3} />
-                          </span>
-                        )}
-                        {def.name}
+                  <section
+                    key={grant.idempotencyKey}
+                    className="animate-reward-pop rounded-[22px] border-2 border-mint-accent bg-tertiary-soft/45 p-4 sm:p-5 flex flex-col items-center text-center gap-3.5"
+                  >
+                    <div className="flex flex-col items-center gap-1">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-pure-white border border-mint-accent font-mono text-[10px] font-extrabold uppercase tracking-widest text-mint-dark">
+                        <Sparkles className="w-3 h-3" />
+                        Quest Completed!
                       </span>
-                      <span className="font-mono font-semibold text-muted-ink tabular-nums">
-                        {info.currentXp.toLocaleString("id-ID")}
-                        {levelEval.nextLevel
-                          ? ` / ${info.nextLevelTargetXp.toLocaleString("id-ID")} XP`
-                          : " XP"}
-                      </span>
+                      <h3 className="font-headline font-extrabold text-base text-deep-charcoal">
+                        {grant.title}
+                      </h3>
                     </div>
-                    <div className="h-2 w-full rounded-full bg-pure-white border border-border-gray/60 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full transition-[width] duration-700 ${def.theme.barFill}`}
-                        style={{ width: `${info.xpProgressPercent}%` }}
-                      />
+
+                    <div className="w-full grid grid-cols-3 gap-2">
+                      <div className="rounded-[14px] bg-warm-cream border border-soft-yellow/70 p-2.5 flex flex-col items-center gap-1">
+                        <img
+                          src="/images/Tilo.svg"
+                          alt="Tilo"
+                          className="w-8 h-8 object-contain"
+                        />
+                        <span className="font-mono text-xs sm:text-sm font-extrabold text-deep-charcoal">
+                          +{grant.xpByMap["understanding-problems"]} EXP
+                        </span>
+                        <span className="text-[10px] font-bold text-muted-ink">
+                          Understanding
+                        </span>
+                      </div>
+
+                      <div className="rounded-[14px] bg-secondary-soft/50 border border-secondary-coral/40 p-2.5 flex flex-col items-center gap-1">
+                        <img
+                          src="/images/Bibi.svg"
+                          alt="Bibi"
+                          className="w-8 h-8 object-contain"
+                        />
+                        <span className="font-mono text-xs sm:text-sm font-extrabold text-secondary-coral-dark">
+                          +{grant.xpByMap["analyzing-perspectives"]} EXP
+                        </span>
+                        <span className="text-[10px] font-bold text-muted-ink">
+                          Analyzing
+                        </span>
+                      </div>
+
+                      <div className="rounded-[14px] bg-primary-soft/60 border border-primary-indigo/30 p-2.5 flex flex-col items-center gap-1">
+                        <img
+                          src="/images/Jupi.svg"
+                          alt="Jupi"
+                          className="w-8 h-8 object-contain"
+                        />
+                        <span className="font-mono text-xs sm:text-sm font-extrabold text-primary-indigo">
+                          +{grant.xpByMap.speaking} EXP
+                        </span>
+                        <span className="text-[10px] font-bold text-muted-ink">
+                          Speaking
+                        </span>
+                      </div>
                     </div>
-                  </div>
+                  </section>
                 );
               })}
             </div>
+          )}
 
-            {/* Concise status notice (XP remaining vs consistency remaining) */}
-            {!result.leveledUp && levelEval.nextLevel && (
-              <p className="text-xs font-medium text-muted-ink leading-relaxed pt-1 border-t border-border-gray/70">
-                {levelEval.statusMessage}
-              </p>
-            )}
+        {/* Progress Toward Next Rank — only shows Rank Ready redirect here if Streak Page isn't next */}
+        {allRewardsDone && canUpgradeRank && levelEval.nextLevel && !hasStreakIgnitionStep ? (
+          <section className="animate-celebrate-bounce rounded-[24px] border-2 border-primary-indigo bg-primary-soft/60 p-5 flex flex-col items-center text-center gap-4 shadow-soft">
+            <div className="flex items-center gap-3">
+              <RankBadge rank={levelEval.currentLevel} size="sm" />
+              <ArrowRight className="w-4 h-4 text-primary-indigo" />
+              <RankBadge rank={levelEval.nextLevel} size="md" />
+            </div>
+
+            <div className="flex flex-col gap-0.5">
+              <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-primary-indigo">
+                Rank Ready
+              </span>
+              <h2 className="font-headline font-extrabold text-xl text-deep-charcoal">
+                {getRankConfig(levelEval.nextLevel).name} — Level{" "}
+                {getRankConfig(levelEval.nextLevel).level}
+              </h2>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleGoToRankUpgrade}
+              className="w-full py-4 px-6 rounded-[18px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-base border-b-4 border-primary-indigo-dark active:translate-y-0.5 shadow-soft inline-flex items-center justify-center gap-2.5 transition-all"
+            >
+              <Award className="w-5 h-5 text-soft-yellow" />
+              <span>Tingkatkan Rank</span>
+              <ArrowRight className="w-5 h-5" />
+            </button>
           </section>
+        ) : (
+          allRewardsDone && (
+            <section className="animate-reward-pop rounded-[22px] border border-border-gray bg-warm-cream/70 p-5 flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h2 className="font-headline font-extrabold text-base sm:text-lg text-deep-charcoal">
+                    {levelEval.nextLevel
+                      ? `Next Rank: ${levelEval.nextLevel}`
+                      : "Expert Rank Unlocked"}
+                  </h2>
+
+                  <div
+                    className="relative"
+                    onMouseEnter={() => setShowLevelInfo(true)}
+                    onMouseLeave={() => setShowLevelInfo(false)}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setShowLevelInfo((v) => !v)}
+                      aria-label="Syarat naik rank"
+                      className="w-6 h-6 rounded-full border border-border-gray bg-pure-white hover:bg-primary-soft text-muted-ink hover:text-primary-indigo flex items-center justify-center transition-colors"
+                    >
+                      <Info className="w-3 h-3" />
+                    </button>
+                    {showLevelInfo && (
+                      <div
+                        role="tooltip"
+                        className="absolute right-0 sm:left-0 top-8 z-40 w-64 rounded-[14px] bg-deep-charcoal text-pure-white px-3.5 py-2.5 text-xs leading-relaxed shadow-lg"
+                      >
+                        {levelEval.nextLevel
+                          ? `Setiap Learning Map membutuhkan minimal ${levelEval.targetXpPerMap} XP untuk naik ke ${levelEval.nextLevel}.`
+                          : "Kamu sudah mencapai Rank tertinggi di Scrolio."}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <span className="px-2.5 py-0.5 rounded-full bg-pure-white border border-border-gray font-headline font-bold text-xs text-deep-charcoal">
+                  {levelEval.currentLevel}
+                </span>
+              </div>
+
+              {/* Per-map progress bars toward next Rank */}
+              <div className="flex flex-col gap-3">
+                {LEARNING_MAP_IDS.map((mapId) => {
+                  const def = LEARNING_MAPS[mapId];
+                  const info = levelEval.perMap[mapId];
+                  return (
+                    <div key={mapId} className="flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-headline font-bold text-deep-charcoal flex items-center gap-1.5">
+                          {info.xpMetForNextLevel && (
+                            <span className="w-4 h-4 rounded-full bg-mint-accent text-mint-dark inline-flex items-center justify-center">
+                              <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                            </span>
+                          )}
+                          {def.name}
+                        </span>
+                        <span className="font-mono font-semibold text-muted-ink tabular-nums">
+                          {info.currentXp.toLocaleString("id-ID")}
+                          {levelEval.nextLevel
+                            ? ` / ${info.nextLevelTargetXp.toLocaleString("id-ID")} XP`
+                            : " XP"}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-pure-white border border-border-gray/60 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-[width] duration-700 ${def.theme.barFill}`}
+                          style={{ width: `${info.xpProgressPercent}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {levelEval.nextLevel && (
+                <p className="text-xs font-medium text-muted-ink leading-relaxed pt-1 border-t border-border-gray/70">
+                  {levelEval.statusMessage}
+                </p>
+              )}
+            </section>
+          )
         )}
 
-        {/* Final Actions */}
+        {/* Final Actions on Rewards Step: advance to dedicated Streak Ignition Page if streak lit today! */}
         {allRewardsDone && (
           <div className="animate-reward-pop flex flex-col sm:flex-row items-center gap-3 pt-1">
-            <button
-              type="button"
-              onClick={handleBackToDiscover}
-              className="w-full sm:flex-1 py-4 px-6 rounded-[18px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-base border-b-4 border-primary-indigo-dark active:translate-y-0.5 shadow-soft inline-flex items-center justify-center gap-2.5 transition-all"
-            >
-              <Compass className="w-5 h-5" />
-              <span>Back to Discover</span>
-            </button>
+            {hasStreakIgnitionStep ? (
+              <button
+                type="button"
+                onClick={() => {
+                  soundManager.play("buttonTap");
+                  setStep("streak");
+                }}
+                className="w-full py-4 px-6 rounded-[18px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-base border-b-4 border-primary-indigo-dark active:translate-y-0.5 shadow-soft inline-flex items-center justify-center gap-2.5 transition-all"
+              >
+                <Flame className="w-5 h-5 text-soft-yellow fill-soft-yellow/40" />
+                <span>Continue</span>
+                <ArrowRight className="w-5 h-5" />
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleBackToDiscover}
+                  className="w-full sm:flex-1 py-4 px-6 rounded-[18px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-base border-b-4 border-primary-indigo-dark active:translate-y-0.5 shadow-soft inline-flex items-center justify-center gap-2.5 transition-all"
+                >
+                  <Compass className="w-5 h-5" />
+                  <span>Back to Discover</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={handleOpenLearningMaps}
-              className="w-full sm:w-auto py-4 px-5 rounded-[18px] border-2 border-border-gray bg-pure-white hover:bg-warm-cream text-deep-charcoal font-headline font-extrabold text-sm inline-flex items-center justify-center gap-2 transition-colors"
-            >
-              <Map className="w-4 h-4 text-primary-indigo" />
-              <span>Learning Maps</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={handleOpenLearningMaps}
+                  className="w-full sm:w-auto py-4 px-5 rounded-[18px] border-2 border-border-gray bg-pure-white hover:bg-warm-cream text-deep-charcoal font-headline font-extrabold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Map className="w-4 h-4 text-primary-indigo" />
+                  <span>Learning Maps</span>
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>

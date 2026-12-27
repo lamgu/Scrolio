@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AlertCircle, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
+import { AlertCircle, RefreshCw, ShieldCheck } from "lucide-react";
+import { JupiLoader } from "@/components/shared/JupiLoader";
 import type { ContentItem } from "@/lib/types";
 import type { LearningMapId } from "@/lib/progression";
 import { CompetencyStories } from "./CompetencyStories";
@@ -157,9 +158,7 @@ export function DiscoverFeed({
               aria-hidden="true"
               className="py-5 flex items-center justify-center"
             >
-              {loadingMore && (
-                <Loader2 className="w-5 h-5 text-primary-indigo animate-spin" />
-              )}
+              {loadingMore && <JupiLoader size="sm" />}
             </div>
           )}
         </div>

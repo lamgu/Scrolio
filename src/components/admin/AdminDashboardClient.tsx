@@ -19,8 +19,10 @@ import {
   MessageSquare,
   Plus,
   Search,
+  Sliders,
   Tag,
   Trash2,
+  Trophy,
   X,
   Zap,
 } from "lucide-react";
@@ -28,6 +30,8 @@ import type { AdminStats, Category, ContentItem, PublicUser } from "@/lib/types"
 import { ContentFormModal } from "./ContentFormModal";
 import { AdminPreviewModal } from "./AdminPreviewModal";
 import { EnergyConfigModal } from "./EnergyConfigModal";
+import { ScoringConfigModal } from "./ScoringConfigModal";
+import { DailyQuestConfigModal } from "./DailyQuestConfigModal";
 import { MascotTrio } from "@/components/shared/ScrolioMascot";
 import { logoutSession } from "@/lib/auth-client";
 
@@ -60,6 +64,8 @@ export function AdminDashboardClient({
 
   const [catModalOpen, setCatModalOpen] = useState(false);
   const [energyModalOpen, setEnergyModalOpen] = useState(false);
+  const [scoringModalOpen, setScoringModalOpen] = useState(false);
+  const [dailyQuestModalOpen, setDailyQuestModalOpen] = useState(false);
   const [newCatName, setNewCatName] = useState("");
   const [newCatDesc, setNewCatDesc] = useState("");
   const [catSubmitting, setCatSubmitting] = useState(false);
@@ -409,6 +415,24 @@ export function AdminDashboardClient({
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setDailyQuestModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[12px] border border-mint-accent bg-tertiary-soft/75 hover:bg-tertiary-soft text-xs font-headline font-bold text-mint-dark transition-colors"
+              >
+                <Trophy className="w-3.5 h-3.5" />
+                <span>Daily Quest</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setScoringModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[12px] border border-primary-indigo/30 bg-primary-soft/75 hover:bg-primary-soft text-xs font-headline font-bold text-primary-indigo transition-colors"
+              >
+                <Sliders className="w-3.5 h-3.5" />
+                <span>Scoring Configuration</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setEnergyModalOpen(true)}
@@ -804,6 +828,27 @@ export function AdminDashboardClient({
             `Pengaturan energi tersimpan (Max ${cfg.maxEnergy}, Biaya ${cfg.challengeCost}, Pulih ${cfg.recoveryIntervalMinutes} menit).`
           )
         }
+      />
+
+      {/* Admin Versioned Scoring Configuration Modal */}
+      <ScoringConfigModal
+        open={scoringModalOpen}
+        onClose={() => setScoringModalOpen(false)}
+        onDraftSaved={() =>
+          showToast("Draft Scoring Configuration berhasil disimpan.")
+        }
+        onPublished={(ver) =>
+          showToast(
+            `Scoring Configuration v${ver} dipublikasikan ke AI Evaluation & How to Play.`
+          )
+        }
+      />
+
+      {/* Admin Daily Quest Configuration Modal */}
+      <DailyQuestConfigModal
+        open={dailyQuestModalOpen}
+        onClose={() => setDailyQuestModalOpen(false)}
+        onChanged={(msg) => showToast(msg)}
       />
 
       {/* Delete Confirmation Modal */}

@@ -5,7 +5,6 @@ import {
   AlertCircle,
   Camera,
   CameraOff,
-  CheckCircle2,
   ChevronDown,
   Mic,
   MicOff,
@@ -13,7 +12,7 @@ import {
   Play,
   RefreshCw,
   Square,
-  Video,
+  X,
 } from "lucide-react";
 import type { ChallengeRecordingData } from "@/lib/challenge-config";
 
@@ -25,13 +24,14 @@ interface RecordingInterfaceProps {
 type RecorderState = "idle" | "recording" | "paused";
 type CameraStatus = "requesting" | "ready" | "audio-only" | "mock";
 
-interface AudioDeviceOption {
+interface MediaDeviceOption {
   deviceId: string;
   label: string;
 }
 
 const BAR_COUNT = 18;
 const PREFERRED_MIC_STORAGE_KEY = "scrolio_preferred_mic_id";
+const PREFERRED_CAM_STORAGE_KEY = "scrolio_preferred_cam_id";
 
 function formatElapsed(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60);
@@ -53,55 +53,91 @@ function pickSupportedAudioMime(): string {
   return "";
 }
 
-function pickSupportedVideoMime(): string {
-  if (typeof MediaRecorder === "undefined") return "video/webm";
-  const candidates = [
-    "video/webm;codecs=vp9,opus",
-    "video/webm;codecs=vp8,opus",
-    "video/webm",
-    "video/mp4",
-  ];
-  for (const mime of candidates) {
-    if (MediaRecorder.isTypeSupported(mime)) return mime;
+function describeMediaError(err: unknown, target: "camera" | "mic"): string {
+  const name =
+    err && typeof err === "object" && "name" in err
+      ? String((err as { name?: unknown }).name)
+      : "";
+
+  if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+    return target === "camera"
+      ? "Izin kamera ditolak browser. Kamu tetap bisa melanjutkan dengan mikrofon."
+      : "Izin mikrofon ditolak browser. Izinkan akses mikrofon pada pengaturan situs lalu coba lagi.";
   }
-  return "";
+  if (name === "NotReadableError" || name === "TrackStartError") {
+    return target === "camera"
+      ? "Kamera sedang digunakan aplikasi lain."
+      : "Mikrofon sedang digunakan aplikasi lain. Pilih perangkat mikrofon berbeda.";
+  }
+  if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+    return target === "camera"
+      ? "Perangkat kamera tidak ditemukan."
+      : "Perangkat mikrofon tidak ditemukan.";
+  }
+  return target === "camera"
+    ? "Kamera tidak dapat dibuka otomatis."
+    : "Mikrofon belum aktif. Klik segarkan atau pilih perangkat lain.";
 }
 
+function stopStreamTracks(stream: MediaStream | null) {
+  if (!stream) return;
+  stream.getTracks().forEach((track) => {
+    try {
+      track.stop();
+    } catch {}
+  });
+}
+
+/**
+ * Stage 3 Speaking Interface:
+ * - Video is strictly LIVE PREVIEW ONLY (never recorded or saved).
+ * - Top-left Camera icon button toggles live camera preview ON / OFF at any time.
+ * - Single Microphone icon button opens a clean popover for microphone selection & live level.
+ * - No "Suara Terdeteksi" notification banner.
+ * - Audio-only MediaRecorder produces clean compact audio for AI Speech-to-Text evaluation.
+ */
 export function RecordingInterface({
   onRecordingComplete,
   onInteractionStateChange,
 }: RecordingInterfaceProps) {
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>("requesting");
+  const [cameraEnabled, setCameraEnabled] = useState(true);
   const [status, setStatus] = useState<RecorderState>("idle");
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [bars, setBars] = useState<number[]>(() =>
     Array.from({ length: BAR_COUNT }, () => 18)
   );
 
-  // Microphone device selection & live voice detection state
-  const [audioDevices, setAudioDevices] = useState<AudioDeviceOption[]>([]);
+  // Audio input devices + popover settings state
+  const [audioDevices, setAudioDevices] = useState<MediaDeviceOption[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState<string>("");
-  const [switchingMic, setSwitchingMic] = useState(false);
+  const [selectedVideoId, setSelectedVideoId] = useState<string>("");
+  const [switchingDevice, setSwitchingDevice] = useState(false);
+  const [micMenuOpen, setMicMenuOpen] = useState(false);
+
   const [micLevel, setMicLevel] = useState(0); // 0..100 live RMS meter
-  const [voiceActive, setVoiceActive] = useState(false);
+  const [audioTrackMuted, setAudioTrackMuted] = useState(false);
   const [micError, setMicError] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const micMenuContainerRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const previewRecorderRef = useRef<MediaRecorder | null>(null);
+  const streamReqIdRef = useRef<number>(0);
+
   const audioRecorderRef = useRef<MediaRecorder | null>(null);
-  const previewChunksRef = useRef<Blob[]>([]);
   const audioChunksRef = useRef<Blob[]>([]);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const sourceNodeRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const silentGainRef = useRef<GainNode | null>(null);
   const rafMeterRef = useRef<number | null>(null);
 
   const elapsedRef = useRef<number>(0);
-  const lastVoiceDetectedMsRef = useRef<number>(0);
   const hadVoiceDuringRecordingRef = useRef<boolean>(false);
   const statusRef = useRef<RecorderState>("idle");
+  const cameraEnabledRef = useRef<boolean>(true);
+  const mountedRef = useRef<boolean>(true);
 
   useEffect(() => {
     statusRef.current = status;
@@ -109,15 +145,92 @@ export function RecordingInterface({
   }, [status, onInteractionStateChange]);
 
   useEffect(() => {
+    cameraEnabledRef.current = cameraEnabled;
+  }, [cameraEnabled]);
+
+  useEffect(() => {
     return () => {
       onInteractionStateChange?.(false);
     };
   }, [onInteractionStateChange]);
 
+  // Close microphone settings popover on outside click
+  useEffect(() => {
+    if (!micMenuOpen) return;
+    function handleOutside(e: PointerEvent) {
+      if (
+        micMenuContainerRef.current &&
+        !micMenuContainerRef.current.contains(e.target as Node)
+      ) {
+        setMicMenuOpen(false);
+      }
+    }
+    window.addEventListener("pointerdown", handleOutside);
+    return () => window.removeEventListener("pointerdown", handleOutside);
+  }, [micMenuOpen]);
+
+  const resumeAudioContext = useCallback(async () => {
+    const ctx = audioCtxRef.current;
+    if (!ctx || ctx.state === "closed") return;
+    if (ctx.state === "suspended") {
+      try {
+        await ctx.resume();
+      } catch {}
+    }
+  }, []);
+
+  useEffect(() => {
+    const handleGesture = () => {
+      void resumeAudioContext();
+    };
+    window.addEventListener("pointerdown", handleGesture, { passive: true });
+    window.addEventListener("keydown", handleGesture, { passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", handleGesture);
+      window.removeEventListener("keydown", handleGesture);
+    };
+  }, [resumeAudioContext]);
+
+  const attachVideoElement = useCallback((stream: MediaStream | null) => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    if (!stream || stream.getVideoTracks().length === 0) {
+      video.srcObject = null;
+      return;
+    }
+
+    video.muted = true;
+    video.playsInline = true;
+    if (video.srcObject !== stream) {
+      video.srcObject = stream;
+    }
+    const playPromise = video.play();
+    if (playPromise && typeof playPromise.catch === "function") {
+      playPromise.catch(() => {});
+    }
+  }, []);
+
   const attachAnalyser = useCallback((stream: MediaStream) => {
     try {
-      const audioTracks = stream.getAudioTracks();
-      if (audioTracks.length === 0) return;
+      const audioTracks = stream
+        .getAudioTracks()
+        .filter((t) => t.readyState === "live");
+      if (audioTracks.length === 0) {
+        analyserRef.current = null;
+        return;
+      }
+
+      const primaryTrack = audioTracks[0];
+      primaryTrack.enabled = true;
+      setAudioTrackMuted(Boolean(primaryTrack.muted));
+
+      primaryTrack.onmute = () => {
+        if (mountedRef.current) setAudioTrackMuted(true);
+      };
+      primaryTrack.onunmute = () => {
+        if (mountedRef.current) setAudioTrackMuted(false);
+      };
 
       const AudioCtx =
         window.AudioContext ||
@@ -133,172 +246,294 @@ export function RecordingInterface({
         try {
           sourceNodeRef.current.disconnect();
         } catch {}
+        sourceNodeRef.current = null;
+      }
+      if (analyserRef.current) {
+        try {
+          analyserRef.current.disconnect();
+        } catch {}
+        analyserRef.current = null;
+      }
+      if (silentGainRef.current) {
+        try {
+          silentGainRef.current.disconnect();
+        } catch {}
+        silentGainRef.current = null;
       }
 
       const audioOnlyStream = new MediaStream(audioTracks);
       const source = ctx.createMediaStreamSource(audioOnlyStream);
       const analyser = ctx.createAnalyser();
-      analyser.fftSize = 1024;
-      analyser.smoothingTimeConstant = 0.45;
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0.35;
+
+      // Silent 0-gain sink keeps Chromium WebAudio pulling live mic frames cleanly
+      const silentGain = ctx.createGain();
+      silentGain.gain.value = 0;
+
       source.connect(analyser);
+      analyser.connect(silentGain);
+      silentGain.connect(ctx.destination);
 
       sourceNodeRef.current = source;
       analyserRef.current = analyser;
+      silentGainRef.current = silentGain;
+
       ctx.resume().catch(() => {});
-    } catch {
-      // AudioContext might need user gesture; will resume on first click
-    }
+    } catch {}
   }, []);
 
-  const refreshAudioDevices = useCallback(async (activeTrackDeviceId?: string) => {
-    if (typeof navigator === "undefined" || !navigator.mediaDevices?.enumerateDevices) {
-      return;
-    }
-    try {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const inputs = devices
-        .filter((d) => d.kind === "audioinput")
-        .map((d, idx) => ({
-          deviceId: d.deviceId,
-          label: d.label?.trim() || `Mikrofon ${idx + 1}`,
-        }));
-
-      setAudioDevices(inputs);
-
-      if (activeTrackDeviceId && inputs.some((d) => d.deviceId === activeTrackDeviceId)) {
-        setSelectedDeviceId(activeTrackDeviceId);
-      } else if (inputs.length > 0) {
-        setSelectedDeviceId((prev) =>
-          prev && inputs.some((d) => d.deviceId === prev)
-            ? prev
-            : inputs[0].deviceId
-        );
+  const refreshMediaDevices = useCallback(
+    async (activeAudioId?: string, activeVideoId?: string) => {
+      if (
+        typeof navigator === "undefined" ||
+        !navigator.mediaDevices?.enumerateDevices
+      ) {
+        return;
       }
-    } catch {
-      // Ignore enumeration errors
-    }
-  }, []);
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        if (!mountedRef.current) return;
+
+        const audioInputs = devices
+          .filter((d) => d.kind === "audioinput")
+          .map((d, idx) => ({
+            deviceId: d.deviceId,
+            label: d.label?.trim() || `Mikrofon ${idx + 1}`,
+          }));
+
+        setAudioDevices(audioInputs);
+
+        if (
+          activeAudioId &&
+          audioInputs.some((d) => d.deviceId === activeAudioId)
+        ) {
+          setSelectedDeviceId(activeAudioId);
+        } else if (audioInputs.length > 0) {
+          setSelectedDeviceId((prev) =>
+            prev && audioInputs.some((d) => d.deviceId === prev)
+              ? prev
+              : audioInputs[0].deviceId
+          );
+        }
+
+        if (activeVideoId) {
+          setSelectedVideoId(activeVideoId);
+        }
+      } catch {}
+    },
+    []
+  );
 
   const openMediaStream = useCallback(
-    async (requestedAudioDeviceId?: string) => {
+    async (opts?: {
+      audioDeviceId?: string;
+      videoDeviceId?: string;
+      includeVideo?: boolean;
+      retryOnBusy?: boolean;
+    }) => {
+      const reqId = ++streamReqIdRef.current;
+      const wantVideo = opts?.includeVideo ?? cameraEnabledRef.current;
+
       if (
         typeof navigator === "undefined" ||
         !navigator.mediaDevices?.getUserMedia
       ) {
         setCameraStatus("mock");
-        setMicError("Browser ini tidak mendukung akses mikrofon.");
+        setMicError("Browser ini tidak mendukung akses kamera/mikrofon.");
         return;
       }
 
       setMicError(null);
 
+      const hadLiveVideo = Boolean(
+        streamRef.current
+          ?.getVideoTracks()
+          .some((t) => t.readyState === "live")
+      );
+      if (streamRef.current) {
+        stopStreamTracks(streamRef.current);
+        streamRef.current = null;
+        attachVideoElement(null);
+        if (hadLiveVideo) {
+          await new Promise((resolve) => window.setTimeout(resolve, 100));
+        }
+      }
+
+      if (reqId !== streamReqIdRef.current || !mountedRef.current) return;
+
       const audioConstraint: MediaTrackConstraints = {
         echoCancellation: true,
         noiseSuppression: true,
         autoGainControl: true,
-        ...(requestedAudioDeviceId
-          ? { deviceId: { exact: requestedAudioDeviceId } }
+        ...(opts?.audioDeviceId
+          ? { deviceId: { ideal: opts.audioDeviceId } }
           : {}),
       };
 
-      // Stop old tracks cleanly before re-opening
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-      }
+      const videoConstraint: MediaTrackConstraints = {
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+        ...(opts?.videoDeviceId
+          ? { deviceId: { ideal: opts.videoDeviceId } }
+          : { facingMode: "user" }),
+      };
 
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: "user",
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-          },
-          audio: audioConstraint,
-        });
+      let acquiredStream: MediaStream | null = null;
+      let lastMicErr: unknown = null;
 
-        streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          videoRef.current.play().catch(() => {});
-        }
-        attachAnalyser(stream);
-        setCameraStatus("ready");
-
-        const activeAudioId = stream.getAudioTracks()[0]?.getSettings()?.deviceId;
-        await refreshAudioDevices(activeAudioId);
-      } catch {
-        // Fallback: try audio-only with selected device, then generic audio: true
+      if (!wantVideo) {
         try {
-          let audioStream: MediaStream;
+          acquiredStream = await navigator.mediaDevices.getUserMedia({
+            audio: audioConstraint,
+          });
+        } catch {
           try {
-            audioStream = await navigator.mediaDevices.getUserMedia({
-              audio: audioConstraint,
-            });
-          } catch {
-            audioStream = await navigator.mediaDevices.getUserMedia({
+            acquiredStream = await navigator.mediaDevices.getUserMedia({
               audio: true,
             });
+          } catch (eAudio) {
+            lastMicErr = eAudio;
+          }
+        }
+      } else {
+        try {
+          acquiredStream = await navigator.mediaDevices.getUserMedia({
+            video: videoConstraint,
+            audio: audioConstraint,
+          });
+        } catch (err1) {
+          const errName =
+            err1 && typeof err1 === "object" && "name" in err1
+              ? String((err1 as { name?: unknown }).name)
+              : "";
+          if (
+            (errName === "NotReadableError" || errName === "AbortError") &&
+            opts?.retryOnBusy !== false
+          ) {
+            await new Promise((resolve) => window.setTimeout(resolve, 350));
+            if (reqId !== streamReqIdRef.current || !mountedRef.current) return;
+            try {
+              acquiredStream = await navigator.mediaDevices.getUserMedia({
+                video: true,
+                audio: true,
+              });
+            } catch {}
           }
 
-          streamRef.current = audioStream;
-          attachAnalyser(audioStream);
-          setCameraStatus("audio-only");
-
-          const activeAudioId =
-            audioStream.getAudioTracks()[0]?.getSettings()?.deviceId;
-          await refreshAudioDevices(activeAudioId);
-        } catch {
-          setCameraStatus("mock");
-          setMicError(
-            "Mikrofon belum diizinkan atau tidak terdeteksi. Izinkan akses mikrofon di browser lalu coba lagi."
-          );
-          await refreshAudioDevices();
+          if (!acquiredStream) {
+            let sepAudio: MediaStream | null = null;
+            let sepVideo: MediaStream | null = null;
+            try {
+              sepAudio = await navigator.mediaDevices.getUserMedia({
+                audio: audioConstraint,
+              });
+            } catch {
+              try {
+                sepAudio = await navigator.mediaDevices.getUserMedia({
+                  audio: true,
+                });
+              } catch (eAudio) {
+                lastMicErr = eAudio;
+              }
+            }
+            try {
+              sepVideo = await navigator.mediaDevices.getUserMedia({
+                video: true,
+              });
+            } catch {}
+            const combined = [
+              ...(sepVideo ? sepVideo.getVideoTracks() : []),
+              ...(sepAudio ? sepAudio.getAudioTracks() : []),
+            ];
+            if (combined.length > 0) {
+              acquiredStream = new MediaStream(combined);
+            }
+          }
         }
       }
+
+      if (reqId !== streamReqIdRef.current || !mountedRef.current) {
+        stopStreamTracks(acquiredStream);
+        return;
+      }
+
+      if (!acquiredStream) {
+        setCameraStatus("mock");
+        setMicError(describeMediaError(lastMicErr, "mic"));
+        await refreshMediaDevices();
+        return;
+      }
+
+      const liveVideoTracks = acquiredStream
+        .getVideoTracks()
+        .filter((t) => t.readyState === "live");
+      const liveAudioTracks = acquiredStream
+        .getAudioTracks()
+        .filter((t) => t.readyState === "live");
+
+      streamRef.current = acquiredStream;
+
+      if (liveAudioTracks.length > 0) {
+        attachAnalyser(acquiredStream);
+      } else {
+        setMicError(describeMediaError(lastMicErr, "mic"));
+      }
+
+      if (wantVideo && liveVideoTracks.length > 0) {
+        setCameraStatus("ready");
+        attachVideoElement(acquiredStream);
+      } else {
+        setCameraStatus("audio-only");
+        attachVideoElement(null);
+      }
+
+      const activeAudioId = liveAudioTracks[0]?.getSettings()?.deviceId;
+      const activeVideoId = liveVideoTracks[0]?.getSettings()?.deviceId;
+      await refreshMediaDevices(activeAudioId, activeVideoId);
     },
-    [attachAnalyser, refreshAudioDevices]
+    [attachAnalyser, attachVideoElement, refreshMediaDevices]
   );
 
-  // Initial open using saved preferred mic (if still connected)
+  // Initial open on mount
   useEffect(() => {
-    let cancelled = false;
+    mountedRef.current = true;
     let savedMicId = "";
+    let savedCamId = "";
     try {
       savedMicId = window.localStorage.getItem(PREFERRED_MIC_STORAGE_KEY) || "";
+      savedCamId = window.localStorage.getItem(PREFERRED_CAM_STORAGE_KEY) || "";
     } catch {}
 
-    openMediaStream(savedMicId || undefined).then(() => {
-      if (cancelled && streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-      }
+    void openMediaStream({
+      audioDeviceId: savedMicId || undefined,
+      videoDeviceId: savedCamId || undefined,
+      includeVideo: true,
     });
 
     function handleDeviceChange() {
-      const activeId =
+      const activeAudioId =
         streamRef.current?.getAudioTracks()[0]?.getSettings()?.deviceId;
-      refreshAudioDevices(activeId);
+      const activeVideoId =
+        streamRef.current?.getVideoTracks()[0]?.getSettings()?.deviceId;
+      void refreshMediaDevices(activeAudioId, activeVideoId);
     }
 
-    navigator.mediaDevices?.addEventListener?.("devicechange", handleDeviceChange);
+    navigator.mediaDevices?.addEventListener?.(
+      "devicechange",
+      handleDeviceChange
+    );
 
     return () => {
-      cancelled = true;
+      mountedRef.current = false;
+      streamReqIdRef.current += 1;
       navigator.mediaDevices?.removeEventListener?.(
         "devicechange",
         handleDeviceChange
       );
       if (rafMeterRef.current !== null) {
         window.cancelAnimationFrame(rafMeterRef.current);
-      }
-      if (
-        previewRecorderRef.current &&
-        previewRecorderRef.current.state !== "inactive"
-      ) {
-        try {
-          previewRecorderRef.current.stop();
-        } catch {}
+        rafMeterRef.current = null;
       }
       if (
         audioRecorderRef.current &&
@@ -308,26 +543,79 @@ export function RecordingInterface({
           audioRecorderRef.current.stop();
         } catch {}
       }
-      streamRef.current?.getTracks().forEach((t) => t.stop());
+      stopStreamTracks(streamRef.current);
       streamRef.current = null;
       audioCtxRef.current?.close().catch(() => {});
       audioCtxRef.current = null;
       analyserRef.current = null;
+      sourceNodeRef.current = null;
+      silentGainRef.current = null;
     };
-  }, [openMediaStream, refreshAudioDevices]);
+  }, [openMediaStream, refreshMediaDevices]);
 
-  // Re-attach video stream whenever video element mounts
   useEffect(() => {
-    if (cameraStatus === "ready" && videoRef.current && streamRef.current) {
-      videoRef.current.srcObject = streamRef.current;
-      videoRef.current.play().catch(() => {});
+    if (cameraStatus === "ready" && cameraEnabled && streamRef.current) {
+      attachVideoElement(streamRef.current);
     }
-  }, [cameraStatus]);
+  }, [cameraStatus, cameraEnabled, attachVideoElement]);
 
-  // Switch microphone device cleanly (keeps video running if already active!)
-  async function handleSelectDevice(nextDeviceId: string) {
-    if (status !== "idle" || switchingMic || !nextDeviceId) return;
-    setSwitchingMic(true);
+  // Toggle live camera preview ON / OFF cleanly without interrupting microphone or audio recording!
+  async function handleToggleCamera() {
+    if (switchingDevice) return;
+
+    if (cameraEnabled && cameraStatus === "ready") {
+      // Turn camera preview OFF (stop only video tracks; keep audio live!)
+      setCameraEnabled(false);
+      if (streamRef.current) {
+        streamRef.current.getVideoTracks().forEach((t) => {
+          streamRef.current?.removeTrack(t);
+          try {
+            t.stop();
+          } catch {}
+        });
+      }
+      attachVideoElement(null);
+      setCameraStatus(
+        streamRef.current && streamRef.current.getAudioTracks().length > 0
+          ? "audio-only"
+          : "mock"
+      );
+      return;
+    }
+
+    // Turn camera preview ON (acquire video track cleanly and attach to live preview)
+    setCameraEnabled(true);
+    setSwitchingDevice(true);
+    try {
+      const newVideoStream = await navigator.mediaDevices.getUserMedia({
+        video: selectedVideoId
+          ? { deviceId: { ideal: selectedVideoId } }
+          : { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+      });
+      const videoTracks = newVideoStream.getVideoTracks();
+      const existingAudioTracks = streamRef.current
+        ? streamRef.current.getAudioTracks().filter((t) => t.readyState === "live")
+        : [];
+      const combined = new MediaStream([...videoTracks, ...existingAudioTracks]);
+      streamRef.current = combined;
+      setCameraStatus("ready");
+      attachVideoElement(combined);
+    } catch {
+      setCameraEnabled(false);
+      setCameraStatus(
+        streamRef.current && streamRef.current.getAudioTracks().length > 0
+          ? "audio-only"
+          : "mock"
+      );
+    } finally {
+      setSwitchingDevice(false);
+    }
+  }
+
+  // Switch microphone device cleanly (keeps live video preview untouched!)
+  async function handleSelectAudioDevice(nextDeviceId: string) {
+    if (status !== "idle" || switchingDevice || !nextDeviceId) return;
+    setSwitchingDevice(true);
     setMicError(null);
     setSelectedDeviceId(nextDeviceId);
 
@@ -335,7 +623,7 @@ export function RecordingInterface({
       window.localStorage.setItem(PREFERRED_MIC_STORAGE_KEY, nextDeviceId);
     } catch {}
 
-    audioCtxRef.current?.resume().catch(() => {});
+    await resumeAudioContext();
 
     try {
       const currentStream = streamRef.current;
@@ -343,14 +631,21 @@ export function RecordingInterface({
         ? currentStream.getVideoTracks().filter((t) => t.readyState === "live")
         : [];
 
-      const newAudioStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          deviceId: { exact: nextDeviceId },
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
+      let newAudioStream: MediaStream;
+      try {
+        newAudioStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            deviceId: { exact: nextDeviceId },
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+      } catch {
+        newAudioStream = await navigator.mediaDevices.getUserMedia({
+          audio: { deviceId: { ideal: nextDeviceId } },
+        });
+      }
 
       const newAudioTracks = newAudioStream.getAudioTracks();
       if (currentStream) {
@@ -366,62 +661,78 @@ export function RecordingInterface({
       ]);
       streamRef.current = combined;
 
-      if (existingVideoTracks.length > 0 && videoRef.current) {
-        videoRef.current.srcObject = combined;
-        videoRef.current.play().catch(() => {});
+      if (cameraEnabled && existingVideoTracks.length > 0) {
+        attachVideoElement(combined);
         setCameraStatus("ready");
       } else {
         setCameraStatus("audio-only");
       }
 
       attachAnalyser(combined);
-      lastVoiceDetectedMsRef.current = 0;
-      setVoiceActive(false);
-    } catch {
-      setMicError(
-        "Perangkat mikrofon yang dipilih tidak bisa dibuka. Coba pilih perangkat lain."
-      );
+    } catch (err) {
+      setMicError(describeMediaError(err, "mic"));
     } finally {
-      setSwitchingMic(false);
+      setSwitchingDevice(false);
     }
   }
 
-  // Always-on real-time RMS voice level meter + recording waveform!
+  // Live 32-bit Float RMS meter + recording waveform
   useEffect(() => {
     if (cameraStatus === "requesting" || cameraStatus === "mock") {
       setMicLevel(0);
-      setVoiceActive(false);
       return;
     }
 
     let phase = 0;
-    const timeData = new Uint8Array(1024);
+    let floatBuf = new Float32Array(2048);
+    let byteBuf = new Uint8Array(2048);
 
     function tick() {
       phase += 0.16;
       const analyser = analyserRef.current;
-      if (analyser) {
-        analyser.getByteTimeDomainData(timeData);
+      const ctx = audioCtxRef.current;
 
-        // Compute RMS amplitude (0..1) — accurate real-time voice detection
-        let sumSq = 0;
-        for (let i = 0; i < timeData.length; i++) {
-          const normalized = (timeData[i] - 128) / 128;
-          sumSq += normalized * normalized;
+      if (analyser && ctx && ctx.state === "running") {
+        if (floatBuf.length !== analyser.fftSize) {
+          floatBuf = new Float32Array(analyser.fftSize);
+          byteBuf = new Uint8Array(analyser.fftSize);
         }
-        const rms = Math.sqrt(sumSq / timeData.length);
-        // Scale human speech cleanly to 0..100
-        const levelPct = Math.min(100, Math.round(rms * 380));
-        setMicLevel(levelPct);
 
-        const nowMs = Date.now();
-        if (rms > 0.015) {
-          lastVoiceDetectedMsRef.current = nowMs;
-          if (statusRef.current === "recording") {
-            hadVoiceDuringRecordingRef.current = true;
+        let sumSq = 0;
+        let peak = 0;
+
+        if (typeof analyser.getFloatTimeDomainData === "function") {
+          analyser.getFloatTimeDomainData(floatBuf);
+          for (let i = 0; i < floatBuf.length; i++) {
+            const v = floatBuf[i];
+            const abs = v < 0 ? -v : v;
+            if (abs > peak) peak = abs;
+            sumSq += v * v;
+          }
+        } else {
+          analyser.getByteTimeDomainData(byteBuf);
+          for (let i = 0; i < byteBuf.length; i++) {
+            const v = (byteBuf[i] - 128) / 128;
+            const abs = v < 0 ? -v : v;
+            if (abs > peak) peak = abs;
+            sumSq += v * v;
           }
         }
-        setVoiceActive(nowMs - lastVoiceDetectedMsRef.current < 1400);
+
+        const rms = Math.sqrt(sumSq / floatBuf.length);
+        const levelPct =
+          rms < 0.0012
+            ? 0
+            : Math.min(
+                100,
+                Math.round(Math.pow(Math.min(1, rms * 14), 0.72) * 100)
+              );
+
+        setMicLevel(levelPct);
+
+        if ((rms > 0.0035 || peak > 0.018) && statusRef.current === "recording") {
+          hadVoiceDuringRecordingRef.current = true;
+        }
 
         if (statusRef.current === "recording") {
           setBars(
@@ -447,7 +758,7 @@ export function RecordingInterface({
     };
   }, [cameraStatus]);
 
-  // Camera recording timer (runs when user presses Mulai)
+  // Recording timer
   useEffect(() => {
     if (status !== "recording") return;
     const id = window.setInterval(() => {
@@ -460,37 +771,50 @@ export function RecordingInterface({
     return () => window.clearInterval(id);
   }, [status]);
 
-  function unlockAudioAnalyser() {
-    if (audioCtxRef.current && audioCtxRef.current.state === "suspended") {
-      audioCtxRef.current.resume().catch(() => {});
-    }
-  }
-
-  function handleStartRecording() {
-    unlockAudioAnalyser();
+  // AUDIO-ONLY Recording (video is strictly live preview and NEVER saved!)
+  async function handleStartRecording() {
+    await resumeAudioContext();
+    setMicMenuOpen(false);
+    setMicError(null);
     setElapsedSeconds(0);
     elapsedRef.current = 0;
     hadVoiceDuringRecordingRef.current = false;
-    previewChunksRef.current = [];
     audioChunksRef.current = [];
 
-    const stream = streamRef.current;
-    const audioTracks = stream ? stream.getAudioTracks().filter((t) => t.readyState === "live") : [];
+    let stream = streamRef.current;
+    let audioTracks = stream
+      ? stream.getAudioTracks().filter((t) => t.readyState === "live")
+      : [];
+
+    if (audioTracks.length === 0) {
+      await openMediaStream({
+        audioDeviceId: selectedDeviceId || undefined,
+        videoDeviceId: selectedVideoId || undefined,
+        includeVideo: cameraEnabled,
+      });
+      await resumeAudioContext();
+      stream = streamRef.current;
+      audioTracks = stream
+        ? stream.getAudioTracks().filter((t) => t.readyState === "live")
+        : [];
+    }
 
     if (
       stream &&
       audioTracks.length > 0 &&
-      cameraStatus !== "mock" &&
       typeof MediaRecorder !== "undefined"
     ) {
       try {
-        const hasVideo = cameraStatus === "ready" && stream.getVideoTracks().length > 0;
+        audioTracks.forEach((t) => {
+          t.enabled = true;
+        });
+
         const selectedLabel =
           audioDevices.find((d) => d.deviceId === selectedDeviceId)?.label ||
           audioTracks[0]?.label ||
           "Mikrofon";
 
-        // 1. Dedicated pure audio-only MediaRecorder (compact, 100% compatible with Groq Whisper STT)
+        // Strictly audio-only MediaRecorder (no video recorded or saved)
         const audioOnlyStream = new MediaStream(audioTracks);
         const preferredAudioMime = pickSupportedAudioMime();
         const audioRec = preferredAudioMime
@@ -503,81 +827,35 @@ export function RecordingInterface({
           }
         };
 
-        // 2. Preview MediaRecorder (video+audio when camera active, otherwise reuse audioRec!)
-        if (hasVideo) {
-          const preferredVideoMime = pickSupportedVideoMime();
-          const previewRec = preferredVideoMime
-            ? new MediaRecorder(stream, { mimeType: preferredVideoMime })
-            : new MediaRecorder(stream);
-          previewRecorderRef.current = previewRec;
-          previewRec.ondataavailable = (ev) => {
-            if (ev.data && ev.data.size > 0) {
-              previewChunksRef.current.push(ev.data);
-            }
-          };
+        audioRec.onstop = () => {
+          const audioMime =
+            audioRec.mimeType || preferredAudioMime || "audio/webm";
+          const audioBlob = new Blob(audioChunksRef.current, {
+            type: audioMime,
+          });
+          const mediaUrl = URL.createObjectURL(audioBlob);
 
-          let previewDone = false;
-          let audioDone = false;
-          const tryFinalize = () => {
-            if (!previewDone || !audioDone) return;
-            const previewMime = previewRec.mimeType || preferredVideoMime || "video/webm";
-            const audioMime = audioRec.mimeType || preferredAudioMime || "audio/webm";
-            const previewBlob = new Blob(previewChunksRef.current, { type: previewMime });
-            const audioBlob = new Blob(audioChunksRef.current, { type: audioMime });
-            const mediaUrl = URL.createObjectURL(previewBlob);
+          onRecordingComplete({
+            mediaUrl,
+            blob: audioBlob,
+            mimeType: audioMime,
+            audioBlob,
+            audioMimeType: audioMime,
+            voiceDetected: hadVoiceDuringRecordingRef.current,
+            selectedMicLabel: selectedLabel,
+            hasVideo: false,
+            durationSeconds: Math.max(1, elapsedRef.current),
+            isMock: false,
+          });
+        };
 
-            onRecordingComplete({
-              mediaUrl,
-              blob: previewBlob,
-              mimeType: previewMime,
-              audioBlob,
-              audioMimeType: audioMime,
-              voiceDetected: hadVoiceDuringRecordingRef.current,
-              selectedMicLabel: selectedLabel,
-              hasVideo: true,
-              durationSeconds: Math.max(1, elapsedRef.current),
-              isMock: false,
-            });
-          };
-
-          previewRec.onstop = () => {
-            previewDone = true;
-            tryFinalize();
-          };
-          audioRec.onstop = () => {
-            audioDone = true;
-            tryFinalize();
-          };
-
-          previewRec.start(250);
-          audioRec.start(250);
-        } else {
-          previewRecorderRef.current = null;
-          audioRec.onstop = () => {
-            const audioMime = audioRec.mimeType || preferredAudioMime || "audio/webm";
-            const audioBlob = new Blob(audioChunksRef.current, { type: audioMime });
-            const mediaUrl = URL.createObjectURL(audioBlob);
-
-            onRecordingComplete({
-              mediaUrl,
-              blob: audioBlob,
-              mimeType: audioMime,
-              audioBlob,
-              audioMimeType: audioMime,
-              voiceDetected: hadVoiceDuringRecordingRef.current,
-              selectedMicLabel: selectedLabel,
-              hasVideo: false,
-              durationSeconds: Math.max(1, elapsedRef.current),
-              isMock: false,
-            });
-          };
-          audioRec.start(250);
-        }
-
+        audioRec.start(250);
         setStatus("recording");
         return;
       } catch {
-        setMicError("Gagal memulai perekaman mikrofon. Coba pilih perangkat lain.");
+        setMicError(
+          "Gagal memulai perekaman mikrofon. Pilih perangkat mikrofon lain lalu coba lagi."
+        );
       }
     }
 
@@ -586,9 +864,6 @@ export function RecordingInterface({
 
   function handlePause() {
     if (status !== "recording") return;
-    if (previewRecorderRef.current?.state === "recording") {
-      previewRecorderRef.current.pause();
-    }
     if (audioRecorderRef.current?.state === "recording") {
       audioRecorderRef.current.pause();
     }
@@ -597,10 +872,7 @@ export function RecordingInterface({
 
   function handleResume() {
     if (status !== "paused") return;
-    unlockAudioAnalyser();
-    if (previewRecorderRef.current?.state === "paused") {
-      previewRecorderRef.current.resume();
-    }
+    void resumeAudioContext();
     if (audioRecorderRef.current?.state === "paused") {
       audioRecorderRef.current.resume();
     }
@@ -611,23 +883,13 @@ export function RecordingInterface({
     if (status === "idle") return;
     setStatus("idle");
 
-    let stoppedReal = false;
-    if (
-      previewRecorderRef.current &&
-      previewRecorderRef.current.state !== "inactive"
-    ) {
-      previewRecorderRef.current.stop();
-      stoppedReal = true;
-    }
     if (
       audioRecorderRef.current &&
       audioRecorderRef.current.state !== "inactive"
     ) {
       audioRecorderRef.current.stop();
-      stoppedReal = true;
+      return;
     }
-
-    if (stoppedReal) return;
 
     onRecordingComplete({
       mediaUrl: null,
@@ -640,56 +902,53 @@ export function RecordingInterface({
   }
 
   const hasLiveMic = cameraStatus === "ready" || cameraStatus === "audio-only";
+  const isCameraShowing = cameraEnabled && cameraStatus === "ready";
 
   return (
     <div
-      onPointerDown={unlockAudioAnalyser}
+      onPointerDown={() => {
+        void resumeAudioContext();
+      }}
       className="rounded-[24px] border border-border-gray bg-pure-white shadow-card p-4 sm:p-5 flex flex-col gap-4"
     >
-      {/* Live Auto-Opened Camera Viewport */}
+      {/* Live Camera Preview Viewport (Preview ONLY — video is never saved) */}
       <div className="relative w-full aspect-video rounded-[20px] overflow-hidden bg-deep-charcoal flex items-center justify-center">
-        {cameraStatus === "ready" ? (
-          <video
-            ref={videoRef}
-            autoPlay
-            playsInline
-            muted
-            className="w-full h-full object-cover -scale-x-100"
-          />
-        ) : cameraStatus === "requesting" ? (
-          <div className="flex flex-col items-center gap-3 text-pure-white/80">
-            <Camera className="w-10 h-10 animate-pulse text-mint-accent" />
-          </div>
-        ) : (
-          <div className="flex flex-col items-center gap-3">
-            <div className="w-24 h-24 rounded-full bg-pure-white p-4 border-2 border-primary-soft flex items-center justify-center shadow-sm">
-              <img
-                src="/images/Jupi.svg"
-                alt="Jupi — Speaking"
-                width={52}
-                height={61}
-                className="w-full h-full object-contain"
-              />
-            </div>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-pure-white/10 text-pure-white/85 text-xs font-headline font-bold">
-              {cameraStatus === "audio-only" ? (
-                <>
-                  <Mic className="w-3.5 h-3.5 text-mint-accent" />
-                  <span>Audio Aktif</span>
-                </>
-              ) : (
-                <>
-                  <CameraOff className="w-3.5 h-3.5 text-secondary-coral" />
-                  <span>Mikrofon Tidak Aktif</span>
-                </>
-              )}
-            </span>
-          </div>
-        )}
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted
+          onLoadedMetadata={(e) => {
+            e.currentTarget.play().catch(() => {});
+          }}
+          className={`w-full h-full object-cover -scale-x-100 ${
+            isCameraShowing ? "block" : "hidden"
+          }`}
+        />
 
-        {/* Camera Recording Timer Overlay */}
+        {/* Top-Left Camera ON/OFF Toggle Button */}
+        <button
+          type="button"
+          disabled={switchingDevice}
+          onClick={() => void handleToggleCamera()}
+          aria-label={isCameraShowing ? "Matikan kamera" : "Nyalakan kamera"}
+          title={isCameraShowing ? "Matikan kamera" : "Nyalakan kamera"}
+          className={`absolute top-3.5 left-3.5 z-20 w-10 h-10 rounded-full backdrop-blur-sm border flex items-center justify-center transition-all ${
+            isCameraShowing
+              ? "bg-deep-charcoal/65 border-pure-white/20 text-pure-white hover:bg-deep-charcoal/85"
+              : "bg-secondary-coral border-secondary-coral text-deep-charcoal hover:brightness-95"
+          }`}
+        >
+          {isCameraShowing ? (
+            <Camera className="w-4 h-4" />
+          ) : (
+            <CameraOff className="w-4 h-4" />
+          )}
+        </button>
+
+        {/* Top-Right Recording Timer Overlay */}
         {status !== "idle" && (
-          <div className="absolute top-3.5 left-3.5 z-20 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-deep-charcoal/80 backdrop-blur-sm border border-pure-white/15 text-pure-white font-mono text-sm font-semibold tabular-nums">
+          <div className="absolute top-3.5 right-3.5 z-20 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-deep-charcoal/80 backdrop-blur-sm border border-pure-white/15 text-pure-white font-mono text-sm font-semibold tabular-nums">
             <span
               className={`w-2.5 h-2.5 rounded-full ${
                 status === "recording"
@@ -702,14 +961,27 @@ export function RecordingInterface({
           </div>
         )}
 
-        {/* Live Camera Status Icon Badge */}
-        {cameraStatus === "ready" && (
-          <div className="absolute top-3.5 right-3.5 z-20 w-9 h-9 rounded-full bg-deep-charcoal/65 backdrop-blur-sm text-mint-accent flex items-center justify-center">
-            <Video className="w-4 h-4" />
+        {cameraStatus === "requesting" && (
+          <div className="flex flex-col items-center gap-3 text-pure-white/80">
+            <Camera className="w-10 h-10 animate-pulse text-mint-accent" />
           </div>
         )}
 
-        {/* Live Audio Waveform Overlay at Bottom of Camera while Recording */}
+        {!isCameraShowing && cameraStatus !== "requesting" && (
+          <div className="flex flex-col items-center gap-3 px-4 text-center">
+            <div className="w-24 h-24 rounded-full bg-pure-white p-4 border-2 border-secondary-soft flex items-center justify-center shadow-sm">
+              <img
+                src="/images/Bibi.svg"
+                alt="Bibi — Speaking"
+                width={64}
+                height={42}
+                className="w-full h-full object-contain"
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Live Audio Waveform Overlay while Recording */}
         {status === "recording" && (
           <div
             aria-hidden="true"
@@ -726,121 +998,149 @@ export function RecordingInterface({
         )}
       </div>
 
-      {/* Microphone Input Device Selector + Live Voice Detection Meter */}
-      <div className="rounded-[16px] border border-border-gray bg-warm-cream/65 p-3 flex flex-col gap-2.5">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-          {/* Device Selector */}
-          <div className="relative flex-1 min-w-0">
-            {hasLiveMic ? (
-              <Mic className="w-4 h-4 text-primary-indigo absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+      {/* Inline Critical Mic Error Only (no "Suara Terdeteksi" banner!) */}
+      {(micError || (audioTrackMuted && hasLiveMic)) && (
+        <div className="rounded-[12px] border border-secondary-coral/40 bg-secondary-soft px-3 py-2 flex items-start gap-2 text-xs font-medium text-secondary-coral-dark">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>
+            {micError ||
+              "Mikrofon sedang dalam kondisi mute di sistem. Buka pengaturan mikrofon untuk memilih input lain."}
+          </span>
+        </div>
+      )}
+
+      {/* Clean Controls Bar: Single Mic Settings Icon Button + Start / Pause / Stop */}
+      <div className="relative flex items-center justify-center gap-3">
+        {/* Single Microphone Settings Icon Button + Popover */}
+        <div ref={micMenuContainerRef} className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              void resumeAudioContext();
+              setMicMenuOpen((o) => !o);
+            }}
+            aria-expanded={micMenuOpen}
+            aria-label="Pengaturan Mikrofon"
+            title="Pengaturan Mikrofon"
+            className={`w-12 h-12 rounded-full border-2 flex items-center justify-center transition-all ${
+              micMenuOpen
+                ? "border-primary-indigo bg-primary-soft text-primary-indigo"
+                : !hasLiveMic || audioTrackMuted
+                ? "border-secondary-coral/60 bg-secondary-soft text-secondary-coral-dark"
+                : "border-border-gray bg-pure-white hover:bg-warm-cream text-deep-charcoal"
+            }`}
+          >
+            {hasLiveMic && !audioTrackMuted ? (
+              <Mic className="w-5 h-5" />
             ) : (
-              <MicOff className="w-4 h-4 text-secondary-coral-dark absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <MicOff className="w-5 h-5" />
             )}
+          </button>
 
-            <select
-              aria-label="Pilih perangkat input mikrofon"
-              disabled={status !== "idle" || switchingMic || audioDevices.length === 0}
-              value={selectedDeviceId}
-              onChange={(e) => handleSelectDevice(e.target.value)}
-              className="w-full appearance-none pl-9 pr-8 py-2 rounded-[12px] border border-border-gray bg-pure-white font-headline font-bold text-xs text-deep-charcoal truncate focus:outline-none focus:border-primary-indigo disabled:opacity-65 cursor-pointer"
-            >
-              {audioDevices.length === 0 ? (
-                <option value="">Mikrofon belum terdeteksi</option>
+          {/* Popover Mic Settings Panel (opens when Mic icon is clicked) */}
+          {micMenuOpen && (
+            <div className="absolute bottom-14 left-0 sm:left-1/2 sm:-translate-x-1/2 z-40 w-72 rounded-[18px] border border-border-gray bg-pure-white shadow-xl p-3.5 flex flex-col gap-3 animate-reward-pop">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-headline font-extrabold text-xs text-deep-charcoal">
+                  Pengaturan Mikrofon
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={status !== "idle" || switchingDevice}
+                    onClick={() => {
+                      void resumeAudioContext();
+                      void openMediaStream({
+                        audioDeviceId: selectedDeviceId || undefined,
+                        videoDeviceId: selectedVideoId || undefined,
+                        includeVideo: cameraEnabled,
+                      });
+                    }}
+                    title="Segarkan mikrofon"
+                    aria-label="Segarkan mikrofon"
+                    className="w-7 h-7 rounded-[8px] border border-border-gray hover:bg-light-gray text-muted-ink flex items-center justify-center disabled:opacity-45"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${
+                        switchingDevice ? "animate-spin" : ""
+                      }`}
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMicMenuOpen(false)}
+                    aria-label="Tutup pengaturan mikrofon"
+                    className="w-7 h-7 rounded-[8px] hover:bg-light-gray text-muted-ink flex items-center justify-center"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="relative w-full">
+                <Mic className="w-3.5 h-3.5 text-primary-indigo absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <select
+                  aria-label="Pilih perangkat input mikrofon"
+                  disabled={
+                    status !== "idle" ||
+                    switchingDevice ||
+                    audioDevices.length === 0
+                  }
+                  value={selectedDeviceId}
+                  onChange={(e) => void handleSelectAudioDevice(e.target.value)}
+                  className="w-full appearance-none pl-8 pr-7 py-2 rounded-[10px] border border-border-gray bg-light-gray/40 font-headline font-bold text-xs text-deep-charcoal truncate focus:outline-none focus:border-primary-indigo disabled:opacity-60 cursor-pointer"
+                >
+                  {audioDevices.length === 0 ? (
+                    <option value="">Mikrofon belum terdeteksi</option>
+                  ) : (
+                    audioDevices.map((dev) => (
+                      <option key={dev.deviceId} value={dev.deviceId}>
+                        {dev.label}
+                      </option>
+                    ))
+                  )}
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-muted-ink absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+
+              {/* Clean Live Input Level Bar (without "Suara Terdeteksi" notification) */}
+              {hasLiveMic ? (
+                <div className="flex items-center gap-2">
+                  <div
+                    aria-label="Level input mikrofon"
+                    className="flex-1 h-2 rounded-full bg-light-gray border border-border-gray/80 overflow-hidden"
+                  >
+                    <div
+                      className="h-full rounded-full bg-primary-indigo transition-[width] duration-75"
+                      style={{ width: `${Math.max(micLevel, 3)}%` }}
+                    />
+                  </div>
+                  <span className="font-mono text-[10px] font-bold text-muted-ink tabular-nums w-7 text-right">
+                    {micLevel}%
+                  </span>
+                </div>
               ) : (
-                audioDevices.map((dev) => (
-                  <option key={dev.deviceId} value={dev.deviceId}>
-                    {dev.label}
-                  </option>
-                ))
+                <button
+                  type="button"
+                  onClick={() => {
+                    void resumeAudioContext();
+                    void openMediaStream({ includeVideo: cameraEnabled });
+                  }}
+                  className="w-full py-2 rounded-[10px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-bold text-xs transition-colors"
+                >
+                  Aktifkan Mikrofon
+                </button>
               )}
-            </select>
-
-            <ChevronDown className="w-3.5 h-3.5 text-muted-ink absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
-
-          {/* Live Voice Status Badge or Retry Mic Access */}
-          {hasLiveMic ? (
-            <div className="flex items-center gap-2 shrink-0">
-              <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full font-headline font-bold text-[11px] transition-colors ${
-                  voiceActive
-                    ? "bg-tertiary-soft text-mint-dark border border-mint-accent"
-                    : "bg-pure-white text-muted-ink border border-border-gray"
-                }`}
-              >
-                {voiceActive ? (
-                  <>
-                    <CheckCircle2 className="w-3.5 h-3.5 text-mint-dark" />
-                    <span>Suara Terdeteksi</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="w-2 h-2 rounded-full bg-primary-indigo/60" />
-                    <span>Coba Bicara</span>
-                  </>
-                )}
-              </span>
-
-              <button
-                type="button"
-                disabled={status !== "idle" || switchingMic}
-                onClick={() => openMediaStream(selectedDeviceId || undefined)}
-                title="Segarkan daftar mikrofon"
-                aria-label="Segarkan daftar mikrofon"
-                className="w-8 h-8 rounded-[10px] border border-border-gray bg-pure-white hover:bg-primary-soft text-muted-ink hover:text-primary-indigo flex items-center justify-center transition-colors disabled:opacity-50"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${switchingMic ? "animate-spin" : ""}`}
-                />
-              </button>
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => openMediaStream()}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[12px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-bold text-xs shrink-0 transition-colors"
-            >
-              <Mic className="w-3.5 h-3.5" />
-              <span>Aktifkan Mikrofon</span>
-            </button>
           )}
         </div>
 
-        {/* Live RMS Audio Level Bar (moves immediately when you speak!) */}
-        {hasLiveMic && (
-          <div className="flex items-center gap-2.5">
-            <div
-              aria-label="Level suara mikrofon"
-              className="flex-1 h-2 rounded-full bg-pure-white border border-border-gray overflow-hidden"
-            >
-              <div
-                className={`h-full rounded-full transition-[width] duration-75 ${
-                  voiceActive ? "bg-mint-accent" : "bg-primary-indigo/40"
-                }`}
-                style={{ width: `${Math.max(micLevel, 3)}%` }}
-              />
-            </div>
-            <span className="font-mono text-[10px] font-bold text-muted-ink tabular-nums w-8 text-right">
-              {micLevel}%
-            </span>
-          </div>
-        )}
-
-        {micError && (
-          <div className="flex items-start gap-2 text-[11px] font-medium text-secondary-coral-dark">
-            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-            <span>{micError}</span>
-          </div>
-        )}
-      </div>
-
-      {/* Clean Icon-Forward Camera Controls */}
-      <div className="flex items-center justify-center gap-3">
+        {/* Main Record / Pause / Stop Controls */}
         {status === "idle" ? (
           <button
             type="button"
-            onClick={handleStartRecording}
-            disabled={switchingMic}
+            onClick={() => void handleStartRecording()}
+            disabled={switchingDevice}
             className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-base border-b-4 border-primary-indigo-dark active:translate-y-0.5 shadow-soft transition-all disabled:opacity-60"
           >
             <Play className="w-5 h-5 fill-pure-white" />
@@ -878,7 +1178,7 @@ export function RecordingInterface({
               className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-secondary-coral hover:bg-secondary-coral-dark text-deep-charcoal font-headline font-extrabold text-sm border-b-4 border-secondary-coral-dark active:translate-y-0.5 transition-all"
             >
               <Square className="w-4 h-4 fill-deep-charcoal" />
-              <span>Stop</span>
+              <span>Selesai</span>
             </button>
           </>
         )}

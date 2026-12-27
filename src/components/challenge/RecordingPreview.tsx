@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
-  CheckCircle2,
   Loader2,
   Pause,
   Play,
@@ -26,6 +25,9 @@ function formatSeconds(sec: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+/**
+ * Audio-Only Recording Preview (video is live preview only and is never saved).
+ */
 export function RecordingPreview({
   recording,
   isSubmitting = false,
@@ -54,17 +56,8 @@ export function RecordingPreview({
 
   return (
     <div className="rounded-[24px] border border-border-gray bg-pure-white shadow-card p-4 sm:p-5 flex flex-col gap-5 animate-question-in">
-      {/* Recorded Video / Audio Preview */}
-      {!recording.isMock && recording.mediaUrl && recording.hasVideo ? (
-        <div className="w-full aspect-video rounded-[20px] overflow-hidden bg-deep-charcoal">
-          <video
-            src={recording.mediaUrl}
-            controls
-            playsInline
-            className="w-full h-full object-cover"
-          />
-        </div>
-      ) : !recording.isMock && recording.mediaUrl ? (
+      {/* Audio-Only Playback Preview */}
+      {!recording.isMock && recording.mediaUrl ? (
         <div className="rounded-[20px] border border-border-gray bg-warm-cream p-5">
           <audio src={recording.mediaUrl} controls className="w-full" />
         </div>
@@ -97,22 +90,15 @@ export function RecordingPreview({
         </div>
       )}
 
-      {/* Voice Detection Feedback Banner */}
-      {recording.voiceDetected === false ? (
+      {/* Only surface warning if genuinely zero voice was captured */}
+      {recording.voiceDetected === false && (
         <div className="rounded-[14px] border border-secondary-coral/40 bg-secondary-soft px-3.5 py-2.5 flex items-start gap-2 text-xs text-deep-charcoal">
           <AlertCircle className="w-4 h-4 text-secondary-coral-dark shrink-0 mt-0.5" />
           <span>
-            Suara tidak terdeteksi selama rekaman. Klik <strong>Record Again</strong> lalu pilih perangkat mikrofon yang aktif.
+            Suara tidak terdeteksi selama rekaman. Klik <strong>Record Again</strong> lalu periksa pengaturan mikrofon.
           </span>
         </div>
-      ) : recording.voiceDetected === true ? (
-        <div className="rounded-[14px] border border-mint-accent bg-tertiary-soft/75 px-3.5 py-2 flex items-center gap-2 text-xs font-semibold text-mint-dark">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span className="truncate">
-            Audio terekam jelas{recording.selectedMicLabel ? ` (${recording.selectedMicLabel})` : ""}
-          </span>
-        </div>
-      ) : null}
+      )}
 
       {/* Action Buttons */}
       <div className="flex items-center justify-between gap-3">

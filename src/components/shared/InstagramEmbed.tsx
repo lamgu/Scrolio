@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Instagram } from "lucide-react";
 import { parseInstagramUrl } from "@/lib/instagram";
+import { JupiLoader } from "@/components/shared/JupiLoader";
 
 interface InstagramEmbedProps {
   url: string;
@@ -199,9 +200,7 @@ export function InstagramEmbed({
         <>
           {(!inView || !iframeLoaded) && (
             <div className="absolute inset-0 z-10 flex items-center justify-center bg-light-gray">
-              {inView && (
-                <div className="w-7 h-7 rounded-full border-2 border-primary-indigo/25 border-t-primary-indigo animate-spin" />
-              )}
+              {inView && <JupiLoader size="sm" />}
             </div>
           )}
 

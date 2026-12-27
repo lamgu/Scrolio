@@ -38,6 +38,8 @@ export function registerWithEmail(input: {
   email: string;
   password: string;
   display_name?: string;
+  gender?: "male" | "female" | "other";
+  birth_year?: number;
 }): AuthOperationResult {
   const existing = getUserByEmail(input.email);
   if (existing) {
@@ -53,6 +55,8 @@ export function registerWithEmail(input: {
     email: input.email,
     password_hash: passwordHash,
     display_name: input.display_name,
+    gender: input.gender,
+    birth_year: input.birth_year,
   });
 
   return {

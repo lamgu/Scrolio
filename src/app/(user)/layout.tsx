@@ -1,9 +1,14 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { getUserEnergyState, getUserQuests } from "@/lib/db";
+import {
+  getUserDailyQuestsForPeriod,
+  getUserEnergyState,
+  getUserStreakState,
+} from "@/lib/db";
 import { UserShell } from "@/components/user/UserShell";
 import { resolveMascotAvatar } from "@/components/shared/ScrolioMascot";
 import { DEFAULT_ENERGY_CONFIG, type UserEnergyState } from "@/lib/energy";
+import { buildGuestStreakState } from "@/lib/streak";
 import type { PublicUser } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +24,7 @@ const GUEST_USER: PublicUser = {
   total_xp: 0,
   current_streak: 0,
   onboarding_completed: true,
+  preferred_language: "id",
 };
 
 function buildGuestEnergyState(): UserEnergyState {
@@ -50,17 +56,21 @@ export default async function UserLayout({
     ...rawUser,
     avatar_url: resolveMascotAvatar(rawUser.avatar_url),
   };
-  const quests = sessionUser ? getUserQuests(sessionUser.id) : [];
+  const dailyQuests = getUserDailyQuestsForPeriod(sessionUser?.id || "guest");
   const energy = sessionUser
     ? getUserEnergyState(sessionUser.id)
     : buildGuestEnergyState();
+  const streak = sessionUser
+    ? getUserStreakState(sessionUser.id)
+    : buildGuestStreakState();
 
   return (
     <UserShell
-      user={activeUser}
+      user={{ ...activeUser, current_streak: streak.currentStreak }}
       isAuthenticated={Boolean(sessionUser)}
-      quests={quests}
+      dailyQuests={dailyQuests}
       energy={energy}
+      streak={streak}
     >
       {children}
     </UserShell>

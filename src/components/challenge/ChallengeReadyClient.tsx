@@ -9,13 +9,14 @@ import {
   ChevronDown,
   Clock,
   CornerDownLeft,
-  Loader2,
   Play,
   RefreshCw,
   RotateCcw,
   Sparkles,
   Zap,
 } from "lucide-react";
+import { JupiLoader } from "@/components/shared/JupiLoader";
+import { useLanguage } from "@/components/shared/LanguageProvider";
 import type {
   ChallengeSessionRecord,
   CompetencyAssessmentResult,
@@ -41,7 +42,6 @@ import { StagePerspectives } from "./StagePerspectives";
 import { StageSpeaking } from "./StageSpeaking";
 import { ChallengeCompleted } from "./ChallengeCompleted";
 import type { ChallengeMascotState } from "./ChallengeMascot";
-import { AnimatedMascotTrio } from "@/components/shared/AnimatedMascot";
 import { EnergyIndicator } from "@/components/shared/EnergyIndicator";
 import { OutOfEnergyModal } from "@/components/shared/OutOfEnergyModal";
 import { soundManager } from "@/lib/sound";
@@ -82,6 +82,38 @@ type CompletedWithAiResult = ChallengeCompletionResult & {
 const TYPING_IDLE_DEBOUNCE_MS = 1800;
 const MIN_ANSWER_CHARS = 5;
 
+function escapeRegex(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Keeps Stage 1 & 2 question prompts clean by referring to "postingan tersebut"
+ * rather than repeating the full feed title inside every question.
+ */
+function normalizeQuestionPrompt(rawPrompt: string, contentTitle: string): string {
+  let out = rawPrompt.trim();
+  const title = contentTitle.trim();
+  if (title.length > 0) {
+    const quotedRe = new RegExp(`["“”'‘’]?${escapeRegex(title)}["“”'‘’]?`, "gi");
+    out = out.replace(quotedRe, "postingan tersebut");
+  }
+  // Clean up any leftover quoted generic titles or "konten ini"
+  out = out.replace(/\bkonten ini\b/gi, "postingan tersebut");
+  out = out.replace(/\s{2,}/g, " ").trim();
+  return out;
+}
+
+function computeValidatedMaxStep(ans: ChallengeAnswers): 1 | 2 | 3 {
+  const s1Complete =
+    ans.stage1Q1.trim().length >= MIN_ANSWER_CHARS &&
+    ans.stage1Q2.trim().length >= MIN_ANSWER_CHARS;
+  if (!s1Complete) return 1;
+  const s2Complete =
+    ans.stage2Q1.trim().length >= MIN_ANSWER_CHARS &&
+    ans.stage2Q2.trim().length >= MIN_ANSWER_CHARS;
+  return s2Complete ? 3 : 2;
+}
+
 function createIdempotencyKey(sessionId: string): string {
   const rand =
     typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
@@ -106,6 +138,7 @@ export function ChallengeReadyClient({
     (initialSession?.selected_level as ChallengeUserLevel) || initialLevel
   );
   const [energy, setEnergy] = useState<UserEnergyState>(initialEnergy);
+  const { tr } = useLanguage();
   const [outOfEnergyOpen, setOutOfEnergyOpen] = useState(false);
 
   const [sessionId, setSessionId] = useState<string | null>(
@@ -117,7 +150,7 @@ export function ChallengeReadyClient({
 
   const [phase, setPhase] = useState<ChallengePhase>("ready");
   const [maxReachedStep, setMaxReachedStep] = useState<0 | 1 | 2 | 3>(
-    initialSession ? initialSession.stage_progress : 0
+    initialSession ? computeValidatedMaxStep(initialSession.answers) : 0
   );
 
   const [stage1Question, setStage1Question] = useState<1 | 2>(1);
@@ -168,21 +201,39 @@ export function ChallengeReadyClient({
   const previousStepperRectRef = useRef<DOMRect | null>(null);
   const startTimerRef = useRef<number | null>(null);
 
-  // Extract Admin-configured questions for Stage 1 & Stage 2
+  // Extract Admin-configured questions for Stage 1 & Stage 2 (cleanly referencing "postingan tersebut")
   const stage1CustomQuestions = [
     assessmentConfig.questions.find((q) => q.id === "s1_q1"),
     assessmentConfig.questions.find((q) => q.id === "s1_q2"),
   ].map((q, idx) => ({
-    prompt: q?.question || (idx === 0 ? "Apa masalah utama dalam konten ini?" : "Mengapa masalah ini terjadi dan siapa yang terdampak?"),
-    placeholder: q?.placeholder || (idx === 0 ? "I think the main problem is..." : "I think this problem happens because..."),
+    prompt: normalizeQuestionPrompt(
+      q?.question ||
+        (idx === 0
+          ? "Apa masalah utama dalam postingan tersebut?"
+          : "Mengapa masalah pada postingan tersebut terjadi dan siapa yang terdampak?"),
+      content.title
+    ),
+    placeholder:
+      q?.placeholder ||
+      (idx === 0
+        ? "I think the main problem is..."
+        : "I think this problem happens because..."),
   }));
 
   const stage2CustomQuestions = [
     assessmentConfig.questions.find((q) => q.id === "s2_q1"),
     assessmentConfig.questions.find((q) => q.id === "s2_q2"),
   ].map((q, idx) => ({
-    prompt: q?.question || (idx === 0 ? "Bagaimana sudut pandang lain menanggapi masalah ini?" : "Bagaimana pendapatmu sendiri dan apa alasannya?"),
-    placeholder: q?.placeholder || (idx === 0 ? "From another perspective..." : "In my opinion..."),
+    prompt: normalizeQuestionPrompt(
+      q?.question ||
+        (idx === 0
+          ? "Bagaimana sudut pandang lain menanggapi postingan tersebut?"
+          : "Bagaimana pendapatmu sendiri terhadap postingan tersebut dan apa alasannya?"),
+      content.title
+    ),
+    placeholder:
+      q?.placeholder ||
+      (idx === 0 ? "From another perspective..." : "In my opinion..."),
   }));
 
   const transitionStageClock = useCallback((nextStage: ActiveStageKey | null) => {
@@ -360,106 +411,138 @@ export function ChallengeReadyClient({
   }, [recording]);
 
   // Atomic Start / Resume Challenge Session (validates & deducts 1 energy ONLY once on server!)
-  const handleStart = useCallback(async () => {
-    if (phase !== "ready" || startingLockRef.current) return;
-    startingLockRef.current = true;
-    soundManager.unlockFromGesture();
-    setEvalFailure(null);
+  const handleStart = useCallback(
+    async (options?: { restartFresh?: boolean }) => {
+      if (phase !== "ready" || startingLockRef.current) return;
+      startingLockRef.current = true;
+      soundManager.unlockFromGesture();
+      setEvalFailure(null);
 
-    try {
-      const res = await fetch("/api/challenges/session/start", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          challengeId: content.id,
-          mapId,
-          nodeId,
-          selectedLevel,
-        }),
-      });
+      try {
+        const res = await fetch("/api/challenges/session/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            challengeId: content.id,
+            mapId,
+            nodeId,
+            selectedLevel,
+          }),
+        });
 
-      const data = await res.json();
-      if (data?.energy) {
-        setEnergy(data.energy);
-      }
+        const data = await res.json();
+        if (data?.energy) {
+          setEnergy(data.energy);
+        }
 
-      if (res.status === 402 || data?.code === "OUT_OF_ENERGY") {
-        setOutOfEnergyOpen(true);
-        startingLockRef.current = false;
-        return;
-      }
+        if (res.status === 402 || data?.code === "OUT_OF_ENERGY") {
+          setOutOfEnergyOpen(true);
+          startingLockRef.current = false;
+          return;
+        }
 
-      if (!res.ok || !data?.session?.id) {
+        if (!res.ok || !data?.session?.id) {
+          setEvalFailure({
+            code: "START_ERROR",
+            message: data?.error || "Gagal memulai sesi challenge.",
+            canRetry: true,
+            canRefund: false,
+          });
+          startingLockRef.current = false;
+          return;
+        }
+
+        const activeSession = data.session as ChallengeSessionRecord;
+        setSessionId(activeSession.id);
+        setIsResumableSession(true);
+        if (!evalIdempotencyKeyRef.current) {
+          evalIdempotencyKeyRef.current = createIdempotencyKey(activeSession.id);
+        }
+
+        const emptyAnswers: ChallengeAnswers = {
+          stage1Q1: "",
+          stage1Q2: "",
+          stage2Q1: "",
+          stage2Q2: "",
+        };
+
+        let resolvedAnswers: ChallengeAnswers = answers;
+
+        if (options?.restartFresh) {
+          resolvedAnswers = emptyAnswers;
+          setAnswers(emptyAnswers);
+          if (recording?.mediaUrl) {
+            URL.revokeObjectURL(recording.mediaUrl);
+          }
+          setRecording(null);
+          stageElapsedMsRef.current = { stage1: 0, stage2: 0, stage3: 0 };
+          stageSoundPlayedRef.current.clear();
+          // Reset draft progress on server back to Stage 1 with 0 extra energy cost
+          await persistDraftStrict(activeSession.id, 1, emptyAnswers);
+        } else if (data.resumed && activeSession.answers) {
+          resolvedAnswers = {
+            stage1Q1: answers.stage1Q1 || activeSession.answers.stage1Q1 || "",
+            stage1Q2: answers.stage1Q2 || activeSession.answers.stage1Q2 || "",
+            stage2Q1: answers.stage2Q1 || activeSession.answers.stage2Q1 || "",
+            stage2Q2: answers.stage2Q2 || activeSession.answers.stage2Q2 || "",
+          };
+          setAnswers(resolvedAnswers);
+        }
+
+        setSecondsLeft(CHALLENGE_DURATION_BY_LEVEL[selectedLevel].total * 60);
+        setStage1Question(1);
+        setStage2Question(1);
+        // Play soft Challenge Start chime ONLY when a fresh challenge session actually begins
+        if (!data.resumed) {
+          soundManager.play("challengeStart");
+        } else {
+          soundManager.play("buttonTap");
+        }
+        setPhase("starting");
+
+        const nextMaxStep: 1 | 2 | 3 = options?.restartFresh
+          ? 1
+          : computeValidatedMaxStep(resolvedAnswers);
+
+        startTimerRef.current = window.setTimeout(() => {
+          startTimerRef.current = null;
+          if (stepperContainerRef.current) {
+            previousStepperRectRef.current =
+              stepperContainerRef.current.getBoundingClientRect();
+          }
+          // Always enter Stage 1 cleanly so returning to a previously attempted post
+          // never unexpectedly jumps straight to Stage 3.
+          transitionStageClock("stage1");
+          setMaxReachedStep(nextMaxStep);
+          setMascotState("idle");
+          setStageError(null);
+          setIsSavingStage(false);
+          stageTransitionLockRef.current = false;
+          setPhase("stage1");
+          startingLockRef.current = false;
+        }, 520);
+      } catch {
         setEvalFailure({
-          code: "START_ERROR",
-          message: data?.error || "Gagal memulai sesi challenge.",
+          code: "NETWORK_ERROR",
+          message: "Tidak dapat terhubung ke server untuk memeriksa energi.",
           canRetry: true,
           canRefund: false,
         });
         startingLockRef.current = false;
-        return;
       }
-
-      const activeSession = data.session as ChallengeSessionRecord;
-      setSessionId(activeSession.id);
-      setIsResumableSession(true);
-      if (!evalIdempotencyKeyRef.current) {
-        evalIdempotencyKeyRef.current = createIdempotencyKey(activeSession.id);
-      }
-
-      // Restore any saved draft answers if resuming
-      if (data.resumed && activeSession.answers) {
-        setAnswers((prev) => ({
-          stage1Q1: prev.stage1Q1 || activeSession.answers.stage1Q1,
-          stage1Q2: prev.stage1Q2 || activeSession.answers.stage1Q2,
-          stage2Q1: prev.stage2Q1 || activeSession.answers.stage2Q1,
-          stage2Q2: prev.stage2Q2 || activeSession.answers.stage2Q2,
-        }));
-      }
-
-      setSecondsLeft(CHALLENGE_DURATION_BY_LEVEL[selectedLevel].total * 60);
-      setStage1Question(1);
-      // Play soft Challenge Start chime ONLY when a fresh challenge session actually begins
-      if (!data.resumed) {
-        soundManager.play("challengeStart");
-      } else {
-        soundManager.play("buttonTap");
-      }
-      setPhase("starting");
-
-      startTimerRef.current = window.setTimeout(() => {
-        startTimerRef.current = null;
-        if (stepperContainerRef.current) {
-          previousStepperRectRef.current =
-            stepperContainerRef.current.getBoundingClientRect();
-        }
-        const targetStage: ActiveStageKey =
-          data.resumed && activeSession.stage_progress === 3
-            ? "stage3"
-            : data.resumed && activeSession.stage_progress === 2
-            ? "stage2"
-            : "stage1";
-        transitionStageClock(targetStage);
-        setMaxReachedStep((prev) =>
-          Math.max(prev, activeSession.stage_progress) as 0 | 1 | 2 | 3
-        );
-        setMascotState("idle");
-        setStageError(null);
-        setIsSavingStage(false);
-        stageTransitionLockRef.current = false;
-        setPhase(targetStage);
-        startingLockRef.current = false;
-      }, 520);
-    } catch {
-      setEvalFailure({
-        code: "NETWORK_ERROR",
-        message: "Tidak dapat terhubung ke server untuk memeriksa energi.",
-        canRetry: true,
-        canRefund: false,
-      });
-      startingLockRef.current = false;
-    }
-  }, [phase, content.id, mapId, nodeId, selectedLevel, transitionStageClock]);
+    },
+    [
+      phase,
+      content.id,
+      mapId,
+      nodeId,
+      selectedLevel,
+      answers,
+      recording,
+      persistDraftStrict,
+      transitionStageClock,
+    ]
+  );
 
   function handleBackToReady() {
     if (stageTransitionLockRef.current) return;
@@ -838,20 +921,14 @@ export function ChallengeReadyClient({
   if (phase === "submitting") {
     return (
       <div className="min-h-screen bg-pure-white flex items-center justify-center px-5">
-        <div className="max-w-sm flex flex-col items-center gap-5 text-center">
-          <div className="relative w-16 h-16 rounded-full bg-primary-soft flex items-center justify-center">
-            <Loader2 className="w-8 h-8 text-primary-indigo animate-spin" />
-            <Sparkles className="w-4 h-4 text-secondary-coral absolute -top-1 -right-1" />
-          </div>
-          <div className="flex flex-col gap-1">
-            <p className="font-headline font-extrabold text-xl text-deep-charcoal">
-              AI sedang menilai jawabanmu
-            </p>
-            <p className="text-xs text-muted-ink">
-              Stage 1 &amp; 2 + Transkrip &amp; Speaking
-            </p>
-          </div>
-        </div>
+        <JupiLoader
+          size="xl"
+          label={tr("AI sedang menilai jawabanmu", "AI is evaluating your answers")}
+          sublabel={tr(
+            "Stage 1 & 2 + Transkrip & Speaking",
+            "Stage 1 & 2 + Transcript & Speaking"
+          )}
+        />
       </div>
     );
   }
@@ -875,19 +952,6 @@ export function ChallengeReadyClient({
         content={content}
         currentStep={currentStep}
         secondsLeft={secondsLeft}
-        stepperSlot={
-          <div
-            ref={stepperContainerRef}
-            className="w-full max-w-md will-change-transform"
-          >
-            <ChallengeProgress
-              litStep={currentStep}
-              variant="stage"
-              maxReachedStep={maxReachedStep}
-              onSelectStep={handleSelectStep}
-            />
-          </div>
-        }
       >
         {phase === "stage1" && (
           <StageUnderstanding
@@ -932,14 +996,17 @@ export function ChallengeReadyClient({
         {phase === "stage3" && (
           <div className="flex flex-col gap-4">
             {isSavingStage && mascotState !== "success" && (
-              <div className="rounded-[18px] border border-primary-indigo/25 bg-primary-soft/65 px-4 py-3 flex items-center gap-3">
-                <Loader2 className="w-5 h-5 text-primary-indigo animate-spin shrink-0" />
+              <div className="rounded-[18px] border border-primary-indigo/25 bg-primary-soft/65 px-4 py-2.5 flex items-center gap-3">
+                <JupiLoader size="xs" className="shrink-0" />
                 <div className="flex flex-col">
                   <span className="font-headline font-extrabold text-sm text-deep-charcoal">
-                    AI sedang menilai jawabanmu
+                    {tr("AI sedang menilai jawabanmu", "AI is evaluating your answers")}
                   </span>
                   <span className="text-xs text-muted-ink">
-                    Stage 1 &amp; 2 + Transkrip &amp; Speaking
+                    {tr(
+                      "Stage 1 & 2 + Transkrip & Speaking",
+                      "Stage 1 & 2 + Transcript & Speaking"
+                    )}
                   </span>
                 </div>
               </div>
@@ -1049,27 +1116,21 @@ export function ChallengeReadyClient({
       {/* Centered Readiness Focus */}
       <main className="w-full max-w-2xl mx-auto my-auto py-8 flex flex-col items-center gap-9">
         <div
-          className={`flex flex-col items-center text-center gap-5 transition-all duration-[400ms] ${
+          className={`flex flex-col items-center text-center gap-4 transition-all duration-[400ms] ${
             isStarting ? "opacity-0 -translate-y-2" : "opacity-100 translate-y-0"
           }`}
         >
-          <AnimatedMascotTrio
-            size="sm"
-            motion={isStarting ? "start" : "idle"}
-          />
-
           <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-deep-charcoal tracking-tight leading-tight max-w-lg">
-            Apakah kamu siap memulai tantangan?
+            {tr(
+              "Apakah kamu siap memulai tantangan?",
+              "Are you ready to start the challenge?"
+            )}
           </h1>
         </div>
 
-        {/* Persistent 3 Connected Circles */}
+        {/* 3 Connected Circles (ONLY on Ready screen, with zoomed peek-a-boo mascot eyes) */}
         <div ref={stepperContainerRef} className="w-full will-change-transform">
-          <ChallengeProgress
-            litStep={isStarting ? 1 : 0}
-            variant="ready"
-            maxReachedStep={0}
-          />
+          <ChallengeProgress litStep={isStarting ? 1 : 0} />
         </div>
 
         {/* Dropdown + Start CTA */}
@@ -1103,7 +1164,7 @@ export function ChallengeReadyClient({
                   const cfg = CHALLENGE_DURATION_BY_LEVEL[lvl];
                   return (
                     <option key={lvl} value={lvl}>
-                      {lvl} — {cfg.total} menit
+                      {lvl} — {cfg.total} {tr("menit", "min")}
                     </option>
                   );
                 })}
@@ -1113,20 +1174,22 @@ export function ChallengeReadyClient({
 
             {isLowerLevel && (
               <span className="px-3 py-1 rounded-full bg-warning-soft text-deep-charcoal font-headline font-bold text-xs">
-                Skor lebih rendah
+                {tr("Skor lebih rendah", "Lower XP score")}
               </span>
             )}
           </div>
 
           <button
             type="button"
-            onClick={handleStart}
+            onClick={() => handleStart()}
             disabled={isStarting}
             className="w-full py-4 px-6 rounded-[20px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-lg border-b-4 border-primary-indigo-dark active:translate-y-0.5 shadow-soft flex items-center justify-center gap-3 transition-all"
           >
             <Play className="w-6 h-6 fill-pure-white" />
             <span>
-              {isResumableSession ? "Lanjutkan Tantangan" : "Mulai Tantangan"}
+              {isResumableSession
+                ? tr("Mulai dari Stage 1", "Start from Stage 1")
+                : tr("Mulai Tantangan", "Start Challenge")}
             </span>
             {!isResumableSession && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[10px] bg-pure-white/20 font-mono text-xs font-semibold">
@@ -1139,6 +1202,20 @@ export function ChallengeReadyClient({
               Enter
             </span>
           </button>
+
+          {isResumableSession && (
+            <button
+              type="button"
+              onClick={() => handleStart({ restartFresh: true })}
+              disabled={isStarting}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-border-gray bg-pure-white hover:bg-warm-cream text-xs font-headline font-bold text-muted-ink hover:text-deep-charcoal transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>
+                {tr("Reset Jawaban & Mulai Ulang", "Reset Answers & Restart")}
+              </span>
+            </button>
+          )}
         </div>
       </main>
 

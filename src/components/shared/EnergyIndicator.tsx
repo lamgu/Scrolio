@@ -57,7 +57,7 @@ export function EnergyIndicator({
                   onEnergyUpdated?.(data.energy);
                 }
               })
-              .catch(() => {})
+              .catch(() => { })
               .finally(() => {
                 resyncingRef.current = false;
               });
@@ -84,18 +84,16 @@ export function EnergyIndicator({
             ? `Energy: ${energy.currentEnergy}/${energy.maxEnergy}`
             : `Energy: ${energy.currentEnergy}/${energy.maxEnergy} • Next in ${formatCountdownHHMMSS(secondsLeft)}`
         }
-        className={`w-12 py-2.5 rounded-[14px] border flex flex-col items-center gap-1 transition-colors ${
-          isEmpty
+        className={`w-12 py-2.5 rounded-[14px] border flex flex-col items-center gap-1 transition-colors ${isEmpty
             ? "bg-secondary-soft border-secondary-coral/40"
             : "bg-warning-soft/80 border-soft-yellow/80 hover:border-soft-yellow"
-        }`}
+          }`}
       >
         <Zap
-          className={`w-5 h-5 ${
-            isEmpty
+          className={`w-5 h-5 ${isEmpty
               ? "text-secondary-coral-dark"
               : "text-deep-charcoal fill-soft-yellow"
-          }`}
+            }`}
         />
         <span className="font-mono text-xs font-bold text-deep-charcoal tabular-nums">
           {energy.currentEnergy}/{energy.maxEnergy}
@@ -107,18 +105,16 @@ export function EnergyIndicator({
   if (variant === "pill") {
     return (
       <div
-        className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full border shadow-card ${
-          isEmpty
+        className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full border shadow-card ${isEmpty
             ? "bg-secondary-soft border-secondary-coral/40 text-secondary-coral-dark"
             : "bg-pure-white border-border-gray text-deep-charcoal"
-        }`}
+          }`}
       >
         <Zap
-          className={`w-4 h-4 shrink-0 ${
-            isEmpty
+          className={`w-4 h-4 shrink-0 ${isEmpty
               ? "text-secondary-coral-dark"
               : "text-deep-charcoal fill-soft-yellow"
-          }`}
+            }`}
         />
         <span className="font-mono text-xs sm:text-sm font-extrabold tabular-nums">
           {energy.currentEnergy} / {energy.maxEnergy}
@@ -136,27 +132,24 @@ export function EnergyIndicator({
   return (
     <section
       aria-label="Energy"
-      className={`rounded-[18px] border px-4 py-3.5 flex flex-col gap-2.5 ${
-        isEmpty
+      className={`rounded-[18px] border px-4 py-3.5 flex flex-col gap-2.5 ${isEmpty
           ? "bg-secondary-soft/75 border-secondary-coral/35"
           : "bg-pure-white border-border-gray"
-      }`}
+        }`}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <span
-            className={`w-9 h-9 rounded-[12px] border flex items-center justify-center shrink-0 ${
-              isEmpty
+            className={`w-9 h-9 rounded-[12px] border flex items-center justify-center shrink-0 ${isEmpty
                 ? "bg-pure-white border-secondary-coral/35"
                 : "bg-warning-soft border-soft-yellow/80"
-            }`}
+              }`}
           >
             <Zap
-              className={`w-5 h-5 ${
-                isEmpty
+              className={`w-5 h-5 ${isEmpty
                   ? "text-secondary-coral-dark"
                   : "text-deep-charcoal fill-soft-yellow"
-              }`}
+                }`}
             />
           </span>
           <div>
@@ -174,9 +167,8 @@ export function EnergyIndicator({
           {Array.from({ length: energy.maxEnergy }).map((_, i) => (
             <span
               key={i}
-              className={`w-2 h-4 rounded-full transition-colors ${
-                i < energy.currentEnergy ? "bg-soft-yellow border border-[#D4B143]" : "bg-light-gray border border-border-gray"
-              }`}
+              className={`w-2 h-4 rounded-full transition-colors ${i < energy.currentEnergy ? "bg-soft-yellow border border-[#D4B143]" : "bg-light-gray border border-border-gray"
+                }`}
             />
           ))}
         </div>

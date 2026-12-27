@@ -8,6 +8,7 @@ import {
 import { StageHeader } from "./StageHeader";
 import { QuestionCard } from "./QuestionCard";
 import type { ChallengeMascotState } from "./ChallengeMascot";
+import { useLanguage } from "@/components/shared/LanguageProvider";
 
 interface StagePerspectivesProps {
   questionIndex: 1 | 2;
@@ -36,16 +37,32 @@ export function StagePerspectives({
   onBackToStage1,
   onContinueToStage3,
 }: StagePerspectivesProps) {
+  const { lang, tr } = useLanguage();
+  const defaultEnQuestions = [
+    {
+      prompt: "How might different perspectives respond to that post?",
+      placeholder: "From another perspective...",
+    },
+    {
+      prompt: "What is your own opinion on that post, and why?",
+      placeholder: "In my opinion...",
+    },
+  ];
   const activeQuestion =
     customQuestions?.[questionIndex - 1] ||
-    STAGE_2_CONFIG.questions[questionIndex - 1];
+    (lang === "en"
+      ? defaultEnQuestions[questionIndex - 1]
+      : STAGE_2_CONFIG.questions[questionIndex - 1]);
   const answerKey = questionIndex === 1 ? "stage2Q1" : "stage2Q2";
 
   return (
     <div className="rounded-[24px] border border-border-gray bg-pure-white shadow-card p-5 sm:p-7 flex flex-col gap-6 cursor-grab active:cursor-grabbing">
       <StageHeader
         title={STAGE_2_CONFIG.title}
-        infoTooltip={STAGE_2_CONFIG.infoTooltip}
+        infoTooltip={tr(
+          STAGE_2_CONFIG.infoTooltip,
+          "Look at the issue from multiple angles, weigh the reasons, and form your own view."
+        )}
         icon={Scale}
         accent="yellow"
         challengeMascot="tilo"

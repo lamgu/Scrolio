@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Award,
+  BookOpen,
   Clock,
   Compass,
   LogIn,
@@ -13,7 +15,6 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
-  Trophy,
   User as UserIcon,
 } from "lucide-react";
 import type { PublicUser } from "@/lib/types";
@@ -23,6 +24,10 @@ import {
   isOfficialMascotSvg,
   resolveMascotAvatar,
 } from "@/components/shared/ScrolioMascot";
+import { getNextRankConfig, getRankConfig } from "@/lib/rank-config";
+import { RankBadge } from "@/components/rank/RankBadge";
+import { useLanguage } from "@/components/shared/LanguageProvider";
+import { getLocaleCode } from "@/lib/i18n";
 
 interface LeftSidebarProps {
   user: PublicUser;
@@ -31,10 +36,16 @@ interface LeftSidebarProps {
   onRequestExpand?: () => void;
 }
 
-const NAV_ITEMS = [
+const NAV_ITEMS: {
+  href: string;
+  label: string;
+  icon: typeof Compass;
+  badge?: string;
+}[] = [
   { href: "/", label: "Discover", icon: Compass },
   { href: "/learning-maps", label: "Learning Maps", icon: Map },
-  { href: "/quests", label: "Quests", icon: Trophy, badge: "3" },
+  { href: "/level", label: "Level", icon: Award },
+  { href: "/how-to-play", label: "How to Play", icon: BookOpen },
   { href: "/activity", label: "Activity", icon: Clock },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
@@ -47,17 +58,169 @@ export function LeftSidebar({
 }: LeftSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { lang, t } = useLanguage();
+  const locale = getLocaleCode(lang);
   const [menuOpen, setMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [displayedXp, setDisplayedXp] = useState<number>(user.total_xp);
+  const [xpGainPop, setXpGainPop] = useState<number | null>(null);
+  const [barPulsing, setBarPulsing] = useState(false);
+
+  const profileBarRef = useRef<HTMLDivElement | null>(null);
+  const displayedXpRef = useRef<number>(user.total_xp);
+  const animatingXpRef = useRef(false);
 
   const resolvedAvatar = resolveMascotAvatar(user.avatar_url);
   const avatarIsSvg = isOfficialMascotSvg(resolvedAvatar);
+  const currentRank = getRankConfig(user.skill_level);
+  const nextRank = getNextRankConfig(currentRank.id);
+  const nextTotalTargetXp = nextRank ? nextRank.minXpPerMap * 3 : 0;
+  const xpBarPercent = nextTotalTargetXp
+    ? Math.min(100, Math.round((displayedXp / nextTotalTargetXp) * 100))
+    : 100;
 
   const showAdminDashboard = isAuthenticated && canAccessAdmin(user.role);
 
   useEffect(() => {
+    if (!animatingXpRef.current) {
+      setDisplayedXp(user.total_xp);
+      displayedXpRef.current = user.total_xp;
+    }
+  }, [user.total_xp]);
+
+  useEffect(() => {
     if (collapsed) setMenuOpen(false);
   }, [collapsed]);
+
+  // Listen for Daily Quest XP claim event -> animate glowing EXP orbs into the profile bar + count-up!
+  useEffect(() => {
+    let rafId = 0;
+    const timers: number[] = [];
+
+    function spawnFlyingOrbs(fromRect: {
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+    }) {
+      const targetEl = profileBarRef.current;
+      if (!targetEl) return;
+      const toRect = targetEl.getBoundingClientRect();
+      if (toRect.width === 0 && toRect.height === 0) return;
+
+      const startX = fromRect.left + fromRect.width / 2;
+      const startY = fromRect.top + fromRect.height / 2;
+      const endX = toRect.left + Math.min(toRect.width * 0.65, toRect.width - 8);
+      const endY = toRect.top + toRect.height / 2;
+
+      const orbColors = ["#F5D66E", "#FF826E", "#6258D9"];
+
+      orbColors.forEach((color, idx) => {
+        const orb = document.createElement("div");
+        orb.style.position = "fixed";
+        orb.style.left = "0px";
+        orb.style.top = "0px";
+        orb.style.width = "12px";
+        orb.style.height = "12px";
+        orb.style.borderRadius = "9999px";
+        orb.style.background = color;
+        orb.style.border = "2px solid #FFFFFF";
+        orb.style.boxShadow = `0 0 12px ${color}`;
+        orb.style.pointerEvents = "none";
+        orb.style.zIndex = "9999";
+        orb.style.willChange = "transform, opacity";
+        document.body.appendChild(orb);
+
+        const midX = (startX + endX) / 2;
+        const midY = Math.min(startY, endY) - 48 - idx * 14;
+
+        const anim = orb.animate(
+          [
+            {
+              transform: `translate3d(${startX - 6}px, ${startY - 6}px, 0) scale(0.7)`,
+              opacity: 0.95,
+            },
+            {
+              transform: `translate3d(${midX - 6}px, ${midY - 6}px, 0) scale(1.25)`,
+              opacity: 1,
+              offset: 0.52,
+            },
+            {
+              transform: `translate3d(${endX - 6}px, ${endY - 6}px, 0) scale(0.5)`,
+              opacity: 0,
+            },
+          ],
+          {
+            duration: 620,
+            delay: idx * 85,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            fill: "forwards",
+          }
+        );
+
+        anim.onfinish = () => orb.remove();
+        anim.oncancel = () => orb.remove();
+      });
+    }
+
+    function handleXpGained(event: Event) {
+      const custom = event as CustomEvent<{
+        xpAdded?: number;
+        fromRect?: {
+          left: number;
+          top: number;
+          width: number;
+          height: number;
+        } | null;
+      }>;
+      const xpAdded = Math.max(0, Number(custom.detail?.xpAdded || 0));
+      if (xpAdded <= 0) return;
+
+      if (custom.detail?.fromRect) {
+        spawnFlyingOrbs(custom.detail.fromRect);
+      }
+
+      const startXp = displayedXpRef.current;
+      const targetXp = startXp + xpAdded;
+      animatingXpRef.current = true;
+
+      const landTimer = window.setTimeout(() => {
+        setBarPulsing(true);
+        setXpGainPop(xpAdded);
+
+        const durationMs = 680;
+        const t0 = performance.now();
+        function tick(now: number) {
+          const p = Math.min(1, (now - t0) / durationMs);
+          const eased = 1 - Math.pow(1 - p, 3);
+          const val = Math.round(startXp + (targetXp - startXp) * eased);
+          displayedXpRef.current = val;
+          setDisplayedXp(val);
+          if (p < 1) {
+            rafId = window.requestAnimationFrame(tick);
+          } else {
+            displayedXpRef.current = targetXp;
+            setDisplayedXp(targetXp);
+            animatingXpRef.current = false;
+          }
+        }
+        rafId = window.requestAnimationFrame(tick);
+
+        const pulseOffTimer = window.setTimeout(() => setBarPulsing(false), 900);
+        const popOffTimer = window.setTimeout(() => setXpGainPop(null), 1500);
+        timers.push(pulseOffTimer, popOffTimer);
+      }, custom.detail?.fromRect ? 420 : 40);
+
+      timers.push(landTimer);
+    }
+
+    window.addEventListener("scrolio:xp-gained", handleXpGained);
+    return () => {
+      window.removeEventListener("scrolio:xp-gained", handleXpGained);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, []);
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -143,17 +306,48 @@ export function LeftSidebar({
                 </button>
               </div>
 
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-border-gray/80">
-                <div className="inline-flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-primary-indigo" />
-                  <span className="font-mono text-xs font-semibold text-deep-charcoal tabular-nums">
-                    {user.total_xp.toLocaleString("id-ID")} XP
-                  </span>
+              <div className="flex flex-col gap-2 pt-2 border-t border-border-gray/80">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="relative inline-flex items-center gap-1.5">
+                    <Sparkles
+                      className={`w-3.5 h-3.5 text-primary-indigo transition-transform duration-300 ${
+                        barPulsing ? "scale-125" : ""
+                      }`}
+                    />
+                    <span className="font-mono text-xs font-bold text-deep-charcoal tabular-nums">
+                      {displayedXp.toLocaleString(locale)} XP
+                    </span>
+                    {xpGainPop !== null && (
+                      <span className="ml-1 px-1.5 py-0.5 rounded-full bg-primary-indigo text-pure-white font-mono text-[10px] font-extrabold leading-none animate-reward-pop">
+                        +{xpGainPop}
+                      </span>
+                    )}
+                  </div>
+
+                  <Link
+                    href="/level"
+                    title={`${currentRank.name} · Level ${currentRank.level}`}
+                    aria-label={`Rank saat ini: ${currentRank.name} Level ${currentRank.level}`}
+                    className="w-7 h-7 rounded-full bg-warm-cream/70 border border-border-gray/80 flex items-center justify-center p-0.5 hover:border-primary-indigo/50 hover:scale-105 transition-all shrink-0"
+                  >
+                    <RankBadge rank={currentRank.id} size="xs" className="w-6 h-6" />
+                  </Link>
                 </div>
 
-                <span className="px-2.5 py-0.5 rounded-full bg-tertiary-soft text-mint-dark text-[11px] font-bold">
-                  {user.skill_level}
-                </span>
+                {/* Simple Total EXP Progress Bar (receives flying EXP orbs when claiming Daily Quest) */}
+                <div
+                  ref={profileBarRef}
+                  className={`w-full h-2 rounded-full bg-light-gray border border-border-gray/80 overflow-hidden transition-all duration-300 ${
+                    barPulsing
+                      ? "ring-2 ring-primary-indigo/40 scale-[1.03]"
+                      : ""
+                  }`}
+                >
+                  <div
+                    className="h-full rounded-full bg-primary-indigo transition-[width] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                    style={{ width: `${Math.max(xpBarPercent, displayedXp > 0 ? 5 : 0)}%` }}
+                  />
+                </div>
               </div>
 
               {!isAuthenticated && (
@@ -163,13 +357,13 @@ export function LeftSidebar({
                     className="w-full py-2 px-3 rounded-[12px] bg-primary-indigo text-pure-white hover:bg-primary-indigo-dark font-headline font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <LogIn className="w-3.5 h-3.5" />
-                    <span>Masuk</span>
+                    <span>{t.nav.signIn}</span>
                   </Link>
                   <Link
                     href="/register"
                     className="w-full py-2 px-3 rounded-[12px] bg-primary-soft text-primary-indigo hover:bg-primary-indigo/15 font-headline font-bold text-xs flex items-center justify-center transition-colors"
                   >
-                    <span>Daftar Akun</span>
+                    <span>{t.nav.signUp}</span>
                   </Link>
                 </div>
               )}
@@ -183,7 +377,7 @@ export function LeftSidebar({
                   className="flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-xs font-medium text-deep-charcoal hover:bg-light-gray transition-colors"
                 >
                   <UserIcon className="w-3.5 h-3.5 text-muted-ink" />
-                  <span>Profil</span>
+                  <span>{t.nav.profile}</span>
                 </Link>
                 {showAdminDashboard && (
                   <Link
@@ -192,7 +386,7 @@ export function LeftSidebar({
                     className="flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-xs font-medium text-primary-indigo hover:bg-primary-soft transition-colors"
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>Admin Dashboard</span>
+                    <span>{t.nav.adminDashboard}</span>
                   </Link>
                 )}
                 {isAuthenticated ? (
@@ -203,7 +397,7 @@ export function LeftSidebar({
                     className="flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-xs font-medium text-secondary-coral-dark hover:bg-secondary-soft transition-colors text-left"
                   >
                     <LogOut className="w-3.5 h-3.5" />
-                    <span>{loggingOut ? "Keluar..." : "Keluar"}</span>
+                    <span>{loggingOut ? t.nav.signingOut : t.nav.signOut}</span>
                   </button>
                 ) : (
                   <Link
@@ -212,7 +406,7 @@ export function LeftSidebar({
                     className="flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-xs font-medium text-deep-charcoal hover:bg-light-gray transition-colors"
                   >
                     <LogIn className="w-3.5 h-3.5 text-muted-ink" />
-                    <span>Login</span>
+                    <span>{t.nav.signIn}</span>
                   </Link>
                 )}
               </div>

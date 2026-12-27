@@ -2,10 +2,12 @@
 
 import { Volume2, VolumeX } from "lucide-react";
 import { useSoundSettings } from "@/lib/sound";
+import { useLanguage } from "@/components/shared/LanguageProvider";
 
 export function SoundSettingsCard() {
   const { enabled, volume, setEnabled, setVolume, playPreview } =
     useSoundSettings();
+  const { t } = useLanguage();
 
   const volumePct = Math.round(volume * 100);
 
@@ -30,7 +32,7 @@ export function SoundSettingsCard() {
             )}
           </span>
           <h2 className="font-headline font-extrabold text-base text-deep-charcoal">
-            Sound Effects
+            {t.settings.soundTitle}
           </h2>
         </div>
 
@@ -96,7 +98,7 @@ export function SoundSettingsCard() {
             onClick={playPreview}
             className="px-3 py-1.5 rounded-[10px] border border-border-gray bg-warm-cream hover:bg-primary-soft hover:text-primary-indigo font-headline font-bold text-xs text-deep-charcoal transition-colors shrink-0 disabled:opacity-50"
           >
-            Uji Suara
+            {t.settings.testSound}
           </button>
         </div>
       </div>

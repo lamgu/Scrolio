@@ -35,10 +35,14 @@ import {
   type ResolvedLearningNode,
 } from "@/lib/progression";
 import { MascotIdle } from "@/components/shared/AnimatedMascot";
+import { useLanguage } from "@/components/shared/LanguageProvider";
+import { getLocaleCode } from "@/lib/i18n";
 
 interface LearningPathCanvasProps {
   mapId: LearningMapId;
   nodes: ResolvedLearningNode[];
+  currentMapXp: number;
+  newlyUnlockedNodeIds?: Set<string>;
   availableChallengeIds: string[];
 }
 
@@ -88,14 +92,21 @@ function renderNodeIcon(icon: LearningNodeIcon, className: string) {
 }
 
 /**
- * Duolingo-inspired Winding Vertical Learning Path adapted cleanly to Scrolio's visual system.
+ * Duolingo-inspired Winding Vertical Learning Path:
+ * - Colors match each map's official mascot (Tilo = Yellow, Bibi = Coral, Jupi = Purple/Indigo).
+ * - Companion mascot smoothly follows the user's active level/stage on the path.
+ * - Every stage displays its XP threshold pill; tapping a locked stage shows a clean XP requirement popup.
  */
 export function LearningPathCanvas({
   mapId,
   nodes,
+  currentMapXp,
+  newlyUnlockedNodeIds,
   availableChallengeIds,
 }: LearningPathCanvasProps) {
   const def = LEARNING_MAPS[mapId];
+  const { lang, tr } = useLanguage();
+  const locale = getLocaleCode(lang);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
   // Pick a deterministic published admin challenge for each node so START always launches a real challenge
@@ -136,12 +147,24 @@ export function LearningPathCanvas({
     }
   }
 
-  // Find index of current node to anchor the friendly mascot companion neatly on the opposite side
-  const currentIdx = Math.max(
-    0,
-    nodes.findIndex((n) => n.status === "current")
-  );
-  const mascotSideRight = (nodes[currentIdx]?.curveOffset ?? 0) <= 0;
+  // Anchor the companion mascot strictly to the user's active level/stage on this map:
+  // 1) Current active node, or
+  // 2) Last completed node if all stages are finished
+  const foundCurrentIdx = nodes.findIndex((n) => n.status === "current");
+  let lastCompletedIdx = -1;
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    if (nodes[i].status === "completed") {
+      lastCompletedIdx = i;
+      break;
+    }
+  }
+  const activeStageIdx =
+    foundCurrentIdx >= 0
+      ? foundCurrentIdx
+      : lastCompletedIdx >= 0
+      ? lastCompletedIdx
+      : 0;
+  const mascotSideRight = (nodes[activeStageIdx]?.curveOffset ?? 0) <= 0;
 
   const mascotCompanionClass =
     mapId === "understanding-problems"
@@ -172,14 +195,14 @@ export function LearningPathCanvas({
           />
         </svg>
 
-        {/* Companion Official Mascot sitting naturally alongside the winding path (like Duolingo) */}
+        {/* Companion Official Mascot following the active stage on the map */}
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute z-10 flex flex-col items-center transition-all duration-500 ${
+          className={`pointer-events-none absolute z-10 flex flex-col items-center transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             mascotSideRight ? "right-1 sm:right-0" : "left-1 sm:left-0"
           }`}
           style={{
-            top: `${Math.max(32, currentIdx * rowHeight + 18)}px`,
+            top: `${Math.max(24, coords[activeStageIdx].y - 44)}px`,
           }}
         >
           <MascotIdle
@@ -197,7 +220,14 @@ export function LearningPathCanvas({
           const isLocked = node.status === "locked";
           const isMilestone = node.kind === "milestone";
           const isSelected = selectedNodeId === node.id;
+          const isNewlyUnlocked = Boolean(newlyUnlockedNodeIds?.has(node.id));
           const challengeHref = getChallengeHrefForNode(node);
+
+          const remainingXp = Math.max(0, node.requiredXp - currentMapXp);
+          const unlockProgressPct =
+            node.requiredXp > 0
+              ? Math.min(100, Math.round((currentMapXp / node.requiredXp) * 100))
+              : 100;
 
           const shapeClass = isMilestone
             ? "w-[74px] h-[68px] rounded-[22px]"
@@ -212,7 +242,9 @@ export function LearningPathCanvas({
           return (
             <div
               key={node.id}
-              className="absolute -translate-x-1/2 -translate-y-1/2 z-20 flex flex-col items-center"
+              className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center ${
+                isSelected ? "z-40" : "z-20"
+              }`}
               style={{
                 left: `${(pos.x / 320) * 100}%`,
                 top: `${pos.y}px`,
@@ -224,7 +256,10 @@ export function LearningPathCanvas({
                   type="button"
                   onClick={() => setSelectedNodeId(node.id)}
                   className="animate-float-bob mb-2.5 relative px-3.5 py-1.5 rounded-[12px] bg-pure-white border-2 border-border-gray shadow-soft font-headline font-extrabold text-xs tracking-wide uppercase"
-                  style={{ color: def.accentHex === "#F5D66E" ? "#29283D" : def.accentHex }}
+                  style={{
+                    color:
+                      def.accentHex === "#F5D66E" ? "#B89320" : def.accentHex,
+                  }}
                 >
                   START
                   <span
@@ -252,9 +287,11 @@ export function LearningPathCanvas({
                       prev === node.id ? null : node.id
                     )
                   }
-                  aria-label={`${node.title} — ${node.status}`}
+                  aria-label={`${node.title} — ${node.requiredXp} XP — ${node.status}`}
                   aria-expanded={isSelected}
-                  className={`relative flex items-center justify-center transition-transform duration-150 active:translate-y-1 active:border-b-[2px] focus:outline-none focus:ring-2 focus:ring-primary-indigo focus:ring-offset-2 ${shapeClass} ${colorClass}`}
+                  className={`relative flex items-center justify-center transition-transform duration-150 active:translate-y-1 active:border-b-[2px] focus:outline-none focus:ring-2 focus:ring-offset-2 ${shapeClass} ${colorClass} ${
+                    isNewlyUnlocked ? "animate-reward-pop" : ""
+                  }`}
                 >
                   {isLocked ? (
                     <Lock className="w-6 h-6" strokeWidth={2.3} />
@@ -274,17 +311,17 @@ export function LearningPathCanvas({
                 </button>
               </div>
 
-              {/* Clean Minimal Node Popover Modal on Selection */}
+              {/* Clean Node Popover Modal on Selection */}
               {isSelected && (
                 <div
                   role="dialog"
                   aria-label={node.title}
-                  className="animate-question-in absolute top-[calc(100%+12px)] left-1/2 -translate-x-1/2 z-40 w-[236px] rounded-[20px] border-2 border-border-gray bg-pure-white shadow-soft p-4 flex flex-col gap-3 text-center"
+                  className="animate-question-in absolute top-[calc(100%+10px)] left-1/2 -translate-x-1/2 z-50 w-[248px] rounded-[20px] border-2 border-border-gray bg-pure-white shadow-xl p-4 flex flex-col gap-3 text-center"
                 >
                   <button
                     type="button"
                     onClick={() => setSelectedNodeId(null)}
-                    aria-label="Tutup"
+                    aria-label={tr("Tutup", "Close")}
                     className="absolute top-2.5 right-2.5 w-6 h-6 rounded-full hover:bg-light-gray text-subtle-ink flex items-center justify-center"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -301,10 +338,10 @@ export function LearningPathCanvas({
                       }`}
                     >
                       {isCompleted
-                        ? "Completed"
+                        ? tr("Selesai", "Completed")
                         : isCurrent
-                        ? "Current"
-                        : "Locked"}
+                        ? tr("Tahap Aktif", "Current")
+                        : tr("Terkunci", "Locked")}
                     </span>
 
                     <h3 className="font-headline font-extrabold text-sm text-deep-charcoal leading-snug">
@@ -313,24 +350,71 @@ export function LearningPathCanvas({
                   </div>
 
                   {isLocked ? (
-                    <p className="text-[11px] text-muted-ink leading-relaxed bg-light-gray/70 rounded-[12px] px-3 py-2">
-                      {node.unlockRequirementText}
-                    </p>
-                  ) : challengeHref ? (
-                    <Link
-                      href={challengeHref}
-                      className={`w-full py-2.5 px-4 rounded-[14px] font-headline font-extrabold text-xs uppercase tracking-wide border-b-[3px] active:translate-y-0.5 inline-flex items-center justify-center gap-1.5 transition-all ${def.theme.nodeActiveBg} ${def.theme.nodeActiveBorder} ${def.theme.nodeActiveText}`}
+                    <div
+                      className={`rounded-[14px] border p-3 flex flex-col gap-2 text-left ${def.theme.softSurface} ${def.theme.softBorder}`}
                     >
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      <span>{isCompleted ? "Practice" : "START"}</span>
-                    </Link>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-headline font-bold text-deep-charcoal">
+                          <Lock className="w-3.5 h-3.5 text-muted-ink" />
+                          <span>{tr("Syarat Terbuka", "Requirement")}</span>
+                        </span>
+                        <span className="font-mono text-xs font-extrabold text-deep-charcoal tabular-nums">
+                          {node.requiredXp.toLocaleString(locale)} XP
+                        </span>
+                      </div>
+
+                      <div className="w-full h-2 rounded-full bg-pure-white/90 border border-border-gray/70 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-[width] duration-500 ${def.theme.barFill}`}
+                          style={{
+                            width: `${Math.max(
+                              unlockProgressPct,
+                              currentMapXp > 0 ? 6 : 0
+                            )}%`,
+                          }}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between text-[10.5px] font-mono text-muted-ink tabular-nums">
+                        <span>
+                          {currentMapXp.toLocaleString(locale)} /{" "}
+                          {node.requiredXp.toLocaleString(locale)} XP
+                        </span>
+                        <span className="font-bold text-deep-charcoal">
+                          -{remainingXp.toLocaleString(locale)} XP
+                        </span>
+                      </div>
+                    </div>
                   ) : (
-                    <Link
-                      href="/"
-                      className="w-full py-2 px-3 rounded-[12px] bg-light-gray text-muted-ink font-headline font-bold text-xs text-center hover:bg-warm-cream"
-                    >
-                      Pilih konten di Discover
-                    </Link>
+                    <>
+                      <div
+                        className={`rounded-[12px] border px-3 py-1.5 flex items-center justify-between text-[11px] font-mono ${def.theme.softSurface} ${def.theme.softBorder}`}
+                      >
+                        <span className="font-headline font-bold text-muted-ink">
+                          {tr("Syarat XP", "XP Tier")}
+                        </span>
+                        <span className="font-extrabold text-deep-charcoal tabular-nums">
+                          {node.requiredXp.toLocaleString(locale)} XP
+                        </span>
+                      </div>
+
+                      {challengeHref ? (
+                        <Link
+                          href={challengeHref}
+                          className={`w-full py-2.5 px-4 rounded-[14px] font-headline font-extrabold text-xs uppercase tracking-wide border-b-[3px] active:translate-y-0.5 inline-flex items-center justify-center gap-1.5 transition-all ${def.theme.nodeActiveBg} ${def.theme.nodeActiveBorder} ${def.theme.nodeActiveText}`}
+                        >
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                          <span>{isCompleted ? "Practice" : "START"}</span>
+                        </Link>
+                      ) : (
+                        <Link
+                          href="/"
+                          className="w-full py-2 px-3 rounded-[12px] bg-light-gray text-muted-ink font-headline font-bold text-xs text-center hover:bg-warm-cream"
+                        >
+                          {tr("Pilih konten di Discover", "Pick a post in Discover")}
+                        </Link>
+                      )}
+                    </>
                   )}
                 </div>
               )}

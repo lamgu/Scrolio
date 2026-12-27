@@ -3,6 +3,8 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { z } from "zod";
 import type { ContentAssessmentConfig, RubricCriterionConfig } from "./assessment-config";
+import type { ScoringConfigurationRecord } from "./scoring-config";
+import { toRubricCriteria } from "./scoring-config";
 import type {
   CompetencyAssessmentResult,
   CriterionEvaluationItem,
@@ -246,6 +248,7 @@ function buildCompactWrittenBatchPayload(input: {
   contentTitle: string;
   contentContext: string;
   config: ContentAssessmentConfig;
+  scoringConfig?: ScoringConfigurationRecord;
   answers: {
     stage1Q1: string;
     stage1Q2: string;
@@ -254,49 +257,106 @@ function buildCompactWrittenBatchPayload(input: {
   };
 }): string {
   const qById = new Map(input.config.questions.map((q) => [q.id, q]));
+  const upCat = input.scoringConfig?.config.categories["understanding-problems"];
+  const apCat = input.scoringConfig?.config.categories["analyzing-perspectives"];
+
+  const upRubric = upCat
+    ? toRubricCriteria(upCat)
+    : input.config.rubrics["understanding-problems"];
+  const apRubric = apCat
+    ? toRubricCriteria(apCat)
+    : input.config.rubrics["analyzing-perspectives"];
 
   const compact = {
     topic: input.contentTitle.slice(0, 160),
     context: input.contentContext.slice(0, 600),
     stage1: {
-      rubric: input.config.rubrics["understanding-problems"].map((r) => ({
+      rubric: upRubric.map((r) => ({
         name: r.name,
         w: r.weight,
         criteria: r.criteria,
       })),
+      ...(upCat?.aiReference.evaluationInstructions
+        ? { instructions: upCat.aiReference.evaluationInstructions.slice(0, 320) }
+        : {}),
+      ...(upCat?.aiReference.scoringGuidelines
+        ? { guidelines: upCat.aiReference.scoringGuidelines.slice(0, 320) }
+        : {}),
       q1: {
         q: qById.get("s1_q1")?.question || "",
-        expected: qById.get("s1_q1")?.expectedAnswer || "",
-        keyPoints: qById.get("s1_q1")?.keyPoints || [],
-        alt: qById.get("s1_q1")?.alternativeAnswers || [],
+        expected:
+          qById.get("s1_q1")?.expectedAnswer ||
+          upCat?.aiReference.expectedAnswer ||
+          "",
+        keyPoints:
+          qById.get("s1_q1")?.keyPoints?.length
+            ? qById.get("s1_q1")!.keyPoints
+            : upCat?.aiReference.keyPoints || [],
+        alt:
+          qById.get("s1_q1")?.alternativeAnswers?.length
+            ? qById.get("s1_q1")!.alternativeAnswers
+            : upCat?.aiReference.acceptableAlternatives || [],
         userAnswer: input.answers.stage1Q1.slice(0, MAX_ANSWER_CHARS),
       },
       q2: {
         q: qById.get("s1_q2")?.question || "",
-        expected: qById.get("s1_q2")?.expectedAnswer || "",
-        keyPoints: qById.get("s1_q2")?.keyPoints || [],
-        alt: qById.get("s1_q2")?.alternativeAnswers || [],
+        expected:
+          qById.get("s1_q2")?.expectedAnswer ||
+          upCat?.aiReference.expectedAnswer ||
+          "",
+        keyPoints:
+          qById.get("s1_q2")?.keyPoints?.length
+            ? qById.get("s1_q2")!.keyPoints
+            : upCat?.aiReference.keyPoints || [],
+        alt:
+          qById.get("s1_q2")?.alternativeAnswers?.length
+            ? qById.get("s1_q2")!.alternativeAnswers
+            : upCat?.aiReference.acceptableAlternatives || [],
         userAnswer: input.answers.stage1Q2.slice(0, MAX_ANSWER_CHARS),
       },
     },
     stage2: {
-      rubric: input.config.rubrics["analyzing-perspectives"].map((r) => ({
+      rubric: apRubric.map((r) => ({
         name: r.name,
         w: r.weight,
         criteria: r.criteria,
       })),
+      ...(apCat?.aiReference.evaluationInstructions
+        ? { instructions: apCat.aiReference.evaluationInstructions.slice(0, 320) }
+        : {}),
+      ...(apCat?.aiReference.scoringGuidelines
+        ? { guidelines: apCat.aiReference.scoringGuidelines.slice(0, 320) }
+        : {}),
       q1: {
         q: qById.get("s2_q1")?.question || "",
-        expected: qById.get("s2_q1")?.expectedAnswer || "",
-        keyPoints: qById.get("s2_q1")?.keyPoints || [],
-        alt: qById.get("s2_q1")?.alternativeAnswers || [],
+        expected:
+          qById.get("s2_q1")?.expectedAnswer ||
+          apCat?.aiReference.expectedAnswer ||
+          "",
+        keyPoints:
+          qById.get("s2_q1")?.keyPoints?.length
+            ? qById.get("s2_q1")!.keyPoints
+            : apCat?.aiReference.keyPoints || [],
+        alt:
+          qById.get("s2_q1")?.alternativeAnswers?.length
+            ? qById.get("s2_q1")!.alternativeAnswers
+            : apCat?.aiReference.acceptableAlternatives || [],
         userAnswer: input.answers.stage2Q1.slice(0, MAX_ANSWER_CHARS),
       },
       q2: {
         q: qById.get("s2_q2")?.question || "",
-        expected: qById.get("s2_q2")?.expectedAnswer || "",
-        keyPoints: qById.get("s2_q2")?.keyPoints || [],
-        alt: qById.get("s2_q2")?.alternativeAnswers || [],
+        expected:
+          qById.get("s2_q2")?.expectedAnswer ||
+          apCat?.aiReference.expectedAnswer ||
+          "",
+        keyPoints:
+          qById.get("s2_q2")?.keyPoints?.length
+            ? qById.get("s2_q2")!.keyPoints
+            : apCat?.aiReference.keyPoints || [],
+        alt:
+          qById.get("s2_q2")?.alternativeAnswers?.length
+            ? qById.get("s2_q2")!.alternativeAnswers
+            : apCat?.aiReference.acceptableAlternatives || [],
         userAnswer: input.answers.stage2Q2.slice(0, MAX_ANSWER_CHARS),
       },
     },
@@ -533,6 +593,7 @@ export interface FullChallengeAiEvaluationInput {
   contentTitle: string;
   contentContext: string;
   config: ContentAssessmentConfig;
+  scoringConfig?: ScoringConfigurationRecord;
   answers: {
     stage1Q1: string;
     stage1Q2: string;
@@ -586,11 +647,26 @@ export async function runFullChallengeAiAssessment(
     );
   }
 
-  // 2. Call #1 — Single Batch Request for Stage 1 & Stage 2
+  // 2. Call #1 — Single Batch Request for Stage 1 & Stage 2 (strictly driven by Published Scoring Configuration)
+  const effectiveUpRubric = input.scoringConfig
+    ? toRubricCriteria(
+        input.scoringConfig.config.categories["understanding-problems"]
+      )
+    : input.config.rubrics["understanding-problems"];
+  const effectiveApRubric = input.scoringConfig
+    ? toRubricCriteria(
+        input.scoringConfig.config.categories["analyzing-perspectives"]
+      )
+    : input.config.rubrics["analyzing-perspectives"];
+  const effectiveSpRubric = input.scoringConfig
+    ? toRubricCriteria(input.scoringConfig.config.categories.speaking)
+    : input.config.rubrics.speaking;
+
   const writtenPayload = buildCompactWrittenBatchPayload({
     contentTitle: input.contentTitle,
     contentContext: input.contentContext,
     config: input.config,
+    scoringConfig: input.scoringConfig,
     answers: input.answers,
   });
 
@@ -641,11 +717,11 @@ export async function runFullChallengeAiAssessment(
   }
 
   const upWeighted = computeWeightedScore(
-    input.config.rubrics["understanding-problems"],
+    effectiveUpRubric,
     batchValidated.data.understanding.criteria
   );
   const apWeighted = computeWeightedScore(
-    input.config.rubrics["analyzing-perspectives"],
+    effectiveApRubric,
     batchValidated.data.analyzing.criteria
   );
 
@@ -654,6 +730,7 @@ export async function runFullChallengeAiAssessment(
   const speakingQuestion = input.config.questions.find(
     (q) => q.id === "s3_speaking"
   );
+  const spCat = input.scoringConfig?.config.categories.speaking;
 
   const writtenReferenceSummary = {
     topic: input.contentTitle.slice(0, 140),
@@ -666,8 +743,20 @@ export async function runFullChallengeAiAssessment(
       input.answers.stage2Q2.slice(0, 700),
     ],
     speakingPrompt: speakingQuestion?.question || "",
-    expected: speakingQuestion?.expectedAnswer || "",
-    keyPoints: speakingQuestion?.keyPoints || [],
+    expected:
+      speakingQuestion?.expectedAnswer ||
+      spCat?.aiReference.expectedAnswer ||
+      "",
+    keyPoints:
+      speakingQuestion?.keyPoints?.length
+        ? speakingQuestion.keyPoints
+        : spCat?.aiReference.keyPoints || [],
+    ...(spCat?.aiReference.evaluationInstructions
+      ? { instructions: spCat.aiReference.evaluationInstructions.slice(0, 320) }
+      : {}),
+    ...(spCat?.aiReference.scoringGuidelines
+      ? { guidelines: spCat.aiReference.scoringGuidelines.slice(0, 320) }
+      : {}),
     audioDurationSec: input.audio?.durationSec || 0,
   };
 
@@ -680,7 +769,7 @@ export async function runFullChallengeAiAssessment(
     articulationEvaluated = true;
     const payload = JSON.stringify({
       ...writtenReferenceSummary,
-      rubric: input.config.rubrics.speaking.map((r) => ({
+      rubric: effectiveSpRubric.map((r) => ({
         name: r.name,
         w: r.weight,
         criteria: r.criteria,
@@ -726,7 +815,7 @@ export async function runFullChallengeAiAssessment(
       );
     }
 
-    const nonArticulationRubric = input.config.rubrics.speaking.filter(
+    const nonArticulationRubric = effectiveSpRubric.filter(
       (r) => r.id !== "sp_articulation"
     );
     const payload = JSON.stringify({
@@ -791,7 +880,7 @@ export async function runFullChallengeAiAssessment(
   }
 
   const spWeighted = computeWeightedScore(
-    input.config.rubrics.speaking,
+    effectiveSpRubric,
     speakingValidated.data.speaking.criteria,
     articulationEvaluated ? [] : ["sp_articulation"]
   );

@@ -1,35 +1,30 @@
 "use client";
 
 import { Fragment } from "react";
-import { Lightbulb, Mic, Scale } from "lucide-react";
 import { Mascot } from "@/components/shared/AnimatedMascot";
 import type { MascotKey } from "@/components/shared/ScrolioMascot";
 
 interface ChallengeProgressProps {
-  /** 0 = Ready resting, 1 = Stage 1 lit, 2 = Stage 2 lit, 3 = Stage 3 lit */
+  /** 0 = Ready resting, 1 = Stage 1 filling on Start */
   litStep: 0 | 1 | 2 | 3;
-  /** "ready" renders big official SVG mascot circles with titles; "stage" renders prominent icon circles at top of page */
-  variant: "ready" | "stage";
-  maxReachedStep: 0 | 1 | 2 | 3;
-  onSelectStep?: (step: 1 | 2 | 3) => void;
 }
 
+/**
+ * 3 Connected Circles shown ONLY on the Challenge Ready preparation screen.
+ * Each official mascot is zoomed-in inside the circular frame so only its
+ * cute head top & big expressive eyes peek up!
+ */
 const NODES = [
   {
     step: 1 as const,
     title: "Understanding Problems",
     mascotKey: "tilo" as MascotKey,
     mascotName: "Tilo",
-    mascotSrc: "/images/Tilo.svg",
-    mascotClass: "h-12 sm:h-14 w-auto",
-    icon: Lightbulb,
-    // Ready surface: Warm Cream behind Yellow Tilo; when starting fills Indigo behind Yellow Tilo for crisp contrast!
+    // Tilo (48x94, eyes at y=29..43) zoomed inside 96px circle -> only head top + eyes visible!
+    zoomPositionClass: "top-[16px] sm:top-[20px]",
+    mascotClass: "h-[146px] sm:h-[168px] w-auto max-w-none",
     readyIdleBg: "bg-warm-cream border-soft-yellow/80",
     readyFillColor: "bg-primary-indigo",
-    // Stage icon fill: Tilo's signature Soft Yellow with Deep Charcoal icon
-    stageFillColor: "bg-soft-yellow",
-    stageRingLit: "border-soft-yellow",
-    stageIconLit: "text-deep-charcoal",
     connectorFill: "bg-soft-yellow",
   },
   {
@@ -37,16 +32,11 @@ const NODES = [
     title: "Analyzing Perspectives",
     mascotKey: "bibi" as MascotKey,
     mascotName: "Bibi",
-    mascotSrc: "/images/Bibi.svg",
-    mascotClass: "w-12 sm:w-14 h-auto",
-    icon: Scale,
-    // Ready surface: Soft Peach behind Coral Bibi
+    // Bibi (73x47, eyes at y=15..29) zoomed wide inside 96px circle -> top coral ruffles + big eyes!
+    zoomPositionClass: "top-[24px] sm:top-[28px]",
+    mascotClass: "w-[138px] sm:w-[158px] h-auto max-w-none",
     readyIdleBg: "bg-secondary-soft border-secondary-coral/40",
     readyFillColor: "bg-secondary-coral",
-    // Stage icon fill: Bibi's signature Coral with Deep Charcoal icon
-    stageFillColor: "bg-secondary-coral",
-    stageRingLit: "border-secondary-coral",
-    stageIconLit: "text-deep-charcoal",
     connectorFill: "bg-secondary-coral",
   },
   {
@@ -54,114 +44,66 @@ const NODES = [
     title: "Speaking",
     mascotKey: "jupi" as MascotKey,
     mascotName: "Jupi",
-    mascotSrc: "/images/Jupi.svg",
-    mascotClass: "h-11 sm:h-12 w-auto",
-    icon: Mic,
-    // Ready surface: Soft Lavender behind Purple Jupi
+    // Jupi (52x61, eyes at y=22..36) zoomed dome inside 96px circle -> rounded purple head + big eyes!
+    zoomPositionClass: "top-[14px] sm:top-[18px]",
+    mascotClass: "h-[120px] sm:h-[138px] w-auto max-w-none",
     readyIdleBg: "bg-primary-soft border-primary-indigo/30",
     readyFillColor: "bg-primary-indigo",
-    // Stage icon fill: Jupi's signature Purple Indigo with White icon
-    stageFillColor: "bg-primary-indigo",
-    stageRingLit: "border-primary-indigo",
-    stageIconLit: "text-pure-white",
     connectorFill: "bg-primary-indigo",
   },
 ];
 
-export function ChallengeProgress({
-  litStep,
-  variant,
-  maxReachedStep,
-  onSelectStep,
-}: ChallengeProgressProps) {
-  const isReady = variant === "ready";
-
+export function ChallengeProgress({ litStep }: ChallengeProgressProps) {
   return (
     <div
       aria-label="Tahapan Tantangan"
       className="w-full flex items-start justify-center"
     >
       {NODES.map((node, idx) => {
-        const Icon = node.icon;
         const isLit = litStep >= node.step;
-        const isCurrent = litStep === node.step;
-        const isClickable = Boolean(
-          !isReady && onSelectStep && node.step <= maxReachedStep
-        );
         const connectorLit = litStep > node.step;
 
         return (
           <Fragment key={node.step}>
-            <div
-              className={`flex flex-col items-center text-center shrink-0 transition-all duration-500 ${
-                isReady ? "gap-3 w-28 sm:w-36" : "gap-0 w-auto"
-              }`}
-            >
-              <button
-                type="button"
-                disabled={!isClickable}
-                onClick={() => isClickable && onSelectStep?.(node.step)}
+            <div className="flex flex-col items-center text-center shrink-0 gap-3 w-28 sm:w-36">
+              <div
                 title={node.title}
-                aria-label={node.title}
-                aria-current={isCurrent ? "step" : undefined}
-                className={`relative rounded-full border-2 overflow-hidden flex items-center justify-center transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                  isReady
-                    ? `w-20 h-20 sm:w-24 sm:h-24 border-b-4 shadow-card ${
-                        isLit ? "border-primary-indigo" : node.readyIdleBg
-                      }`
-                    : `w-9 h-9 sm:w-10 sm:h-10 shadow-sm ${
-                        isLit
-                          ? node.stageRingLit
-                          : "border-border-gray bg-pure-white"
-                      }`
-                } ${isCurrent && !isReady ? "scale-105" : "scale-100"} ${
-                  isClickable ? "cursor-pointer" : "cursor-default"
+                className={`relative rounded-full border-2 border-b-4 overflow-hidden w-20 h-20 sm:w-24 sm:h-24 shadow-card transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  isLit ? "border-primary-indigo" : node.readyIdleBg
                 }`}
               >
-                {/* Radial center-outward fill layer */}
+                {/* Radial center-outward fill layer on Start */}
                 <span
                   aria-hidden="true"
                   className={`absolute inset-0 rounded-full ${
-                    isReady ? node.readyFillColor : node.stageFillColor
+                    node.readyFillColor
                   } transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     isLit ? "scale-100" : "scale-0"
                   }`}
                 />
 
-                {isReady ? (
+                {/* Zoomed Peek-a-Boo Eyes & Head Top */}
+                <div
+                  className={`absolute left-1/2 -translate-x-1/2 z-10 ${node.zoomPositionClass}`}
+                >
                   <Mascot
                     name={node.mascotKey}
-                    motion={isLit ? "start" : "none"}
+                    motion={isLit ? "start" : "idle"}
                     alt={`${node.mascotName} — ${node.title}`}
-                    wrapperClassName="relative z-10"
                     className={node.mascotClass}
                   />
-                ) : (
-                  <Icon
-                    className={`relative z-10 w-4 h-4 transition-colors duration-300 ${
-                      isLit ? node.stageIconLit : "text-subtle-ink"
-                    }`}
-                    strokeWidth={2.3}
-                  />
-                )}
-              </button>
+                </div>
+              </div>
 
-              {isReady && (
-                <span className="font-headline font-extrabold text-xs sm:text-sm text-deep-charcoal leading-tight">
-                  {node.title}
-                </span>
-              )}
+              <span className="font-headline font-extrabold text-xs sm:text-sm text-deep-charcoal leading-tight">
+                {node.title}
+              </span>
             </div>
 
-            {/* Connecting bar between circles */}
             {idx < NODES.length - 1 && (
               <div
                 aria-hidden="true"
-                className={`bg-border-gray rounded-full overflow-hidden transition-all duration-500 ${
-                  isReady
-                    ? "h-1.5 flex-1 max-w-[72px] mt-10 sm:mt-12 mx-1 sm:mx-2"
-                    : "h-1 w-10 sm:w-16 mt-[16px] sm:mt-[18px] mx-1.5 sm:mx-2"
-                }`}
+                className="bg-border-gray rounded-full overflow-hidden h-1.5 flex-1 max-w-[72px] mt-10 sm:mt-12 mx-1 sm:mx-2"
               >
                 <div
                   className={`h-full rounded-full transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${

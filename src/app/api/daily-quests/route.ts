@@ -1,0 +1,23 @@
+import { NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
+import { getUserDailyQuestsForPeriod } from "@/lib/db";
+
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  try {
+    const user = await getCurrentUser();
+    const payload = getUserDailyQuestsForPeriod(user?.id || "guest");
+
+    return NextResponse.json(payload, {
+      status: 200,
+      headers: { "Cache-Control": "no-store" },
+    });
+  } catch (err) {
+    console.error("[GET /api/daily-quests] error:", err);
+    return NextResponse.json(
+      { error: "Gagal memuat Daily Quest." },
+      { status: 500 }
+    );
+  }
+}

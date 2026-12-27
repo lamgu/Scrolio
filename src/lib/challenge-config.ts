@@ -58,12 +58,12 @@ export const STAGE_1_CONFIG = {
   questions: [
     {
       id: "s1_q1",
-      prompt: "Apa masalah utama dalam konten ini?",
+      prompt: "Apa masalah utama dalam postingan tersebut?",
       placeholder: "I think the main problem is...",
     },
     {
       id: "s1_q2",
-      prompt: "Mengapa masalah ini terjadi dan siapa yang terdampak?",
+      prompt: "Mengapa masalah pada postingan tersebut terjadi dan siapa yang terdampak?",
       placeholder: "I think this problem happens because...",
     },
   ] satisfies ChallengeQuestionDef[],
@@ -77,12 +77,12 @@ export const STAGE_2_CONFIG = {
   questions: [
     {
       id: "s2_q1",
-      prompt: "Bagaimana sudut pandang lain menanggapi masalah ini?",
+      prompt: "Bagaimana sudut pandang lain menanggapi postingan tersebut?",
       placeholder: "From another perspective...",
     },
     {
       id: "s2_q2",
-      prompt: "Bagaimana pendapatmu sendiri dan apa alasannya?",
+      prompt: "Bagaimana pendapatmu sendiri terhadap postingan tersebut dan apa alasannya?",
       placeholder: "In my opinion...",
     },
   ] satisfies ChallengeQuestionDef[],

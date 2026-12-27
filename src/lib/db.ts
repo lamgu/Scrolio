@@ -46,10 +46,51 @@ import {
   type EnergyTransactionType,
   type UserEnergyState,
 } from "./energy";
+import {
+  computeRankReadiness,
+  getNextRankConfig,
+  getRankConfig,
+  type LeaderboardEntry,
+  type RankId,
+  type RankReadinessSnapshot,
+} from "./rank-config";
+import {
+  buildDefaultScoringConfiguration,
+  type ScoringConfigStatus,
+  type ScoringConfigurationPayload,
+  type ScoringConfigurationRecord,
+} from "./scoring-config";
+import {
+  DEFAULT_DAILY_QUEST_TEMPLATES,
+  DEFAULT_DAILY_QUEST_TIMEZONE,
+  buildEqualXpForAllDistribution,
+  getDailyPeriodInfo,
+  getTotalXpForAllReward,
+  isTemplateActiveForPeriod,
+  isValidTimeZone,
+  rollRandomMapXpQuest,
+  type DailyQuestPeriodPayload,
+  type DailyQuestRewardGrant,
+  type DailyQuestSettings,
+  type DailyQuestTemplate,
+  type QuestAccentColor,
+  type QuestActivityType,
+  type QuestTemplateStatus,
+  type UserDailyQuestStatus,
+  type UserQuestProgressState,
+} from "./daily-quests";
+
+import {
+  buildCurrentWeekDays,
+  buildGuestStreakState,
+  computeStreakFromDates,
+  type StreakUpdateResult,
+  type UserStreakState,
+} from "./streak";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "scrolio.db");
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 14;
 
 declare global {
   // eslint-disable-next-line no-var
@@ -95,6 +136,280 @@ function runMigrations(db: DatabaseSync) {
 
   if (!userColNames.has("discovery_source")) {
     db.exec("ALTER TABLE users ADD COLUMN discovery_source TEXT;");
+  }
+
+  if (!userColNames.has("preferred_language")) {
+    db.exec(
+      "ALTER TABLE users ADD COLUMN preferred_language TEXT NOT NULL DEFAULT 'id';"
+    );
+  }
+
+  if (!userColNames.has("favorite_social_media")) {
+    db.exec("ALTER TABLE users ADD COLUMN favorite_social_media TEXT;");
+  }
+
+  if (!userColNames.has("daily_social_media_duration")) {
+    db.exec("ALTER TABLE users ADD COLUMN daily_social_media_duration TEXT;");
+  }
+
+  if (!userColNames.has("gender")) {
+    db.exec("ALTER TABLE users ADD COLUMN gender TEXT;");
+  }
+
+  if (!userColNames.has("birth_year")) {
+    db.exec("ALTER TABLE users ADD COLUMN birth_year INTEGER;");
+  }
+
+  if (!userColNames.has("email_verified")) {
+    db.exec(
+      "ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;"
+    );
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS email_verification_codes (
+      email TEXT PRIMARY KEY,
+      code_hash TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      display_name TEXT,
+      gender TEXT,
+      birth_year INTEGER,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_sent_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS password_reset_codes (
+      email TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      code_hash TEXT,
+      reset_token_hash TEXT,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_sent_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      reset_token_expires_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
+
+  if (!userColNames.has("longest_streak")) {
+    db.exec("ALTER TABLE users ADD COLUMN longest_streak INTEGER NOT NULL DEFAULT 0;");
+  }
+
+  if (!userColNames.has("last_streak_date")) {
+    db.exec("ALTER TABLE users ADD COLUMN last_streak_date TEXT;");
+  }
+
+  // Additive migration: link each historical assessment_results row to the exact Scoring Configuration version used
+  const arCols = db.prepare("PRAGMA table_info(assessment_results)").all() as {
+    name: string;
+  }[];
+  if (arCols.length > 0) {
+    const arColNames = new Set(arCols.map((c) => c.name));
+    if (!arColNames.has("scoring_config_version_id")) {
+      db.exec(
+        "ALTER TABLE assessment_results ADD COLUMN scoring_config_version_id TEXT;"
+      );
+    }
+    if (!arColNames.has("scoring_config_version_number")) {
+      db.exec(
+        "ALTER TABLE assessment_results ADD COLUMN scoring_config_version_number INTEGER;"
+      );
+    }
+  }
+
+  // Safe migration: upgrade xp_transactions to support source ('challenge_completion' | 'daily_quest') & reference_id
+  const xpTxCols = db.prepare("PRAGMA table_info(xp_transactions)").all() as {
+    name: string;
+  }[];
+  if (xpTxCols.length > 0) {
+    const xpTxColNames = new Set(xpTxCols.map((c) => c.name));
+    if (!xpTxColNames.has("source") || !xpTxColNames.has("reference_id")) {
+      db.exec("PRAGMA foreign_keys = OFF;");
+      db.exec("BEGIN;");
+      try {
+        db.exec(`
+          CREATE TABLE xp_transactions_new (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            challenge_history_id TEXT,
+            challenge_id TEXT NOT NULL DEFAULT '',
+            map_id TEXT NOT NULL CHECK (map_id IN ('understanding-problems', 'analyzing-perspectives', 'speaking')),
+            xp_earned INTEGER NOT NULL DEFAULT 0,
+            source TEXT NOT NULL DEFAULT 'challenge_completion' CHECK (source IN ('challenge_completion', 'daily_quest')),
+            reference_id TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY (challenge_history_id) REFERENCES challenge_history(id) ON DELETE CASCADE,
+            UNIQUE (user_id, source, reference_id, map_id)
+          );
+          INSERT OR IGNORE INTO xp_transactions_new (
+            id, user_id, challenge_history_id, challenge_id, map_id,
+            xp_earned, source, reference_id, created_at
+          )
+          SELECT
+            id, user_id, challenge_history_id, challenge_id, map_id,
+            xp_earned, 'challenge_completion', challenge_history_id, created_at
+          FROM xp_transactions;
+          DROP TABLE xp_transactions;
+          ALTER TABLE xp_transactions_new RENAME TO xp_transactions;
+          CREATE INDEX IF NOT EXISTS idx_xp_transactions_user_map
+            ON xp_transactions(user_id, map_id, created_at DESC);
+          CREATE INDEX IF NOT EXISTS idx_xp_transactions_source
+            ON xp_transactions(user_id, source, created_at DESC);
+        `);
+        db.exec("COMMIT;");
+      } catch (err) {
+        db.exec("ROLLBACK;");
+        throw err;
+      } finally {
+        db.exec("PRAGMA foreign_keys = ON;");
+      }
+    }
+    db.exec(
+      "CREATE INDEX IF NOT EXISTS idx_xp_transactions_source ON xp_transactions(user_id, source, created_at DESC);"
+    );
+  }
+
+  // Safe migration: upgrade daily_quest_templates CHECK constraint to include 'earn_random_map_xp'
+  // and replace system-seeded 'dq_complete_3_feeds' with 'dq_random_map_xp'
+  const dqtDef = db
+    .prepare(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'daily_quest_templates'"
+    )
+    .get() as { sql?: string } | undefined;
+  if (dqtDef?.sql && !dqtDef.sql.includes("'earn_random_map_xp'")) {
+    db.exec("PRAGMA foreign_keys = OFF;");
+    db.exec("BEGIN;");
+    try {
+      db.exec(`
+        CREATE TABLE daily_quest_templates_new (
+          id TEXT PRIMARY KEY,
+          title TEXT NOT NULL,
+          description TEXT NOT NULL,
+          activity_type TEXT NOT NULL DEFAULT 'complete_challenges' CHECK (activity_type IN ('complete_challenges', 'earn_random_map_xp')),
+          target_count INTEGER NOT NULL CHECK (target_count >= 1),
+          reward_xp_per_map INTEGER NOT NULL CHECK (reward_xp_per_map >= 1),
+          accent TEXT NOT NULL DEFAULT 'indigo' CHECK (accent IN ('indigo', 'coral', 'yellow', 'mint')),
+          sort_order INTEGER NOT NULL DEFAULT 1,
+          status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'disabled')),
+          start_date TEXT,
+          end_date TEXT,
+          created_by TEXT,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        INSERT INTO daily_quest_templates_new
+        SELECT * FROM daily_quest_templates;
+        DROP TABLE daily_quest_templates;
+        ALTER TABLE daily_quest_templates_new RENAME TO daily_quest_templates;
+        CREATE INDEX IF NOT EXISTS idx_dq_templates_status_sort
+          ON daily_quest_templates(status, sort_order ASC);
+      `);
+      db.exec("COMMIT;");
+    } catch (err) {
+      db.exec("ROLLBACK;");
+      throw err;
+    } finally {
+      db.exec("PRAGMA foreign_keys = ON;");
+    }
+  }
+
+  // Upgrade default system quest #2 from Complete 3 Feeds -> Earn Random Map EXP
+  const oldSysQuest = db
+    .prepare(
+      "SELECT id FROM daily_quest_templates WHERE id = 'dq_complete_3_feeds' AND created_by = 'system' LIMIT 1"
+    )
+    .get() as { id: string } | undefined;
+  if (oldSysQuest) {
+    const nowIso = new Date().toISOString();
+    db.prepare(
+      `UPDATE daily_quest_templates
+       SET id = 'dq_random_map_xp',
+           title = 'Earn Random Map EXP',
+           description = 'Earn random EXP in a random Learning Map',
+           activity_type = 'earn_random_map_xp',
+           target_count = 70,
+           reward_xp_per_map = 40,
+           updated_at = ?
+       WHERE id = 'dq_complete_3_feeds' AND created_by = 'system'`
+    ).run(nowIso);
+    // Clean up untouched 0-progress snapshots of old quest #2 so users immediately see the new random EXP quest
+    db.prepare(
+      "DELETE FROM daily_quest_user_progress WHERE quest_id = 'dq_complete_3_feeds' AND progress_count = 0 AND reward_granted = 0"
+    ).run();
+  }
+
+  // Additive columns for random-map EXP quests
+  const dqpCols = db
+    .prepare("PRAGMA table_info(daily_quest_user_progress)")
+    .all() as { name: string }[];
+  if (dqpCols.length > 0 && !dqpCols.some((c) => c.name === "target_map_snapshot")) {
+    db.exec("ALTER TABLE daily_quest_user_progress ADD COLUMN target_map_snapshot TEXT;");
+  }
+
+  const dqeCols = db
+    .prepare("PRAGMA table_info(daily_quest_progress_events)")
+    .all() as { name: string }[];
+  if (dqeCols.length > 0 && !dqeCols.some((c) => c.name === "progress_delta")) {
+    db.exec(
+      "ALTER TABLE daily_quest_progress_events ADD COLUMN progress_delta INTEGER NOT NULL DEFAULT 1;"
+    );
+  }
+
+  // Safe migration: drop overly restrictive UNIQUE(user_id, challenge_id, node_scope) on challenge_history
+  // while keeping strict per-session idempotency via `attempt_token TEXT NOT NULL UNIQUE`.
+  // This prevents re-playing a post on a new session from returning stale historical XP (e.g. old 40/40/40)
+  // or skipping Daily Streak ignition on a new day!
+  const chDef = db
+    .prepare(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'challenge_history'"
+    )
+    .get() as { sql?: string } | undefined;
+  if (chDef?.sql && chDef.sql.includes("UNIQUE (user_id, challenge_id, node_scope)")) {
+    db.exec("PRAGMA foreign_keys = OFF;");
+    db.exec("BEGIN;");
+    try {
+      db.exec(`
+        CREATE TABLE challenge_history_new (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          challenge_id TEXT NOT NULL,
+          node_scope TEXT NOT NULL DEFAULT 'discover',
+          attempt_token TEXT NOT NULL UNIQUE,
+          status TEXT NOT NULL DEFAULT 'completed',
+          selected_level TEXT NOT NULL DEFAULT 'Beginner',
+          stage1_duration_sec INTEGER NOT NULL DEFAULT 0,
+          stage2_duration_sec INTEGER NOT NULL DEFAULT 0,
+          stage3_duration_sec INTEGER NOT NULL DEFAULT 0,
+          score_understanding INTEGER NOT NULL DEFAULT 0,
+          score_analyzing INTEGER NOT NULL DEFAULT 0,
+          score_speaking INTEGER NOT NULL DEFAULT 0,
+          xp_understanding INTEGER NOT NULL DEFAULT 0,
+          xp_analyzing INTEGER NOT NULL DEFAULT 0,
+          xp_speaking INTEGER NOT NULL DEFAULT 0,
+          evaluation_source TEXT NOT NULL DEFAULT 'provisional_completion',
+          leveled_up INTEGER NOT NULL DEFAULT 0,
+          level_before TEXT NOT NULL DEFAULT 'Beginner',
+          level_after TEXT NOT NULL DEFAULT 'Beginner',
+          completed_at TEXT NOT NULL DEFAULT (datetime('now')),
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        INSERT INTO challenge_history_new
+        SELECT * FROM challenge_history;
+        DROP TABLE challenge_history;
+        ALTER TABLE challenge_history_new RENAME TO challenge_history;
+        CREATE INDEX IF NOT EXISTS idx_challenge_history_user_date
+          ON challenge_history(user_id, completed_at DESC);
+      `);
+      db.exec("COMMIT;");
+    } catch (err) {
+      db.exec("ROLLBACK;");
+      throw err;
+    } finally {
+      db.exec("PRAGMA foreign_keys = ON;");
+    }
   }
 
   // Upgrade users.role CHECK constraint to include 'super_admin' if needed
@@ -158,6 +473,12 @@ function initSchema(db: DatabaseSync) {
       total_xp INTEGER NOT NULL DEFAULT 0,
       current_streak INTEGER NOT NULL DEFAULT 0,
       onboarding_completed INTEGER NOT NULL DEFAULT 0,
+      preferred_language TEXT NOT NULL DEFAULT 'id',
+      gender TEXT,
+      birth_year INTEGER,
+      email_verified INTEGER NOT NULL DEFAULT 0,
+      favorite_social_media TEXT,
+      daily_social_media_duration TEXT,
       discovery_source TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -242,8 +563,7 @@ function initSchema(db: DatabaseSync) {
       level_before TEXT NOT NULL DEFAULT 'Beginner',
       level_after TEXT NOT NULL DEFAULT 'Beginner',
       completed_at TEXT NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-      UNIQUE (user_id, challenge_id, node_scope)
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
 
     CREATE INDEX IF NOT EXISTS idx_challenge_history_user_date
@@ -264,18 +584,117 @@ function initSchema(db: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS xp_transactions (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
-      challenge_history_id TEXT NOT NULL,
-      challenge_id TEXT NOT NULL,
+      challenge_history_id TEXT,
+      challenge_id TEXT NOT NULL DEFAULT '',
       map_id TEXT NOT NULL CHECK (map_id IN ('understanding-problems', 'analyzing-perspectives', 'speaking')),
       xp_earned INTEGER NOT NULL DEFAULT 0,
+      source TEXT NOT NULL DEFAULT 'challenge_completion' CHECK (source IN ('challenge_completion', 'daily_quest')),
+      reference_id TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
       FOREIGN KEY (challenge_history_id) REFERENCES challenge_history(id) ON DELETE CASCADE,
-      UNIQUE (user_id, challenge_history_id, map_id)
+      UNIQUE (user_id, source, reference_id, map_id)
     );
 
     CREATE INDEX IF NOT EXISTS idx_xp_transactions_user_map
       ON xp_transactions(user_id, map_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS daily_quest_templates (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      activity_type TEXT NOT NULL DEFAULT 'complete_challenges' CHECK (activity_type IN ('complete_challenges', 'earn_random_map_xp')),
+      target_count INTEGER NOT NULL CHECK (target_count >= 1),
+      reward_xp_per_map INTEGER NOT NULL CHECK (reward_xp_per_map >= 1),
+      accent TEXT NOT NULL DEFAULT 'indigo' CHECK (accent IN ('indigo', 'coral', 'yellow', 'mint')),
+      sort_order INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'disabled')),
+      start_date TEXT,
+      end_date TEXT,
+      created_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_dq_templates_status_sort
+      ON daily_quest_templates(status, sort_order ASC);
+
+    CREATE TABLE IF NOT EXISTS daily_quest_user_progress (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      quest_id TEXT NOT NULL,
+      period_key TEXT NOT NULL,
+      timezone TEXT NOT NULL DEFAULT 'Asia/Jakarta',
+      title_snapshot TEXT NOT NULL,
+      description_snapshot TEXT NOT NULL,
+      activity_type_snapshot TEXT NOT NULL DEFAULT 'complete_challenges',
+      target_map_snapshot TEXT,
+      target_count_snapshot INTEGER NOT NULL,
+      reward_xp_per_map_snapshot INTEGER NOT NULL,
+      accent_snapshot TEXT NOT NULL DEFAULT 'indigo',
+      sort_order_snapshot INTEGER NOT NULL DEFAULT 1,
+      progress_count INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'not_started' CHECK (status IN ('not_started', 'in_progress', 'completed')),
+      reward_granted INTEGER NOT NULL DEFAULT 0,
+      reward_idempotency_key TEXT UNIQUE,
+      completed_at TEXT,
+      reward_granted_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      UNIQUE (user_id, quest_id, period_key)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_dq_user_progress_period
+      ON daily_quest_user_progress(user_id, period_key, sort_order_snapshot ASC);
+
+    CREATE TABLE IF NOT EXISTS daily_quest_progress_events (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      quest_id TEXT NOT NULL,
+      period_key TEXT NOT NULL,
+      challenge_id TEXT NOT NULL,
+      challenge_history_id TEXT NOT NULL,
+      progress_delta INTEGER NOT NULL DEFAULT 1,
+      completed_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      UNIQUE (user_id, quest_id, period_key, challenge_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_dq_events_user_period
+      ON daily_quest_progress_events(user_id, period_key, quest_id);
+
+    CREATE TABLE IF NOT EXISTS daily_quest_reward_transactions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      quest_id TEXT NOT NULL,
+      period_key TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      xp_understanding INTEGER NOT NULL DEFAULT 0,
+      xp_analyzing INTEGER NOT NULL DEFAULT 0,
+      xp_speaking INTEGER NOT NULL DEFAULT 0,
+      total_xp INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      UNIQUE (user_id, quest_id, period_key)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_dq_rewards_user_date
+      ON daily_quest_reward_transactions(user_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS user_streak_days (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      activity_date TEXT NOT NULL,
+      first_challenge_id TEXT NOT NULL DEFAULT '',
+      first_history_id TEXT,
+      completed_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      UNIQUE (user_id, activity_date)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_user_streak_days_user_date
+      ON user_streak_days(user_id, activity_date DESC);
 
     CREATE TABLE IF NOT EXISTS app_settings (
       key TEXT PRIMARY KEY,
@@ -359,6 +778,8 @@ function initSchema(db: DatabaseSync) {
       articulation_evaluated INTEGER NOT NULL DEFAULT 0,
       prompt_tokens INTEGER NOT NULL DEFAULT 0,
       output_tokens INTEGER NOT NULL DEFAULT 0,
+      scoring_config_version_id TEXT,
+      scoring_config_version_number INTEGER,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (session_id) REFERENCES challenge_sessions(id) ON DELETE CASCADE,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
@@ -367,6 +788,38 @@ function initSchema(db: DatabaseSync) {
 
     CREATE INDEX IF NOT EXISTS idx_assessment_results_session
       ON assessment_results(session_id);
+
+    CREATE TABLE IF NOT EXISTS scoring_configuration_versions (
+      id TEXT PRIMARY KEY,
+      version_number INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'archived')),
+      config_json TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      created_by TEXT,
+      published_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      published_at TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_scoring_config_status
+      ON scoring_configuration_versions(status, version_number DESC);
+
+    CREATE TABLE IF NOT EXISTS rank_upgrade_history (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      from_rank TEXT NOT NULL CHECK (from_rank IN ('Beginner', 'Developing', 'Intermediate', 'Advanced', 'Expert')),
+      to_rank TEXT NOT NULL CHECK (to_rank IN ('Beginner', 'Developing', 'Intermediate', 'Advanced', 'Expert')),
+      xp_understanding INTEGER NOT NULL DEFAULT 0,
+      xp_analyzing INTEGER NOT NULL DEFAULT 0,
+      xp_speaking INTEGER NOT NULL DEFAULT 0,
+      upgraded_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+      UNIQUE (user_id, from_rank, to_rank)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_rank_upgrade_history_user
+      ON rank_upgrade_history(user_id, upgraded_at DESC);
   `);
 
   runMigrations(db);
@@ -421,6 +874,33 @@ function mapUserRow(row: Record<string, unknown>): PublicUser {
     total_xp: xpSum,
     current_streak: Number(row.current_streak || 0),
     onboarding_completed: Boolean(row.onboarding_completed),
+    preferred_language:
+      row.preferred_language === "en" ? "en" : "id",
+    gender:
+      row.gender === "male" || row.gender === "female" || row.gender === "other"
+        ? row.gender
+        : null,
+    birth_year:
+      row.birth_year !== null && row.birth_year !== undefined
+        ? Number(row.birth_year)
+        : null,
+    email_verified: Boolean(row.email_verified),
+    favorite_social_media: (() => {
+      if (!row.favorite_social_media) return [];
+      try {
+        const parsed = JSON.parse(String(row.favorite_social_media));
+        return Array.isArray(parsed)
+          ? (parsed as PublicUser["favorite_social_media"])
+          : [];
+      } catch {
+        return [];
+      }
+    })(),
+    daily_social_media_duration: row.daily_social_media_duration
+      ? (String(
+          row.daily_social_media_duration
+        ) as PublicUser["daily_social_media_duration"])
+      : null,
     discovery_source: row.discovery_source
       ? (String(row.discovery_source) as DiscoverySource)
       : null,
@@ -549,6 +1029,9 @@ export function createUser(input: {
   email: string;
   password_hash: string;
   display_name?: string;
+  gender?: PublicUser["gender"];
+  birth_year?: number | null;
+  email_verified?: boolean;
 }): PublicUser {
   const db = getDb();
   const normalizedEmail = input.email.trim().toLowerCase();
@@ -562,15 +1045,19 @@ export function createUser(input: {
   db.prepare(
     `INSERT INTO users (
       id, username, display_name, email, password_hash,
-      avatar_url, role, skill_level, total_xp, current_streak
-    ) VALUES (?, ?, ?, ?, ?, ?, 'user', 'Beginner', 0, 0)`
+      avatar_url, role, skill_level, total_xp, current_streak,
+      gender, birth_year, email_verified
+    ) VALUES (?, ?, ?, ?, ?, ?, 'user', 'Beginner', 0, 0, ?, ?, ?)`
   ).run(
     id,
     username,
     displayName,
     normalizedEmail,
     input.password_hash,
-    "/images/scrolio-mascot.png"
+    "/images/Jupi.svg",
+    input.gender ?? null,
+    input.birth_year ?? null,
+    input.email_verified ? 1 : 0
   );
 
   const created = getUserById(id);
@@ -578,6 +1065,223 @@ export function createUser(input: {
     throw new Error("Gagal membaca akun pengguna yang baru dibuat.");
   }
   return created;
+}
+
+export interface PendingEmailVerificationRecord {
+  email: string;
+  code_hash: string;
+  password_hash: string;
+  display_name: string | null;
+  gender: PublicUser["gender"];
+  birth_year: number | null;
+  attempts: number;
+  last_sent_at: string;
+  expires_at: string;
+  created_at: string;
+}
+
+export function getPendingEmailVerification(
+  email: string
+): PendingEmailVerificationRecord | null {
+  const db = getDb();
+  const normalized = email.trim().toLowerCase();
+  const row = db
+    .prepare("SELECT * FROM email_verification_codes WHERE email = ? LIMIT 1")
+    .get(normalized) as Record<string, unknown> | undefined;
+  if (!row) return null;
+  return {
+    email: String(row.email),
+    code_hash: String(row.code_hash),
+    password_hash: String(row.password_hash),
+    display_name: row.display_name ? String(row.display_name) : null,
+    gender:
+      row.gender === "male" || row.gender === "female" || row.gender === "other"
+        ? row.gender
+        : null,
+    birth_year:
+      row.birth_year !== null && row.birth_year !== undefined
+        ? Number(row.birth_year)
+        : null,
+    attempts: Number(row.attempts || 0),
+    last_sent_at: String(row.last_sent_at),
+    expires_at: String(row.expires_at),
+    created_at: String(row.created_at),
+  };
+}
+
+export function upsertPendingEmailVerification(input: {
+  email: string;
+  code_hash: string;
+  password_hash: string;
+  display_name?: string | null;
+  gender?: PublicUser["gender"];
+  birth_year?: number | null;
+  last_sent_at: string;
+  expires_at: string;
+}): void {
+  const db = getDb();
+  const normalized = input.email.trim().toLowerCase();
+  db.prepare(
+    `INSERT INTO email_verification_codes (
+      email, code_hash, password_hash, display_name, gender, birth_year,
+      attempts, last_sent_at, expires_at
+    ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
+    ON CONFLICT(email) DO UPDATE SET
+      code_hash = excluded.code_hash,
+      password_hash = excluded.password_hash,
+      display_name = excluded.display_name,
+      gender = excluded.gender,
+      birth_year = excluded.birth_year,
+      attempts = 0,
+      last_sent_at = excluded.last_sent_at,
+      expires_at = excluded.expires_at`
+  ).run(
+    normalized,
+    input.code_hash,
+    input.password_hash,
+    input.display_name ?? null,
+    input.gender ?? null,
+    input.birth_year ?? null,
+    input.last_sent_at,
+    input.expires_at
+  );
+}
+
+export function incrementPendingEmailVerificationAttempts(email: string): number {
+  const db = getDb();
+  const normalized = email.trim().toLowerCase();
+  db.prepare(
+    "UPDATE email_verification_codes SET attempts = attempts + 1 WHERE email = ?"
+  ).run(normalized);
+  const row = db
+    .prepare("SELECT attempts FROM email_verification_codes WHERE email = ?")
+    .get(normalized) as { attempts?: number } | undefined;
+  return Number(row?.attempts || 0);
+}
+
+export function deletePendingEmailVerification(email: string): void {
+  const db = getDb();
+  const normalized = email.trim().toLowerCase();
+  db.prepare("DELETE FROM email_verification_codes WHERE email = ?").run(
+    normalized
+  );
+}
+
+export interface PasswordResetRecord {
+  email: string;
+  user_id: string;
+  code_hash: string | null;
+  reset_token_hash: string | null;
+  attempts: number;
+  last_sent_at: string;
+  expires_at: string;
+  reset_token_expires_at: string | null;
+  created_at: string;
+}
+
+export function getPasswordResetRecord(
+  email: string
+): PasswordResetRecord | null {
+  const db = getDb();
+  const normalized = email.trim().toLowerCase();
+  const row = db
+    .prepare("SELECT * FROM password_reset_codes WHERE email = ? LIMIT 1")
+    .get(normalized) as Record<string, unknown> | undefined;
+  if (!row) return null;
+  return {
+    email: String(row.email),
+    user_id: String(row.user_id),
+    code_hash: row.code_hash ? String(row.code_hash) : null,
+    reset_token_hash: row.reset_token_hash
+      ? String(row.reset_token_hash)
+      : null,
+    attempts: Number(row.attempts || 0),
+    last_sent_at: String(row.last_sent_at),
+    expires_at: String(row.expires_at),
+    reset_token_expires_at: row.reset_token_expires_at
+      ? String(row.reset_token_expires_at)
+      : null,
+    created_at: String(row.created_at),
+  };
+}
+
+export function upsertPasswordResetCode(input: {
+  email: string;
+  user_id: string;
+  code_hash: string;
+  last_sent_at: string;
+  expires_at: string;
+}): void {
+  const db = getDb();
+  const normalized = input.email.trim().toLowerCase();
+  db.prepare(
+    `INSERT INTO password_reset_codes (
+      email, user_id, code_hash, reset_token_hash, attempts,
+      last_sent_at, expires_at, reset_token_expires_at
+    ) VALUES (?, ?, ?, NULL, 0, ?, ?, NULL)
+    ON CONFLICT(email) DO UPDATE SET
+      user_id = excluded.user_id,
+      code_hash = excluded.code_hash,
+      reset_token_hash = NULL,
+      attempts = 0,
+      last_sent_at = excluded.last_sent_at,
+      expires_at = excluded.expires_at,
+      reset_token_expires_at = NULL`
+  ).run(
+    normalized,
+    input.user_id,
+    input.code_hash,
+    input.last_sent_at,
+    input.expires_at
+  );
+}
+
+export function incrementPasswordResetAttempts(email: string): number {
+  const db = getDb();
+  const normalized = email.trim().toLowerCase();
+  db.prepare(
+    "UPDATE password_reset_codes SET attempts = attempts + 1 WHERE email = ?"
+  ).run(normalized);
+  const row = db
+    .prepare("SELECT attempts FROM password_reset_codes WHERE email = ?")
+    .get(normalized) as { attempts?: number } | undefined;
+  return Number(row?.attempts || 0);
+}
+
+export function issuePasswordResetToken(input: {
+  email: string;
+  reset_token_hash: string;
+  reset_token_expires_at: string;
+}): void {
+  const db = getDb();
+  const normalized = input.email.trim().toLowerCase();
+  db.prepare(
+    `UPDATE password_reset_codes
+     SET code_hash = NULL,
+         reset_token_hash = ?,
+         reset_token_expires_at = ?,
+         attempts = 0
+     WHERE email = ?`
+  ).run(input.reset_token_hash, input.reset_token_expires_at, normalized);
+}
+
+export function deletePasswordResetRecord(email: string): void {
+  const db = getDb();
+  const normalized = email.trim().toLowerCase();
+  db.prepare("DELETE FROM password_reset_codes WHERE email = ?").run(
+    normalized
+  );
+}
+
+export function updateUserPassword(
+  userId: string,
+  newPasswordHash: string
+): boolean {
+  const db = getDb();
+  const result = db
+    .prepare("UPDATE users SET password_hash = ? WHERE id = ?")
+    .run(newPasswordHash, userId);
+  return Number(result.changes || 0) > 0;
 }
 
 export function findOrCreateOAuthUser(input: {
@@ -648,6 +1352,9 @@ export function updateUserProfile(
     avatar_url?: string;
     skill_level?: MainUserLevel;
     onboarding_completed?: boolean;
+    preferred_language?: PublicUser["preferred_language"];
+    favorite_social_media?: PublicUser["favorite_social_media"];
+    daily_social_media_duration?: PublicUser["daily_social_media_duration"];
     discovery_source?: DiscoverySource;
   }
 ): PublicUser | null {
@@ -689,6 +1396,20 @@ export function updateUserProfile(
       : existing.onboarding_completed
       ? 1
       : 0;
+  const nextPreferredLanguage =
+    patch.preferred_language !== undefined
+      ? patch.preferred_language
+      : existing.preferred_language || "id";
+  const nextFavoriteSocialMedia =
+    patch.favorite_social_media !== undefined
+      ? JSON.stringify(patch.favorite_social_media)
+      : existing.favorite_social_media && existing.favorite_social_media.length > 0
+      ? JSON.stringify(existing.favorite_social_media)
+      : null;
+  const nextDailySocialDuration =
+    patch.daily_social_media_duration !== undefined
+      ? patch.daily_social_media_duration
+      : existing.daily_social_media_duration ?? null;
   const nextDiscoverySource =
     patch.discovery_source !== undefined
       ? patch.discovery_source
@@ -701,6 +1422,9 @@ export function updateUserProfile(
          avatar_url = ?,
          skill_level = ?,
          onboarding_completed = ?,
+         preferred_language = ?,
+         favorite_social_media = ?,
+         daily_social_media_duration = ?,
          discovery_source = ?
      WHERE id = ?`
   ).run(
@@ -709,6 +1433,9 @@ export function updateUserProfile(
     nextAvatarUrl,
     nextSkillColumn,
     nextOnboarding,
+    nextPreferredLanguage,
+    nextFavoriteSocialMedia,
+    nextDailySocialDuration,
     nextDiscoverySource,
     userId
   );
@@ -1145,6 +1872,7 @@ export interface CompleteChallengeInput {
   answers: ChallengeSubmissionInput["answers"];
   recordingDurationSec: number;
   aiAssessment?: ChallengeSubmissionInput["aiAssessment"];
+  completedAtOverride?: string; // Server-side override for deterministic midnight boundary testing
 }
 
 export interface ChallengeCompletionResult {
@@ -1167,6 +1895,8 @@ export interface ChallengeCompletionResult {
   evaluationSource: "ai_assessment" | "provisional_completion";
   levelEvaluation: LevelEvaluationSummary;
   snapshot: UserProgressSnapshot;
+  completedDailyQuests?: DailyQuestRewardGrant[];
+  streakUpdate?: StreakUpdateResult;
 }
 
 /**
@@ -1395,13 +2125,13 @@ function getRecentScoresByMap(
   return {
     "understanding-problems": rows
       .map((r) => Number(r.score_understanding))
-      .filter((n) => Number.isFinite(n) && n > 0),
+      .filter((n) => Number.isFinite(n) && n >= 0),
     "analyzing-perspectives": rows
       .map((r) => Number(r.score_analyzing))
-      .filter((n) => Number.isFinite(n) && n > 0),
+      .filter((n) => Number.isFinite(n) && n >= 0),
     speaking: rows
       .map((r) => Number(r.score_speaking))
-      .filter((n) => Number.isFinite(n) && n > 0),
+      .filter((n) => Number.isFinite(n) && n >= 0),
   };
 }
 
@@ -1505,24 +2235,21 @@ export function completeChallengeAndAwardXp(
 
   db.exec("BEGIN IMMEDIATE");
   try {
-    // 1. Strict idempotency guard: check attemptToken OR (user_id, challenge_id, node_scope)
+    // 1. Strict per-session idempotency guard via attempt_token:
+    //    Prevents duplicate XP on refresh/replay of the SAME session, while allowing fresh sessions
+    //    on any post to record real AI scores, XP, Daily Quests (deduped per day/post), and Daily Streak!
     const existingRow = db
       .prepare(
         `SELECT * FROM challenge_history
          WHERE attempt_token = ?
-            OR (user_id = ? AND challenge_id = ? AND node_scope = ?)
          LIMIT 1`
       )
-      .get(
-        input.attemptToken,
-        input.userId,
-        input.challengeId,
-        nodeScope
-      ) as Record<string, unknown> | undefined;
+      .get(input.attemptToken) as Record<string, unknown> | undefined;
 
     if (existingRow) {
       db.exec("COMMIT");
       const snapshot = getUserProgressSnapshot(input.userId);
+      const streakNow = getUserStreakState(input.userId);
       const earned: Record<LearningMapId, number> = {
         "understanding-problems": Number(existingRow.xp_understanding || 0),
         "analyzing-perspectives": Number(existingRow.xp_analyzing || 0),
@@ -1567,6 +2294,15 @@ export function completeChallengeAndAwardXp(
             : "provisional_completion",
         levelEvaluation: snapshot.levelEvaluation,
         snapshot,
+        completedDailyQuests: [],
+        streakUpdate: {
+          litNow: false,
+          previousStreak: streakNow.currentStreak,
+          currentStreak: streakNow.currentStreak,
+          longestStreak: streakNow.longestStreak,
+          activityDate: streakNow.todayKey,
+          weekDays: streakNow.weekDays,
+        },
       };
     }
 
@@ -1602,7 +2338,7 @@ export function completeChallengeAndAwardXp(
       speaking: xpBefore.speaking + evalResult.xpRewards.speaking,
     };
 
-    const now = new Date().toISOString();
+    const now = input.completedAtOverride || new Date().toISOString();
     const historyId = `hist_${crypto.randomUUID().slice(0, 12)}`;
 
     // 4. Insert challenge_history first so recent 3-challenge average includes this completion
@@ -1636,11 +2372,12 @@ export function completeChallengeAndAwardXp(
       now
     );
 
-    // 5. Insert traceable XP transactions (strictly 1 per Learning Map)
+    // 5. Insert traceable XP transactions (strictly 1 per Learning Map, source = 'challenge_completion')
     const insertTx = db.prepare(
       `INSERT INTO xp_transactions (
-        id, user_id, challenge_history_id, challenge_id, map_id, xp_earned, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+        id, user_id, challenge_history_id, challenge_id, map_id,
+        xp_earned, source, reference_id, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 'challenge_completion', ?, ?)`
     );
     for (const mapId of LEARNING_MAP_IDS) {
       insertTx.run(
@@ -1650,11 +2387,13 @@ export function completeChallengeAndAwardXp(
         input.challengeId,
         mapId,
         evalResult.xpRewards[mapId],
+        historyId,
         now
       );
     }
 
-    // 6. Check 5-level progression requirements (all 3 maps XP + avg of last 3 challenges)
+    // 6. Check 5-level Rank readiness — NEVER auto-upgrade Rank!
+    // Users must trigger Rank Upgrade manually via the "Tingkatkan Rank" -> "Naik Rank" flow.
     const recentScores = getRecentScoresByMap(db, input.userId);
     const postEval = evaluateLevelProgression({
       currentLevel: levelBefore,
@@ -1662,24 +2401,9 @@ export function completeChallengeAndAwardXp(
       recentScoresByMap: recentScores,
     });
 
-    let levelAfter: MainUserLevel = levelBefore;
-    let leveledUp = false;
-    let finalLevelEval = postEval;
-
-    if (postEval.eligibleForLevelUp && postEval.nextLevel) {
-      levelAfter = postEval.nextLevel;
-      leveledUp = true;
-      db.prepare(
-        "UPDATE challenge_history SET leveled_up = 1, level_after = ? WHERE id = ?"
-      ).run(levelAfter, historyId);
-
-      // Re-evaluate progress bars against the newly unlocked level's next target
-      finalLevelEval = evaluateLevelProgression({
-        currentLevel: levelAfter,
-        xpByMap: xpAfter,
-        recentScoresByMap: recentScores,
-      });
-    }
+    const levelAfter: MainUserLevel = levelBefore;
+    const leveledUp = false;
+    const finalLevelEval = postEval;
 
     // 7. Persist updated user_progress and sync users.total_xp
     db.prepare(
@@ -1764,20 +2488,23 @@ export function completeChallengeAndAwardXp(
       );
     }
 
-    // 9. Advance first incomplete daily quest gently if present
-    const pendingQuest = db
-      .prepare(
-        "SELECT id, progress, target FROM user_quests WHERE user_id = ? AND completed = 0 ORDER BY rowid ASC LIMIT 1"
-      )
-      .get(input.userId) as { id: string; progress: number; target: number } | undefined;
+    // 9. Advance Daily Quests atomically using server completion timestamp
+    //    (marks quest completed & ready to claim via the Claim EXP button!)
+    advanceDailyQuestsForChallengeCompletionTx(db, {
+      userId: input.userId,
+      challengeId: input.challengeId,
+      historyId,
+      xpEarnedByMap: evalResult.xpRewards,
+      completedAtIso: now,
+    });
 
-    if (pendingQuest) {
-      const nextProg = Math.min(pendingQuest.target, pendingQuest.progress + 1);
-      const isDone = nextProg >= pendingQuest.target ? 1 : 0;
-      db.prepare(
-        "UPDATE user_quests SET progress = ?, completed = ? WHERE id = ?"
-      ).run(nextProg, isDone, pendingQuest.id);
-    }
+    // 10. Update Daily Streak atomically (ignites streak automatically on first completed feed of a new day!)
+    const streakUpdate = recordStreakActivityTx(db, {
+      userId: input.userId,
+      challengeId: input.challengeId,
+      historyId,
+      completedAtIso: now,
+    });
 
     db.exec("COMMIT");
 
@@ -1802,6 +2529,8 @@ export function completeChallengeAndAwardXp(
       evaluationSource: evalResult.evaluationSource,
       levelEvaluation: finalLevelEval,
       snapshot,
+      completedDailyQuests: [],
+      streakUpdate,
     };
   } catch (err) {
     db.exec("ROLLBACK");
@@ -1877,10 +2606,15 @@ export function listUserXpTransactions(
   return rows.map((r) => ({
     id: String(r.id),
     user_id: String(r.user_id),
-    challenge_history_id: String(r.challenge_history_id),
-    challenge_id: String(r.challenge_id),
+    challenge_history_id: r.challenge_history_id
+      ? String(r.challenge_history_id)
+      : null,
+    challenge_id: String(r.challenge_id || ""),
     map_id: String(r.map_id) as LearningMapId,
     xp_earned: Number(r.xp_earned || 0),
+    source:
+      r.source === "daily_quest" ? "daily_quest" : "challenge_completion",
+    reference_id: r.reference_id ? String(r.reference_id) : undefined,
     created_at: String(r.created_at),
   }));
 }
@@ -2658,6 +3392,8 @@ export function persistAssessmentResultsAndComplete(input: {
   recordingDurationSec: number;
   transcript: string;
   modelUsed: string;
+  scoringConfigVersionId?: string;
+  scoringConfigVersionNumber?: number;
   results: CompetencyAssessmentResult[];
   tokenUsage: { promptTokens: number; outputTokens: number; totalTokens: number };
 }): ChallengeCompletionResult & {
@@ -2665,6 +3401,7 @@ export function persistAssessmentResultsAndComplete(input: {
   transcript: string;
   tokenUsage: { promptTokens: number; outputTokens: number; totalTokens: number };
   energy: UserEnergyState;
+  scoringConfigVersionNumber?: number;
 } {
   const db = getDb();
   const nowIso = new Date().toISOString();
@@ -2681,7 +3418,7 @@ export function persistAssessmentResultsAndComplete(input: {
     throw new Error("Hasil evaluasi AI tidak lengkap untuk ketiga kompetensi.");
   }
 
-  // Save structured assessment_results and mark session completed
+  // Save structured assessment_results (referencing immutable scoring config version) and mark session completed
   db.exec("BEGIN IMMEDIATE");
   try {
     const insertResult = db.prepare(
@@ -2689,14 +3426,17 @@ export function persistAssessmentResultsAndComplete(input: {
         id, session_id, user_id, challenge_id, competency,
         component_scores_json, final_score, feedback,
         evaluation_status, evaluation_source, model_used,
-        articulation_evaluated, prompt_tokens, output_tokens, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'completed', 'ai_assessment', ?, ?, ?, ?, ?)
+        articulation_evaluated, prompt_tokens, output_tokens,
+        scoring_config_version_id, scoring_config_version_number, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'completed', 'ai_assessment', ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(session_id, competency) DO UPDATE SET
         component_scores_json = excluded.component_scores_json,
         final_score = excluded.final_score,
         feedback = excluded.feedback,
         model_used = excluded.model_used,
-        articulation_evaluated = excluded.articulation_evaluated`
+        articulation_evaluated = excluded.articulation_evaluated,
+        scoring_config_version_id = COALESCE(assessment_results.scoring_config_version_id, excluded.scoring_config_version_id),
+        scoring_config_version_number = COALESCE(assessment_results.scoring_config_version_number, excluded.scoring_config_version_number)`
     );
 
     for (const res of [up, ap, sp]) {
@@ -2713,6 +3453,8 @@ export function persistAssessmentResultsAndComplete(input: {
         res.articulationEvaluated ? 1 : 0,
         Math.round(input.tokenUsage.promptTokens / 3),
         Math.round(input.tokenUsage.outputTokens / 3),
+        input.scoringConfigVersionId || null,
+        input.scoringConfigVersionNumber ?? null,
         nowIso
       );
     }
@@ -2769,5 +3511,1644 @@ export function persistAssessmentResultsAndComplete(input: {
     transcript: input.transcript,
     tokenUsage: input.tokenUsage,
     energy,
+    scoringConfigVersionNumber: input.scoringConfigVersionNumber,
+  };
+}
+
+// ============================================================================
+// RANK SYSTEM, MANUAL UPGRADE & LEADERBOARD (Real Database Persistence)
+// ============================================================================
+
+export interface RankOverviewPayload {
+  readiness: RankReadinessSnapshot;
+  leaderboard: LeaderboardEntry[];
+  currentUserPosition: number | null;
+}
+
+export type RankUpgradeResult =
+  | {
+      ok: true;
+      fromRank: RankId;
+      toRank: RankId;
+      overview: RankOverviewPayload;
+    }
+  | {
+      ok: false;
+      code:
+        | "USER_NOT_FOUND"
+        | "MAX_RANK"
+        | "REQUIREMENTS_NOT_MET"
+        | "ALREADY_UPGRADED";
+      error: string;
+      overview?: RankOverviewPayload;
+    };
+
+/**
+ * Queries real users ordered by total EXP across all three Learning Maps,
+ * with deterministic tie-breaking (totalExp DESC, rankLevel DESC, currentStreak DESC, createdAt ASC, id ASC).
+ */
+export function getRankLeaderboard(
+  currentUserId: string,
+  limit = 50
+): LeaderboardEntry[] {
+  const db = getDb();
+  const safeLimit = Math.max(1, Math.min(100, Math.round(limit)));
+
+  const rows = db
+    .prepare(
+      `SELECT
+         u.id,
+         u.username,
+         u.display_name,
+         u.avatar_url,
+         u.current_streak,
+         u.created_at,
+         COALESCE(up.current_level, u.skill_level, 'Beginner') AS rank_id,
+         COALESCE(up.xp_understanding, 0) AS xp_understanding,
+         COALESCE(up.xp_analyzing, 0) AS xp_analyzing,
+         COALESCE(up.xp_speaking, 0) AS xp_speaking
+       FROM users u
+       LEFT JOIN user_progress up ON up.user_id = u.id
+       WHERE u.role = 'user' OR u.id = ?`
+    )
+    .all(currentUserId) as Record<string, unknown>[];
+
+  const mapped = rows.map((row) => {
+    const rankCfg = getRankConfig(String(row.rank_id || "Beginner"));
+    const upXp = Math.max(0, Number(row.xp_understanding || 0));
+    const apXp = Math.max(0, Number(row.xp_analyzing || 0));
+    const spXp = Math.max(0, Number(row.xp_speaking || 0));
+    const totalExp = upXp + apXp + spXp;
+
+    return {
+      userId: String(row.id),
+      username: String(row.username || ""),
+      displayName: String(row.display_name || row.username || "Learner"),
+      avatarUrl: String(row.avatar_url || "/images/scrolio-mascot.png"),
+      rankId: rankCfg.id,
+      rankLevel: rankCfg.level,
+      totalExp,
+      currentStreak: Number(row.current_streak || 0),
+      createdAt: String(row.created_at || ""),
+      isCurrentUser: String(row.id) === currentUserId,
+    };
+  });
+
+  mapped.sort((a, b) => {
+    if (b.totalExp !== a.totalExp) return b.totalExp - a.totalExp;
+    if (b.rankLevel !== a.rankLevel) return b.rankLevel - a.rankLevel;
+    if (b.currentStreak !== a.currentStreak)
+      return b.currentStreak - a.currentStreak;
+    if (a.createdAt !== b.createdAt)
+      return a.createdAt.localeCompare(b.createdAt);
+    return a.userId.localeCompare(b.userId);
+  });
+
+  return mapped.slice(0, safeLimit).map((item, idx) => ({
+    position: idx + 1,
+    userId: item.userId,
+    username: item.username,
+    displayName: item.displayName,
+    avatarUrl: item.avatarUrl,
+    rankId: item.rankId,
+    rankLevel: item.rankLevel,
+    totalExp: item.totalExp,
+    isCurrentUser: item.isCurrentUser,
+  }));
+}
+
+export function getRankOverviewForUser(userId: string): RankOverviewPayload {
+  const db = getDb();
+  ensureUserProgress(db, userId);
+
+  const progRow = db
+    .prepare("SELECT * FROM user_progress WHERE user_id = ? LIMIT 1")
+    .get(userId) as Record<string, unknown> | undefined;
+
+  const currentLevel = String(progRow?.current_level || "Beginner") as RankId;
+  const xpByMap: Record<LearningMapId, number> = {
+    "understanding-problems": Number(progRow?.xp_understanding || 0),
+    "analyzing-perspectives": Number(progRow?.xp_analyzing || 0),
+    speaking: Number(progRow?.xp_speaking || 0),
+  };
+
+  const readiness = computeRankReadiness(currentLevel, xpByMap);
+  const leaderboard = getRankLeaderboard(userId, 50);
+  const selfEntry = leaderboard.find((e) => e.isCurrentUser) || null;
+
+  return {
+    readiness,
+    leaderboard,
+    currentUserPosition: selfEntry ? selfEntry.position : null,
+  };
+}
+
+/**
+ * Atomic, tamper-proof backend Rank Upgrade:
+ * - Runs inside BEGIN IMMEDIATE lock to eliminate race conditions and double-clicks.
+ * - Verifies all 3 Learning Maps independently reach the SINGLE next Rank's minimum XP.
+ * - Never advances more than 1 Rank tier per upgrade.
+ * - Protected by UNIQUE(user_id, from_rank, to_rank) audit log so duplicate upgrades cannot happen.
+ */
+export function upgradeUserRank(userId: string): RankUpgradeResult {
+  const db = getDb();
+  const userExists = db
+    .prepare("SELECT id FROM users WHERE id = ? LIMIT 1")
+    .get(userId) as { id: string } | undefined;
+
+  if (!userExists) {
+    return {
+      ok: false,
+      code: "USER_NOT_FOUND",
+      error: "Akun pengguna tidak ditemukan.",
+    };
+  }
+
+  ensureUserProgress(db, userId);
+
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const progRow = db
+      .prepare("SELECT * FROM user_progress WHERE user_id = ? LIMIT 1")
+      .get(userId) as Record<string, unknown> | undefined;
+
+    if (!progRow) {
+      db.exec("ROLLBACK");
+      return {
+        ok: false,
+        code: "USER_NOT_FOUND",
+        error: "Data progres pengguna tidak ditemukan.",
+      };
+    }
+
+    const currentRank = getRankConfig(
+      String(progRow.current_level || "Beginner")
+    );
+    const nextRank = getNextRankConfig(currentRank.id);
+
+    if (!nextRank) {
+      db.exec("COMMIT");
+      return {
+        ok: false,
+        code: "MAX_RANK",
+        error: "Kamu sudah mencapai Rank tertinggi (Expert).",
+        overview: getRankOverviewForUser(userId),
+      };
+    }
+
+    const xpUnderstanding = Math.max(0, Number(progRow.xp_understanding || 0));
+    const xpAnalyzing = Math.max(0, Number(progRow.xp_analyzing || 0));
+    const xpSpeaking = Math.max(0, Number(progRow.xp_speaking || 0));
+
+    const readiness = computeRankReadiness(currentRank.id, {
+      "understanding-problems": xpUnderstanding,
+      "analyzing-perspectives": xpAnalyzing,
+      speaking: xpSpeaking,
+    });
+
+    if (!readiness.canUpgradeRank) {
+      db.exec("COMMIT");
+      return {
+        ok: false,
+        code: "REQUIREMENTS_NOT_MET",
+        error: `Setiap Learning Map membutuhkan minimal ${nextRank.minXpPerMap} XP untuk naik ke ${nextRank.name}.`,
+        overview: getRankOverviewForUser(userId),
+      };
+    }
+
+    const alreadyLogged = db
+      .prepare(
+        `SELECT id FROM rank_upgrade_history
+         WHERE user_id = ? AND from_rank = ? AND to_rank = ?
+         LIMIT 1`
+      )
+      .get(userId, currentRank.id, nextRank.id) as { id: string } | undefined;
+
+    if (alreadyLogged) {
+      db.exec("COMMIT");
+      return {
+        ok: false,
+        code: "ALREADY_UPGRADED",
+        error: `Rank ${nextRank.name} sudah pernah dibuka.`,
+        overview: getRankOverviewForUser(userId),
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+
+    db.prepare(
+      `UPDATE user_progress
+       SET current_level = ?, updated_at = ?
+       WHERE user_id = ?`
+    ).run(nextRank.id, nowIso, userId);
+
+    db.prepare(
+      `INSERT INTO rank_upgrade_history (
+        id, user_id, from_rank, to_rank,
+        xp_understanding, xp_analyzing, xp_speaking, upgraded_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      `rup_${crypto.randomUUID().slice(0, 12)}`,
+      userId,
+      currentRank.id,
+      nextRank.id,
+      xpUnderstanding,
+      xpAnalyzing,
+      xpSpeaking,
+      nowIso
+    );
+
+    db.exec("COMMIT");
+
+    return {
+      ok: true,
+      fromRank: currentRank.id,
+      toRank: nextRank.id,
+      overview: getRankOverviewForUser(userId),
+    };
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
+
+// ============================================================================
+// VERSIONED SCORING CONFIGURATION (Single Source of Truth: AI + How to Play)
+// ============================================================================
+
+function mapScoringConfigRow(
+  row: Record<string, unknown>
+): ScoringConfigurationRecord {
+  const fallback = buildDefaultScoringConfiguration();
+  const parsed = safeParseJson<ScoringConfigurationPayload>(
+    row.config_json,
+    fallback
+  );
+  const statusRaw = String(row.status || "draft");
+  const status: ScoringConfigStatus =
+    statusRaw === "published"
+      ? "published"
+      : statusRaw === "archived"
+      ? "archived"
+      : "draft";
+
+  return {
+    id: String(row.id),
+    versionNumber: Number(row.version_number || 1),
+    status,
+    notes: String(row.notes || ""),
+    config: parsed?.categories ? parsed : fallback,
+    createdBy: row.created_by ? String(row.created_by) : null,
+    publishedBy: row.published_by ? String(row.published_by) : null,
+    createdAt: String(row.created_at || new Date().toISOString()),
+    updatedAt: String(row.updated_at || new Date().toISOString()),
+    publishedAt: row.published_at ? String(row.published_at) : null,
+  };
+}
+
+function ensurePublishedScoringConfig(
+  db: DatabaseSync
+): ScoringConfigurationRecord {
+  const existing = db
+    .prepare(
+      `SELECT * FROM scoring_configuration_versions
+       WHERE status = 'published'
+       ORDER BY version_number DESC
+       LIMIT 1`
+    )
+    .get() as Record<string, unknown> | undefined;
+
+  if (existing) {
+    return mapScoringConfigRow(existing);
+  }
+
+  const nowIso = new Date().toISOString();
+  const id = "scfg_v1_default";
+  const defaultConfig = buildDefaultScoringConfiguration();
+
+  db.prepare(
+    `INSERT OR IGNORE INTO scoring_configuration_versions (
+      id, version_number, status, config_json, notes,
+      created_by, published_by, created_at, updated_at, published_at
+    ) VALUES (?, 1, 'published', ?, ?, 'system', 'system', ?, ?, ?)`
+  ).run(
+    id,
+    JSON.stringify(defaultConfig),
+    "Konfigurasi standar awal Scrolio (3 kategori, bobot 100%).",
+    nowIso,
+    nowIso,
+    nowIso
+  );
+
+  const row = db
+    .prepare(
+      `SELECT * FROM scoring_configuration_versions
+       WHERE status = 'published'
+       ORDER BY version_number DESC
+       LIMIT 1`
+    )
+    .get() as Record<string, unknown>;
+
+  return mapScoringConfigRow(row);
+}
+
+/**
+ * Returns the SINGLE authoritative PUBLISHED Scoring Configuration.
+ * Drafts are NEVER returned here. Consumed by both AI Evaluation and How to Play.
+ */
+export function getPublishedScoringConfig(): ScoringConfigurationRecord {
+  const db = getDb();
+  return ensurePublishedScoringConfig(db);
+}
+
+export function getScoringConfigById(
+  versionId: string
+): ScoringConfigurationRecord | null {
+  const db = getDb();
+  const row = db
+    .prepare(
+      "SELECT * FROM scoring_configuration_versions WHERE id = ? LIMIT 1"
+    )
+    .get(versionId) as Record<string, unknown> | undefined;
+  return row ? mapScoringConfigRow(row) : null;
+}
+
+export function getAdminScoringConfigState(): {
+  published: ScoringConfigurationRecord;
+  draft: ScoringConfigurationRecord | null;
+  history: ScoringConfigurationRecord[];
+} {
+  const db = getDb();
+  const published = ensurePublishedScoringConfig(db);
+
+  const draftRow = db
+    .prepare(
+      `SELECT * FROM scoring_configuration_versions
+       WHERE status = 'draft'
+       ORDER BY updated_at DESC
+       LIMIT 1`
+    )
+    .get() as Record<string, unknown> | undefined;
+
+  const historyRows = db
+    .prepare(
+      `SELECT * FROM scoring_configuration_versions
+       WHERE status IN ('published', 'archived')
+       ORDER BY version_number DESC
+       LIMIT 20`
+    )
+    .all() as Record<string, unknown>[];
+
+  return {
+    published,
+    draft: draftRow ? mapScoringConfigRow(draftRow) : null,
+    history: historyRows.map(mapScoringConfigRow),
+  };
+}
+
+/**
+ * Saves an admin draft without modifying the active published version.
+ * Live AI and regular users on /how-to-play remain unaffected until publishScoringConfig().
+ */
+export function saveScoringConfigDraft(input: {
+  config: ScoringConfigurationPayload;
+  notes?: string;
+  adminUserId: string;
+}): ScoringConfigurationRecord {
+  const db = getDb();
+  ensurePublishedScoringConfig(db);
+  const nowIso = new Date().toISOString();
+
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const existingDraft = db
+      .prepare(
+        `SELECT * FROM scoring_configuration_versions
+         WHERE status = 'draft'
+         ORDER BY updated_at DESC
+         LIMIT 1`
+      )
+      .get() as Record<string, unknown> | undefined;
+
+    if (existingDraft) {
+      db.prepare(
+        `UPDATE scoring_configuration_versions
+         SET config_json = ?, notes = ?, updated_at = ?
+         WHERE id = ?`
+      ).run(
+        JSON.stringify(input.config),
+        (input.notes || "").trim(),
+        nowIso,
+        String(existingDraft.id)
+      );
+      const updated = db
+        .prepare("SELECT * FROM scoring_configuration_versions WHERE id = ?")
+        .get(String(existingDraft.id)) as Record<string, unknown>;
+      db.exec("COMMIT");
+      return mapScoringConfigRow(updated);
+    }
+
+    const maxRow = db
+      .prepare(
+        "SELECT COALESCE(MAX(version_number), 0) AS max_ver FROM scoring_configuration_versions"
+      )
+      .get() as { max_ver: number };
+    const nextVersion = Number(maxRow?.max_ver || 0) + 1;
+    const draftId = `scfg_draft_${crypto.randomUUID().slice(0, 10)}`;
+
+    db.prepare(
+      `INSERT INTO scoring_configuration_versions (
+        id, version_number, status, config_json, notes,
+        created_by, published_by, created_at, updated_at, published_at
+      ) VALUES (?, ?, 'draft', ?, ?, ?, NULL, ?, ?, NULL)`
+    ).run(
+      draftId,
+      nextVersion,
+      JSON.stringify(input.config),
+      (input.notes || "").trim(),
+      input.adminUserId,
+      nowIso,
+      nowIso
+    );
+
+    const inserted = db
+      .prepare("SELECT * FROM scoring_configuration_versions WHERE id = ?")
+      .get(draftId) as Record<string, unknown>;
+    db.exec("COMMIT");
+    return mapScoringConfigRow(inserted);
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
+
+/**
+ * Atomically publishes a validated Scoring Configuration as a NEW immutable version:
+ * - Archives previous published version(s) so past challenge results retain exact historical reference.
+ * - Cleans up active draft by promoting it or creating the new published version.
+ * - Never mutates past assessment_results.
+ */
+export function publishScoringConfig(input: {
+  config: ScoringConfigurationPayload;
+  notes?: string;
+  adminUserId: string;
+}): ScoringConfigurationRecord {
+  const db = getDb();
+  ensurePublishedScoringConfig(db);
+  const nowIso = new Date().toISOString();
+
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const maxPublishedRow = db
+      .prepare(
+        `SELECT COALESCE(MAX(version_number), 0) AS max_ver
+         FROM scoring_configuration_versions
+         WHERE status IN ('published', 'archived')`
+      )
+      .get() as { max_ver: number };
+    const nextVersion = Number(maxPublishedRow?.max_ver || 0) + 1;
+
+    // Archive currently published version(s) without modifying their config_json
+    db.prepare(
+      `UPDATE scoring_configuration_versions
+       SET status = 'archived', updated_at = ?
+       WHERE status = 'published'`
+    ).run(nowIso);
+
+    // Delete pending draft rows so admin starts clean after publishing
+    db.prepare(
+      `DELETE FROM scoring_configuration_versions WHERE status = 'draft'`
+    ).run();
+
+    const newId = `scfg_v${nextVersion}_${crypto.randomUUID().slice(0, 8)}`;
+    db.prepare(
+      `INSERT INTO scoring_configuration_versions (
+        id, version_number, status, config_json, notes,
+        created_by, published_by, created_at, updated_at, published_at
+      ) VALUES (?, ?, 'published', ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      newId,
+      nextVersion,
+      JSON.stringify(input.config),
+      (input.notes || `Publikasi versi ${nextVersion}`).trim(),
+      input.adminUserId,
+      input.adminUserId,
+      nowIso,
+      nowIso,
+      nowIso
+    );
+
+    const published = db
+      .prepare("SELECT * FROM scoring_configuration_versions WHERE id = ?")
+      .get(newId) as Record<string, unknown>;
+    db.exec("COMMIT");
+    return mapScoringConfigRow(published);
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
+
+// ============================================================================
+// DAILY QUEST SYSTEM (XP for All + 24h Server Reset in Asia/Jakarta)
+// ============================================================================
+
+function mapDailyQuestTemplateRow(
+  row: Record<string, unknown>
+): DailyQuestTemplate {
+  const statusRaw = String(row.status || "draft");
+  const status: QuestTemplateStatus =
+    statusRaw === "published"
+      ? "published"
+      : statusRaw === "disabled"
+      ? "disabled"
+      : "draft";
+
+  const accentRaw = String(row.accent || "indigo");
+  const accent: QuestAccentColor =
+    accentRaw === "coral" || accentRaw === "yellow" || accentRaw === "mint"
+      ? accentRaw
+      : "indigo";
+
+  return {
+    id: String(row.id),
+    title: String(row.title),
+    description: String(row.description),
+    activityType: (String(row.activity_type || "complete_challenges") as QuestActivityType),
+    targetCount: Math.max(1, Number(row.target_count || 1)),
+    rewardXpPerMap: Math.max(1, Number(row.reward_xp_per_map || 30)),
+    accent,
+    sortOrder: Number(row.sort_order || 1),
+    status,
+    startDate: row.start_date ? String(row.start_date) : null,
+    endDate: row.end_date ? String(row.end_date) : null,
+    createdAt: String(row.created_at || new Date().toISOString()),
+    updatedAt: String(row.updated_at || new Date().toISOString()),
+  };
+}
+
+function mapUserDailyQuestRow(
+  row: Record<string, unknown>
+): UserDailyQuestStatus {
+  const target = Math.max(1, Number(row.target_count_snapshot || 1));
+  const progress = Math.max(0, Math.min(target, Number(row.progress_count || 0)));
+  const rewardXpPerMap = Math.max(1, Number(row.reward_xp_per_map_snapshot || 30));
+  const statusRaw = String(row.status || "not_started");
+  const status: UserQuestProgressState =
+    statusRaw === "completed"
+      ? "completed"
+      : statusRaw === "in_progress"
+      ? "in_progress"
+      : "not_started";
+  const accentRaw = String(row.accent_snapshot || "indigo");
+  const accent: QuestAccentColor =
+    accentRaw === "coral" || accentRaw === "yellow" || accentRaw === "mint"
+      ? accentRaw
+      : "indigo";
+
+  const targetMapRaw = row.target_map_snapshot
+    ? String(row.target_map_snapshot)
+    : null;
+  const targetMap: LearningMapId | null =
+    targetMapRaw === "understanding-problems" ||
+    targetMapRaw === "analyzing-perspectives" ||
+    targetMapRaw === "speaking"
+      ? targetMapRaw
+      : null;
+
+  return {
+    questId: String(row.quest_id),
+    periodKey: String(row.period_key),
+    title: String(row.title_snapshot),
+    description: String(row.description_snapshot),
+    activityType: String(
+      row.activity_type_snapshot || "complete_challenges"
+    ) as QuestActivityType,
+    targetMap,
+    targetCount: target,
+    currentProgress: progress,
+    rewardXpPerMap,
+    totalRewardXp: getTotalXpForAllReward(rewardXpPerMap),
+    accent,
+    sortOrder: Number(row.sort_order_snapshot || 1),
+    status,
+    rewardGranted: Boolean(row.reward_granted),
+    rewardIdempotencyKey: row.reward_idempotency_key
+      ? String(row.reward_idempotency_key)
+      : null,
+    completedAt: row.completed_at ? String(row.completed_at) : null,
+    rewardGrantedAt: row.reward_granted_at
+      ? String(row.reward_granted_at)
+      : null,
+  };
+}
+
+function ensureDefaultDailyQuestTemplates(db: DatabaseSync): void {
+  const countRow = db
+    .prepare("SELECT COUNT(*) AS cnt FROM daily_quest_templates")
+    .get() as { cnt: number };
+  if (Number(countRow?.cnt || 0) > 0) return;
+
+  const nowIso = new Date().toISOString();
+  const insert = db.prepare(
+    `INSERT OR IGNORE INTO daily_quest_templates (
+      id, title, description, activity_type, target_count, reward_xp_per_map,
+      accent, sort_order, status, start_date, end_date, created_by, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'system', ?, ?)`
+  );
+
+  for (const tpl of DEFAULT_DAILY_QUEST_TEMPLATES) {
+    insert.run(
+      tpl.id,
+      tpl.title,
+      tpl.description,
+      tpl.activityType,
+      tpl.targetCount,
+      tpl.rewardXpPerMap,
+      tpl.accent,
+      tpl.sortOrder,
+      tpl.status,
+      tpl.startDate,
+      tpl.endDate,
+      nowIso,
+      nowIso
+    );
+  }
+}
+
+function readDailyQuestSettingsFromDb(db: DatabaseSync): DailyQuestSettings {
+  const row = db
+    .prepare(
+      "SELECT value, updated_at FROM app_settings WHERE key = 'daily_quest_settings' LIMIT 1"
+    )
+    .get() as { value: string; updated_at: string } | undefined;
+
+  if (!row) {
+    return {
+      timezone: DEFAULT_DAILY_QUEST_TIMEZONE,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+  const parsed = safeParseJson<Partial<DailyQuestSettings>>(row.value, {});
+  const tz =
+    parsed.timezone && isValidTimeZone(parsed.timezone)
+      ? parsed.timezone
+      : DEFAULT_DAILY_QUEST_TIMEZONE;
+
+  return {
+    timezone: tz,
+    updatedAt: String(row.updated_at || new Date().toISOString()),
+  };
+}
+
+export function getDailyQuestSettings(): DailyQuestSettings {
+  const db = getDb();
+  return readDailyQuestSettingsFromDb(db);
+}
+
+export function updateDailyQuestSettings(input: {
+  timezone: string;
+}): DailyQuestSettings {
+  const db = getDb();
+  const tz = isValidTimeZone(input.timezone)
+    ? input.timezone
+    : DEFAULT_DAILY_QUEST_TIMEZONE;
+  const nowIso = new Date().toISOString();
+  const payload = { timezone: tz };
+
+  db.prepare(
+    `INSERT INTO app_settings (key, value, updated_at)
+     VALUES ('daily_quest_settings', ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+  ).run(JSON.stringify(payload), nowIso);
+
+  return { timezone: tz, updatedAt: nowIso };
+}
+
+export function listAdminDailyQuestTemplates(): DailyQuestTemplate[] {
+  const db = getDb();
+  ensureDefaultDailyQuestTemplates(db);
+  const rows = db
+    .prepare(
+      `SELECT * FROM daily_quest_templates
+       ORDER BY sort_order ASC, created_at ASC`
+    )
+    .all() as Record<string, unknown>[];
+  return rows.map(mapDailyQuestTemplateRow);
+}
+
+export function createDailyQuestTemplate(input: {
+  title: string;
+  description: string;
+  activityType: QuestActivityType;
+  targetCount: number;
+  rewardXpPerMap: number;
+  accent: QuestAccentColor;
+  sortOrder?: number;
+  status: QuestTemplateStatus;
+  startDate?: string | null;
+  endDate?: string | null;
+  adminUserId: string;
+}): DailyQuestTemplate {
+  const db = getDb();
+  ensureDefaultDailyQuestTemplates(db);
+  const nowIso = new Date().toISOString();
+
+  const maxSortRow = db
+    .prepare("SELECT COALESCE(MAX(sort_order), 0) AS max_sort FROM daily_quest_templates")
+    .get() as { max_sort: number };
+  const sortOrder = input.sortOrder ?? Number(maxSortRow?.max_sort || 0) + 1;
+  const id = `dq_${crypto.randomUUID().slice(0, 10)}`;
+
+  db.prepare(
+    `INSERT INTO daily_quest_templates (
+      id, title, description, activity_type, target_count, reward_xp_per_map,
+      accent, sort_order, status, start_date, end_date, created_by, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    input.title.trim(),
+    input.description.trim(),
+    input.activityType,
+    input.targetCount,
+    input.rewardXpPerMap,
+    input.accent,
+    sortOrder,
+    input.status,
+    input.startDate || null,
+    input.endDate || null,
+    input.adminUserId,
+    nowIso,
+    nowIso
+  );
+
+  const row = db
+    .prepare("SELECT * FROM daily_quest_templates WHERE id = ?")
+    .get(id) as Record<string, unknown>;
+  return mapDailyQuestTemplateRow(row);
+}
+
+export function updateDailyQuestTemplate(
+  id: string,
+  patch: Partial<{
+    title: string;
+    description: string;
+    activityType: QuestActivityType;
+    targetCount: number;
+    rewardXpPerMap: number;
+    accent: QuestAccentColor;
+    sortOrder: number;
+    status: QuestTemplateStatus;
+    startDate: string | null;
+    endDate: string | null;
+  }>
+): DailyQuestTemplate | null {
+  const db = getDb();
+  ensureDefaultDailyQuestTemplates(db);
+
+  const existing = db
+    .prepare("SELECT * FROM daily_quest_templates WHERE id = ? LIMIT 1")
+    .get(id) as Record<string, unknown> | undefined;
+  if (!existing) return null;
+
+  const current = mapDailyQuestTemplateRow(existing);
+  const nowIso = new Date().toISOString();
+
+  // Note: updating template NEVER mutates existing daily_quest_user_progress snapshots
+  // so in-progress user quests for today remain safely protected.
+  db.prepare(
+    `UPDATE daily_quest_templates
+     SET title = ?,
+         description = ?,
+         activity_type = ?,
+         target_count = ?,
+         reward_xp_per_map = ?,
+         accent = ?,
+         sort_order = ?,
+         status = ?,
+         start_date = ?,
+         end_date = ?,
+         updated_at = ?
+     WHERE id = ?`
+  ).run(
+    patch.title !== undefined ? patch.title.trim() : current.title,
+    patch.description !== undefined
+      ? patch.description.trim()
+      : current.description,
+    patch.activityType ?? current.activityType,
+    patch.targetCount ?? current.targetCount,
+    patch.rewardXpPerMap ?? current.rewardXpPerMap,
+    patch.accent ?? current.accent,
+    patch.sortOrder ?? current.sortOrder,
+    patch.status ?? current.status,
+    patch.startDate !== undefined ? patch.startDate : current.startDate,
+    patch.endDate !== undefined ? patch.endDate : current.endDate,
+    nowIso,
+    id
+  );
+
+  const updated = db
+    .prepare("SELECT * FROM daily_quest_templates WHERE id = ?")
+    .get(id) as Record<string, unknown>;
+  return mapDailyQuestTemplateRow(updated);
+}
+
+export function deleteDailyQuestTemplate(id: string): boolean {
+  const db = getDb();
+  const res = db
+    .prepare("DELETE FROM daily_quest_templates WHERE id = ?")
+    .run(id);
+  return Number(res.changes || 0) > 0;
+}
+
+export function reorderDailyQuestTemplates(
+  orderedIds: string[]
+): DailyQuestTemplate[] {
+  const db = getDb();
+  const nowIso = new Date().toISOString();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const stmt = db.prepare(
+      "UPDATE daily_quest_templates SET sort_order = ?, updated_at = ? WHERE id = ?"
+    );
+    orderedIds.forEach((id, idx) => {
+      stmt.run(idx + 1, nowIso, id);
+    });
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+  return listAdminDailyQuestTemplates();
+}
+
+/**
+ * Ensures snapshot rows exist in `daily_quest_user_progress` for all active published
+ * templates for (userId, periodKey). Existing snapshots are NEVER overwritten mid-period!
+ */
+function ensureUserDailyQuestSnapshotsForPeriod(
+  db: DatabaseSync,
+  userId: string,
+  periodKey: string,
+  timezone: string,
+  nowIso: string
+): void {
+  ensureDefaultDailyQuestTemplates(db);
+
+  const templateRows = db
+    .prepare(
+      `SELECT * FROM daily_quest_templates
+       WHERE status = 'published'
+       ORDER BY sort_order ASC, created_at ASC`
+    )
+    .all() as Record<string, unknown>[];
+
+  const activeTemplates = templateRows
+    .map(mapDailyQuestTemplateRow)
+    .filter((tpl) => isTemplateActiveForPeriod(tpl, periodKey));
+
+  const insertSnapshot = db.prepare(
+    `INSERT OR IGNORE INTO daily_quest_user_progress (
+      id, user_id, quest_id, period_key, timezone,
+      title_snapshot, description_snapshot, activity_type_snapshot,
+      target_map_snapshot, target_count_snapshot, reward_xp_per_map_snapshot, accent_snapshot,
+      sort_order_snapshot, progress_count, status, reward_granted,
+      created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'not_started', 0, ?, ?)`
+  );
+
+  for (const tpl of activeTemplates) {
+    let snapTitle = tpl.title;
+    let snapDesc = tpl.description;
+    let snapTarget = tpl.targetCount;
+    let snapMap: LearningMapId | null = null;
+
+    if (tpl.activityType === "earn_random_map_xp") {
+      const rolled = rollRandomMapXpQuest(
+        `${userId}:${periodKey}:${tpl.id}`,
+        tpl.targetCount
+      );
+      snapTitle = rolled.title;
+      snapDesc = rolled.description;
+      snapTarget = rolled.targetXp;
+      snapMap = rolled.targetMap;
+    }
+
+    insertSnapshot.run(
+      `dqp_${crypto.randomUUID().slice(0, 12)}`,
+      userId,
+      tpl.id,
+      periodKey,
+      timezone,
+      snapTitle,
+      snapDesc,
+      tpl.activityType,
+      snapMap,
+      snapTarget,
+      tpl.rewardXpPerMap,
+      tpl.accent,
+      tpl.sortOrder,
+      nowIso,
+      nowIso
+    );
+  }
+}
+
+/**
+ * Returns authoritative Daily Quests for the current server daily period (00:00 WIB reset).
+ * Safe against device clock differences, midnight transitions, and multi-device sessions.
+ */
+export function getUserDailyQuestsForPeriod(
+  userId: string,
+  nowDate: Date = new Date()
+): DailyQuestPeriodPayload {
+  const db = getDb();
+  const settings = readDailyQuestSettingsFromDb(db);
+  const period = getDailyPeriodInfo(nowDate, settings.timezone);
+
+  if (!userId || userId === "guest") {
+    ensureDefaultDailyQuestTemplates(db);
+    const templates = (
+      db
+        .prepare(
+          `SELECT * FROM daily_quest_templates
+           WHERE status = 'published'
+           ORDER BY sort_order ASC, created_at ASC`
+        )
+        .all() as Record<string, unknown>[]
+    )
+      .map(mapDailyQuestTemplateRow)
+      .filter((tpl) => isTemplateActiveForPeriod(tpl, period.periodKey));
+
+    return {
+      periodKey: period.periodKey,
+      timezone: period.timezone,
+      serverTime: period.serverTime,
+      nextResetAt: period.nextResetAt,
+      secondsUntilReset: period.secondsUntilReset,
+      quests: templates.map((tpl) => {
+        if (tpl.activityType === "earn_random_map_xp") {
+          const rolled = rollRandomMapXpQuest(
+            `guest:${period.periodKey}:${tpl.id}`,
+            tpl.targetCount
+          );
+          return {
+            questId: tpl.id,
+            periodKey: period.periodKey,
+            title: rolled.title,
+            description: rolled.description,
+            activityType: tpl.activityType,
+            targetMap: rolled.targetMap,
+            targetCount: rolled.targetXp,
+            currentProgress: 0,
+            rewardXpPerMap: tpl.rewardXpPerMap,
+            totalRewardXp: getTotalXpForAllReward(tpl.rewardXpPerMap),
+            accent: tpl.accent,
+            sortOrder: tpl.sortOrder,
+            status: "not_started",
+            rewardGranted: false,
+            rewardIdempotencyKey: null,
+            completedAt: null,
+            rewardGrantedAt: null,
+          };
+        }
+        return {
+          questId: tpl.id,
+          periodKey: period.periodKey,
+          title: tpl.title,
+          description: tpl.description,
+          activityType: tpl.activityType,
+          targetMap: null,
+          targetCount: tpl.targetCount,
+          currentProgress: 0,
+          rewardXpPerMap: tpl.rewardXpPerMap,
+          totalRewardXp: getTotalXpForAllReward(tpl.rewardXpPerMap),
+          accent: tpl.accent,
+          sortOrder: tpl.sortOrder,
+          status: "not_started",
+          rewardGranted: false,
+          rewardIdempotencyKey: null,
+          completedAt: null,
+          rewardGrantedAt: null,
+        };
+      }),
+    };
+  }
+
+  ensureUserDailyQuestSnapshotsForPeriod(
+    db,
+    userId,
+    period.periodKey,
+    period.timezone,
+    period.serverTime
+  );
+
+  const rows = db
+    .prepare(
+      `SELECT * FROM daily_quest_user_progress
+       WHERE user_id = ? AND period_key = ?
+       ORDER BY sort_order_snapshot ASC, created_at ASC`
+    )
+    .all(userId, period.periodKey) as Record<string, unknown>[];
+
+  return {
+    periodKey: period.periodKey,
+    timezone: period.timezone,
+    serverTime: period.serverTime,
+    nextResetAt: period.nextResetAt,
+    secondsUntilReset: period.secondsUntilReset,
+    quests: rows.map(mapUserDailyQuestRow),
+  };
+}
+
+/**
+ * Executed INSIDE `completeChallengeAndAwardXp`'s BEGIN IMMEDIATE transaction.
+ * - Supports both `complete_challenges` (+1 per unique challenge) and `earn_random_map_xp` (+earned XP on rolled map).
+ * - Deduplicates each unique `challenge_id` AT MOST ONCE per (user, quest, period_key).
+ * - Marks quest `status = 'completed'` when target is reached so the user can claim XP via the Claim button!
+ */
+function advanceDailyQuestsForChallengeCompletionTx(
+  db: DatabaseSync,
+  input: {
+    userId: string;
+    challengeId: string;
+    historyId: string;
+    xpEarnedByMap: Record<LearningMapId, number>;
+    completedAtIso: string;
+  }
+): void {
+  const settings = readDailyQuestSettingsFromDb(db);
+  const completedDate = new Date(input.completedAtIso);
+  const period = getDailyPeriodInfo(
+    Number.isFinite(completedDate.getTime()) ? completedDate : new Date(),
+    settings.timezone
+  );
+
+  ensureUserDailyQuestSnapshotsForPeriod(
+    db,
+    input.userId,
+    period.periodKey,
+    period.timezone,
+    input.completedAtIso
+  );
+
+  const activeRows = db
+    .prepare(
+      `SELECT * FROM daily_quest_user_progress
+       WHERE user_id = ? AND period_key = ?
+       ORDER BY sort_order_snapshot ASC`
+    )
+    .all(input.userId, period.periodKey) as Record<string, unknown>[];
+
+  for (const row of activeRows) {
+    const questId = String(row.quest_id);
+    const activityType = String(
+      row.activity_type_snapshot || "complete_challenges"
+    ) as QuestActivityType;
+    const target = Math.max(1, Number(row.target_count_snapshot || 1));
+
+    let delta = 1;
+    if (activityType === "earn_random_map_xp") {
+      const targetMapRaw = row.target_map_snapshot
+        ? String(row.target_map_snapshot)
+        : null;
+      const targetMap: LearningMapId | null =
+        targetMapRaw === "understanding-problems" ||
+        targetMapRaw === "analyzing-perspectives" ||
+        targetMapRaw === "speaking"
+          ? targetMapRaw
+          : null;
+      if (!targetMap) continue;
+      delta = Math.max(0, Math.round(input.xpEarnedByMap[targetMap] || 0));
+      if (delta <= 0) continue;
+    }
+
+    // Strictly deduplicate per (user, quest, period_key, challenge_id)
+    const eventRes = db
+      .prepare(
+        `INSERT OR IGNORE INTO daily_quest_progress_events (
+          id, user_id, quest_id, period_key, challenge_id, challenge_history_id, progress_delta, completed_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        `dqe_${crypto.randomUUID().slice(0, 12)}`,
+        input.userId,
+        questId,
+        period.periodKey,
+        input.challengeId,
+        input.historyId,
+        delta,
+        input.completedAtIso
+      );
+
+    if (Number(eventRes.changes || 0) === 0) {
+      continue;
+    }
+
+    const sumRow = db
+      .prepare(
+        `SELECT COALESCE(SUM(progress_delta), 0) AS total_delta
+         FROM daily_quest_progress_events
+         WHERE user_id = ? AND quest_id = ? AND period_key = ?`
+      )
+      .get(input.userId, questId, period.periodKey) as { total_delta: number };
+
+    const nextProgress = Math.min(target, Number(sumRow?.total_delta || 0));
+    const reachedTarget = nextProgress >= target;
+    const nextStatus: UserQuestProgressState = reachedTarget
+      ? "completed"
+      : nextProgress > 0
+      ? "in_progress"
+      : "not_started";
+
+    db.prepare(
+      `UPDATE daily_quest_user_progress
+       SET progress_count = ?,
+           status = ?,
+           completed_at = COALESCE(completed_at, ?),
+           updated_at = ?
+       WHERE user_id = ? AND quest_id = ? AND period_key = ?`
+    ).run(
+      nextProgress,
+      nextStatus,
+      reachedTarget ? input.completedAtIso : null,
+      input.completedAtIso,
+      input.userId,
+      questId,
+      period.periodKey
+    );
+  }
+}
+
+export type ClaimDailyQuestResult =
+  | {
+      ok: true;
+      grant: DailyQuestRewardGrant;
+      dailyQuests: DailyQuestPeriodPayload;
+    }
+  | {
+      ok: false;
+      code: "NOT_FOUND" | "NOT_COMPLETED" | "ALREADY_CLAIMED";
+      error: string;
+      dailyQuests?: DailyQuestPeriodPayload;
+    };
+
+/**
+ * Atomic, strictly idempotent manual Claim endpoint for Daily Quest XP for All:
+ * - Verifies quest is completed (`progress_count >= target_count_snapshot`) and not yet claimed.
+ * - Grants equal XP to ALL THREE Learning Maps in `user_progress`, `users.total_xp`, `learning_map_progress`,
+ *   `daily_quest_reward_transactions`, and `xp_transactions` (`source = 'daily_quest'`).
+ * - NEVER auto-upgrades Rank; prevents double claim via BEGIN IMMEDIATE + UNIQUE constraints.
+ */
+export function claimDailyQuestReward(input: {
+  userId: string;
+  questId: string;
+  periodKey?: string;
+  nowDate?: Date;
+}): ClaimDailyQuestResult {
+  const db = getDb();
+  ensureUserProgress(db, input.userId);
+  const nowDate = input.nowDate || new Date();
+  const settings = readDailyQuestSettingsFromDb(db);
+  const currentPeriod = getDailyPeriodInfo(nowDate, settings.timezone);
+  const periodKey = input.periodKey || currentPeriod.periodKey;
+  const nowIso = nowDate.toISOString();
+
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const row = db
+      .prepare(
+        `SELECT * FROM daily_quest_user_progress
+         WHERE user_id = ? AND quest_id = ? AND period_key = ?
+         LIMIT 1`
+      )
+      .get(input.userId, input.questId, periodKey) as
+      | Record<string, unknown>
+      | undefined;
+
+    if (!row) {
+      db.exec("COMMIT");
+      return {
+        ok: false,
+        code: "NOT_FOUND",
+        error: "Daily Quest tidak ditemukan untuk periode hari ini.",
+        dailyQuests: getUserDailyQuestsForPeriod(input.userId, nowDate),
+      };
+    }
+
+    const target = Math.max(1, Number(row.target_count_snapshot || 1));
+    const progress = Math.max(0, Number(row.progress_count || 0));
+    const alreadyGranted = Boolean(row.reward_granted);
+
+    if (alreadyGranted) {
+      db.exec("COMMIT");
+      return {
+        ok: false,
+        code: "ALREADY_CLAIMED",
+        error: "Reward Daily Quest ini sudah diklaim.",
+        dailyQuests: getUserDailyQuestsForPeriod(input.userId, nowDate),
+      };
+    }
+
+    if (String(row.status) !== "completed" || progress < target) {
+      db.exec("COMMIT");
+      return {
+        ok: false,
+        code: "NOT_COMPLETED",
+        error: "Selesaikan target Daily Quest terlebih dahulu sebelum klaim EXP.",
+        dailyQuests: getUserDailyQuestsForPeriod(input.userId, nowDate),
+      };
+    }
+
+    const rewardPerMap = Math.max(
+      1,
+      Number(row.reward_xp_per_map_snapshot || 30)
+    );
+    const idempotencyKey = `dq_reward:${input.userId}:${periodKey}:${input.questId}`;
+    const xpByMap = buildEqualXpForAllDistribution(rewardPerMap);
+    const totalRewardXp = getTotalXpForAllReward(rewardPerMap);
+
+    const rewardInsert = db
+      .prepare(
+        `INSERT OR IGNORE INTO daily_quest_reward_transactions (
+          id, user_id, quest_id, period_key, idempotency_key,
+          xp_understanding, xp_analyzing, xp_speaking, total_xp, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        `dqr_${crypto.randomUUID().slice(0, 12)}`,
+        input.userId,
+        input.questId,
+        periodKey,
+        idempotencyKey,
+        xpByMap["understanding-problems"],
+        xpByMap["analyzing-perspectives"],
+        xpByMap.speaking,
+        totalRewardXp,
+        nowIso
+      );
+
+    if (Number(rewardInsert.changes || 0) !== 1) {
+      db.exec("COMMIT");
+      return {
+        ok: false,
+        code: "ALREADY_CLAIMED",
+        error: "Reward Daily Quest ini sudah diklaim.",
+        dailyQuests: getUserDailyQuestsForPeriod(input.userId, nowDate),
+      };
+    }
+
+    db.prepare(
+      `UPDATE daily_quest_user_progress
+       SET reward_granted = 1,
+           reward_idempotency_key = ?,
+           reward_granted_at = ?,
+           updated_at = ?
+       WHERE user_id = ? AND quest_id = ? AND period_key = ?`
+    ).run(
+      idempotencyKey,
+      nowIso,
+      nowIso,
+      input.userId,
+      input.questId,
+      periodKey
+    );
+
+    // Distribute XP for All equally to all 3 Learning Maps in main user_progress
+    db.prepare(
+      `UPDATE user_progress
+       SET xp_understanding = xp_understanding + ?,
+           xp_analyzing = xp_analyzing + ?,
+           xp_speaking = xp_speaking + ?,
+           updated_at = ?
+       WHERE user_id = ?`
+    ).run(
+      xpByMap["understanding-problems"],
+      xpByMap["analyzing-perspectives"],
+      xpByMap.speaking,
+      nowIso,
+      input.userId
+    );
+
+    // Sync users.total_xp (Leaderboard & Profile)
+    db.prepare(
+      `UPDATE users
+       SET total_xp = (
+         SELECT xp_understanding + xp_analyzing + xp_speaking
+         FROM user_progress WHERE user_id = ?
+       )
+       WHERE id = ?`
+    ).run(input.userId, input.userId);
+
+    const updatedProg = db
+      .prepare(
+        "SELECT xp_understanding, xp_analyzing, xp_speaking FROM user_progress WHERE user_id = ?"
+      )
+      .get(input.userId) as Record<string, unknown>;
+
+    const latestXpByMap: Record<LearningMapId, number> = {
+      "understanding-problems": Number(updatedProg?.xp_understanding || 0),
+      "analyzing-perspectives": Number(updatedProg?.xp_analyzing || 0),
+      speaking: Number(updatedProg?.xp_speaking || 0),
+    };
+
+    const insertXpTx = db.prepare(
+      `INSERT OR IGNORE INTO xp_transactions (
+        id, user_id, challenge_history_id, challenge_id, map_id,
+        xp_earned, source, reference_id, created_at
+      ) VALUES (?, ?, NULL, ?, ?, ?, 'daily_quest', ?, ?)`
+    );
+
+    for (const mapId of LEARNING_MAP_IDS) {
+      insertXpTx.run(
+        `tx_${crypto.randomUUID().slice(0, 12)}`,
+        input.userId,
+        input.questId,
+        mapId,
+        xpByMap[mapId],
+        idempotencyKey,
+        nowIso
+      );
+
+      const mapRow = db
+        .prepare(
+          "SELECT completed_node_ids FROM learning_map_progress WHERE user_id = ? AND map_id = ?"
+        )
+        .get(input.userId, mapId) as { completed_node_ids: string } | undefined;
+
+      const completedIds = safeParseJson<string[]>(
+        mapRow?.completed_node_ids,
+        []
+      );
+      const resolved = resolveLearningMapNodes(
+        mapId,
+        completedIds,
+        latestXpByMap[mapId]
+      );
+
+      db.prepare(
+        `UPDATE learning_map_progress
+         SET total_xp = ?,
+             current_node_id = ?,
+             completion_percentage = ?,
+             updated_at = ?
+         WHERE user_id = ? AND map_id = ?`
+      ).run(
+        latestXpByMap[mapId],
+        resolved.currentNodeId,
+        resolved.pathCompletionPercent,
+        nowIso,
+        input.userId,
+        mapId
+      );
+    }
+
+    db.exec("COMMIT");
+
+    const grant: DailyQuestRewardGrant = {
+      questId: input.questId,
+      periodKey,
+      title: String(row.title_snapshot),
+      rewardXpPerMap: rewardPerMap,
+      totalRewardXp,
+      idempotencyKey,
+      grantedAt: nowIso,
+      xpByMap,
+    };
+
+    return {
+      ok: true,
+      grant,
+      dailyQuests: getUserDailyQuestsForPeriod(input.userId, nowDate),
+    };
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+}
+
+// ============================================================================
+// DAILY STREAK SYSTEM (Server-Authoritative WIB Days + Auto Ignition on New Day)
+// ============================================================================
+
+function backfillUserStreakDaysFromHistory(
+  db: DatabaseSync,
+  userId: string,
+  timezone: string,
+  excludeHistoryId?: string
+): void {
+  const countRow = db
+    .prepare("SELECT COUNT(*) AS cnt FROM user_streak_days WHERE user_id = ?")
+    .get(userId) as { cnt: number };
+  if (Number(countRow?.cnt || 0) > 0) return;
+
+  const historyRows = (
+    excludeHistoryId
+      ? db
+          .prepare(
+            `SELECT id, challenge_id, completed_at
+             FROM challenge_history
+             WHERE user_id = ? AND status = 'completed' AND id != ?
+             ORDER BY completed_at ASC`
+          )
+          .all(userId, excludeHistoryId)
+      : db
+          .prepare(
+            `SELECT id, challenge_id, completed_at
+             FROM challenge_history
+             WHERE user_id = ? AND status = 'completed'
+             ORDER BY completed_at ASC`
+          )
+          .all(userId)
+  ) as { id: string; challenge_id: string; completed_at: string }[];
+
+  if (historyRows.length === 0) return;
+
+  const insert = db.prepare(
+    `INSERT OR IGNORE INTO user_streak_days (
+      id, user_id, activity_date, first_challenge_id, first_history_id, completed_at
+    ) VALUES (?, ?, ?, ?, ?, ?)`
+  );
+
+  for (const h of historyRows) {
+    const dt = new Date(h.completed_at);
+    if (!Number.isFinite(dt.getTime())) continue;
+    const p = getDailyPeriodInfo(dt, timezone);
+    insert.run(
+      `strk_${crypto.randomUUID().slice(0, 12)}`,
+      userId,
+      p.periodKey,
+      h.challenge_id,
+      h.id,
+      h.completed_at
+    );
+  }
+}
+
+function getCompletedDateSetForUser(
+  db: DatabaseSync,
+  userId: string,
+  timezone: string,
+  excludeHistoryId?: string
+): Set<string> {
+  backfillUserStreakDaysFromHistory(db, userId, timezone, excludeHistoryId);
+  const rows = db
+    .prepare(
+      "SELECT activity_date FROM user_streak_days WHERE user_id = ? ORDER BY activity_date ASC"
+    )
+    .all(userId) as { activity_date: string }[];
+  return new Set(rows.map((r) => String(r.activity_date)));
+}
+
+/**
+ * Reads authoritative Daily Streak state for a user in server timezone (Asia/Jakarta WIB).
+ * Automatically reflects expired streaks (currentStreak = 0) if user missed yesterday,
+ * keeps streak alive & awaiting today's completion if active yesterday, and marks activeToday = true when lit.
+ */
+export function getUserStreakState(
+  userId: string,
+  nowDate: Date = new Date()
+): UserStreakState {
+  const db = getDb();
+  const settings = readDailyQuestSettingsFromDb(db);
+  if (!userId || userId === "guest") {
+    return buildGuestStreakState(nowDate, settings.timezone);
+  }
+
+  const period = getDailyPeriodInfo(nowDate, settings.timezone);
+  const completedSet = getCompletedDateSetForUser(db, userId, period.timezone);
+  const computed = computeStreakFromDates(completedSet, period.periodKey);
+
+  // Sync authoritative current_streak & longest_streak back to users table if out of sync
+  const userRow = db
+    .prepare(
+      "SELECT current_streak, longest_streak, last_streak_date FROM users WHERE id = ? LIMIT 1"
+    )
+    .get(userId) as
+    | {
+        current_streak: number;
+        longest_streak?: number;
+        last_streak_date?: string | null;
+      }
+    | undefined;
+
+  if (userRow) {
+    const bestLongest = Math.max(
+      Number(userRow.longest_streak || 0),
+      computed.longestStreak
+    );
+    if (
+      Number(userRow.current_streak || 0) !== computed.currentStreak ||
+      Number(userRow.longest_streak || 0) !== bestLongest ||
+      (userRow.last_streak_date || null) !== computed.lastActiveDate
+    ) {
+      db.prepare(
+        `UPDATE users
+         SET current_streak = ?, longest_streak = ?, last_streak_date = ?
+         WHERE id = ?`
+      ).run(
+        computed.currentStreak,
+        bestLongest,
+        computed.lastActiveDate,
+        userId
+      );
+    }
+  }
+
+  return {
+    currentStreak: computed.currentStreak,
+    longestStreak: Math.max(
+      Number(userRow?.longest_streak || 0),
+      computed.longestStreak
+    ),
+    activeToday: computed.activeToday,
+    lastActiveDate: computed.lastActiveDate,
+    todayKey: period.periodKey,
+    timezone: period.timezone,
+    nextResetAt: period.nextResetAt,
+    weekDays: buildCurrentWeekDays(completedSet, period.periodKey),
+  };
+}
+
+/**
+ * Executed INSIDE `completeChallengeAndAwardXp`'s BEGIN IMMEDIATE transaction.
+ * When a user finishes a feed/Challenge on a day they hadn't completed yet:
+ * - Inserts into `user_streak_days` (UNIQUE user_id, activity_date)
+ * - Computes new consecutive streak (+1 if yesterday was active, or 1 if starting/reigniting)
+ * - Updates users.current_streak, longest_streak, last_streak_date
+ * - Returns `litNow: true` so the UI immediately plays the Streak Ignition animation!
+ */
+function recordStreakActivityTx(
+  db: DatabaseSync,
+  input: {
+    userId: string;
+    challengeId: string;
+    historyId: string;
+    completedAtIso: string;
+  }
+): StreakUpdateResult {
+  const settings = readDailyQuestSettingsFromDb(db);
+  const completedDate = new Date(input.completedAtIso);
+  const period = getDailyPeriodInfo(
+    Number.isFinite(completedDate.getTime()) ? completedDate : new Date(),
+    settings.timezone
+  );
+
+  const beforeSet = getCompletedDateSetForUser(
+    db,
+    input.userId,
+    period.timezone,
+    input.historyId
+  );
+  const beforeCalc = computeStreakFromDates(beforeSet, period.periodKey);
+
+  const insertRes = db
+    .prepare(
+      `INSERT OR IGNORE INTO user_streak_days (
+        id, user_id, activity_date, first_challenge_id, first_history_id, completed_at
+      ) VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    .run(
+      `strk_${crypto.randomUUID().slice(0, 12)}`,
+      input.userId,
+      period.periodKey,
+      input.challengeId,
+      input.historyId,
+      input.completedAtIso
+    );
+
+  const litNow = Number(insertRes.changes || 0) === 1;
+  if (litNow) {
+    beforeSet.add(period.periodKey);
+  }
+
+  const afterCalc = computeStreakFromDates(beforeSet, period.periodKey);
+  const userRow = db
+    .prepare("SELECT longest_streak FROM users WHERE id = ? LIMIT 1")
+    .get(input.userId) as { longest_streak?: number } | undefined;
+
+  const nextLongest = Math.max(
+    Number(userRow?.longest_streak || 0),
+    afterCalc.longestStreak
+  );
+
+  db.prepare(
+    `UPDATE users
+     SET current_streak = ?, longest_streak = ?, last_streak_date = ?
+     WHERE id = ?`
+  ).run(
+    afterCalc.currentStreak,
+    nextLongest,
+    afterCalc.lastActiveDate,
+    input.userId
+  );
+
+  return {
+    litNow,
+    previousStreak: beforeCalc.currentStreak,
+    currentStreak: afterCalc.currentStreak,
+    longestStreak: nextLongest,
+    activityDate: period.periodKey,
+    weekDays: buildCurrentWeekDays(beforeSet, period.periodKey),
   };
 }

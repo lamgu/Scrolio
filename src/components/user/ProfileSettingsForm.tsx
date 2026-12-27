@@ -11,6 +11,7 @@ import {
   isOfficialMascotSvg,
   resolveMascotAvatar,
 } from "@/components/shared/ScrolioMascot";
+import { useLanguage } from "@/components/shared/LanguageProvider";
 import type { MainUserLevel, PublicUser } from "@/lib/types";
 
 interface ProfileSettingsFormProps {
@@ -26,6 +27,7 @@ const USERNAME_PATTERN = /^[a-z0-9._-]+$/;
 
 export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
   const router = useRouter();
+  const { t, tr } = useLanguage();
 
   const [displayName, setDisplayName] = useState(initialUser.display_name);
   const [username, setUsername] = useState(initialUser.username);
@@ -55,18 +57,32 @@ export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
     const trimmedUsername = username.trim().toLowerCase();
 
     if (trimmedName.length < 2) {
-      errors.display_name = "Nama tampilan minimal 2 karakter.";
+      errors.display_name = tr(
+        "Nama tampilan minimal 2 karakter.",
+        "Display name must be at least 2 characters."
+      );
     } else if (trimmedName.length > 60) {
-      errors.display_name = "Nama tampilan maksimal 60 karakter.";
+      errors.display_name = tr(
+        "Nama tampilan maksimal 60 karakter.",
+        "Display name can be at most 60 characters."
+      );
     }
 
     if (trimmedUsername.length < 3) {
-      errors.username = "Username minimal 3 karakter.";
+      errors.username = tr(
+        "Username minimal 3 karakter.",
+        "Username must be at least 3 characters."
+      );
     } else if (trimmedUsername.length > 24) {
-      errors.username = "Username maksimal 24 karakter.";
+      errors.username = tr(
+        "Username maksimal 24 karakter.",
+        "Username can be at most 24 characters."
+      );
     } else if (!USERNAME_PATTERN.test(trimmedUsername)) {
-      errors.username =
-        "Username hanya boleh berisi huruf kecil, angka, titik, garis bawah, atau tanda hubung.";
+      errors.username = tr(
+        "Username hanya boleh berisi huruf kecil, angka, titik, garis bawah, atau tanda hubung.",
+        "Username can only contain lowercase letters, numbers, dots, underscores, or hyphens."
+      );
     }
 
     return errors;
@@ -137,7 +153,7 @@ export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
       {/* Avatar Picker */}
       <div className="flex flex-col gap-2">
         <span className="font-headline font-bold text-xs text-deep-charcoal">
-          Avatar Profil
+          {t.settings.avatarLabel}
         </span>
         <div className="flex items-center gap-2.5 flex-wrap">
           {mascotChoices.map((mascot) => {
@@ -185,8 +201,8 @@ export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
         <AuthField
           id="profile-display-name"
           name="display_name"
-          label="Nama Tampilan"
-          placeholder="Nama lengkap kamu"
+          label={t.settings.displayNameLabel}
+          placeholder={t.settings.displayNamePlaceholder}
           icon={UserIcon}
           value={displayName}
           onChange={(val) => {
@@ -220,7 +236,7 @@ export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
       {/* Email (Read-only) */}
       <div className="flex flex-col gap-1.5">
         <span className="font-headline font-bold text-xs text-deep-charcoal">
-          Email Akun
+          {t.settings.emailLabel}
         </span>
         <div className="px-3.5 py-2.5 rounded-[12px] border border-border-gray bg-light-gray/70 text-sm text-muted-ink">
           {initialUser.email}
@@ -231,10 +247,10 @@ export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
       <div className="flex flex-col gap-2 pt-2 border-t border-border-gray">
         <div>
           <h3 className="font-headline font-bold text-sm text-deep-charcoal">
-            Tingkat Kemampuan Belajar
+            {t.settings.skillLevelTitle}
           </h3>
           <p className="text-xs text-muted-ink mt-0.5">
-            Pilihan ini menentukan durasi tantangan dan penyesuaian materi awal.
+            {t.settings.skillLevelSubtitle}
           </p>
         </div>
 
@@ -242,7 +258,7 @@ export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
           value={skillLevel}
           onChange={setSkillLevel}
           disabled={saving}
-          label="Tingkat kemampuan belajar"
+          label={t.settings.skillLevelTitle}
         />
       </div>
 
@@ -254,12 +270,12 @@ export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
         {saving ? (
           <>
             <Loader2 className="w-4 h-4 animate-spin" />
-            <span>Menyimpan...</span>
+            <span>{t.settings.saving}</span>
           </>
         ) : (
           <>
             <Save className="w-4 h-4" />
-            <span>Simpan Perubahan</span>
+            <span>{t.settings.saveChanges}</span>
           </>
         )}
       </button>

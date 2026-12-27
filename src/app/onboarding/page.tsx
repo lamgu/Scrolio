@@ -16,8 +16,8 @@ export default async function OnboardingPage() {
 
   return (
     <OnboardingClient
-      displayName={user.display_name}
-      initialSkillLevel={user.skill_level}
+      initialNickname={user.display_name}
+      initialLanguage={user.preferred_language || "id"}
     />
   );
 }

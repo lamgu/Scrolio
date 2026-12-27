@@ -3,6 +3,8 @@ import { canAccessAdmin } from "./lib/rbac";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "./lib/session-token";
 
 const PRIVATE_USER_PREFIXES = [
+  "/level",
+  "/how-to-play",
   "/quests",
   "/activity",
   "/settings",
@@ -68,6 +70,8 @@ export const config = {
   matcher: [
     "/admin/:path*",
     "/api/admin/:path*",
+    "/level/:path*",
+    "/how-to-play/:path*",
     "/quests/:path*",
     "/activity/:path*",
     "/settings/:path*",
