@@ -38,6 +38,16 @@ export function DiscoverFeed({
   const sentinelRef = useRef<HTMLDivElement>(null);
   const fetchingRef = useRef(false);
 
+  useEffect(() => {
+    function handleCloseModals() {
+      setActiveCommentsItem(null);
+    }
+    window.addEventListener("scrolio:close-modals", handleCloseModals);
+    return () => {
+      window.removeEventListener("scrolio:close-modals", handleCloseModals);
+    };
+  }, []);
+
   const hasMore = items.length < total;
 
   const loadMore = useCallback(async () => {
@@ -140,7 +150,7 @@ export function DiscoverFeed({
           )}
         </div>
       ) : (
-        <div className="flex flex-col gap-6">
+        <div data-tour="discover-feed" className="flex flex-col gap-6">
           {items.map((item, idx) => (
             <FeedCard
               key={item.id}

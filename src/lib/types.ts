@@ -54,6 +54,8 @@ export interface PublicUser {
   favorite_social_media?: SocialMediaPlatform[];
   daily_social_media_duration?: SocialMediaDuration | null;
   discovery_source?: DiscoverySource | null;
+  is_active?: boolean;
+  created_at?: string;
 }
 
 export interface Category {
@@ -479,3 +481,160 @@ export const updateSessionDraftSchema = z.object({
     })
     .optional(),
 });
+
+// ============================================================================
+// ADMIN DASHBOARD TYPES (Overview, Users, Activity, Evaluations, Audit Log)
+// ============================================================================
+
+export interface AdminOverviewStats {
+  totalUsers: number;
+  activeUsers: number;
+  inactiveUsers: number;
+  totalContent: number;
+  publishedContent: number;
+  draftContent: number;
+  totalCategories: number;
+  totalChallenges: number;
+  totalEvaluations: number;
+}
+
+export interface AdminUserListItem {
+  id: string;
+  username: string;
+  display_name: string;
+  email: string;
+  avatar_url: string;
+  role: UserRole;
+  skill_level: MainUserLevel;
+  total_xp: number;
+  current_streak: number;
+  is_active: boolean;
+  created_at: string;
+  last_activity_at: string | null;
+  challenges_count: number;
+  evaluations_count: number;
+}
+
+export interface AdminActivityItem {
+  id: string;
+  user_id: string;
+  user_name: string;
+  user_email: string;
+  user_avatar: string;
+  activity_type:
+    | "challenge_started"
+    | "challenge_completed"
+    | "evaluation"
+    | "account_created";
+  title: string;
+  detail: string;
+  created_at: string;
+}
+
+export interface AdminEvaluationItem {
+  id: string;
+  session_id: string;
+  user_id: string;
+  user_name: string;
+  user_email: string;
+  challenge_id: string;
+  content_title: string;
+  competency: "understanding-problems" | "analyzing-perspectives" | "speaking";
+  final_score: number;
+  feedback: string;
+  evaluation_status: string;
+  evaluation_source: string;
+  model_used: string;
+  component_scores: CriterionEvaluationItem[];
+  created_at: string;
+}
+
+export interface AdminAuditLogItem {
+  id: string;
+  admin_id: string;
+  admin_name: string;
+  admin_email: string;
+  action:
+    | "user_updated"
+    | "user_activated"
+    | "user_deactivated"
+    | "user_deleted";
+  target_user_id: string;
+  target_user_email: string;
+  target_user_name: string;
+  status: "success" | "denied" | "error";
+  details: string;
+  created_at: string;
+}
+
+export interface AdminUserDetail {
+  user: AdminUserListItem;
+  challengeHistory: ChallengeHistoryRecord[];
+  evaluations: AdminEvaluationItem[];
+  activities: AdminActivityItem[];
+}
+
+export interface AdminOverviewData {
+  stats: AdminOverviewStats;
+  recentUsers: AdminUserListItem[];
+  recentActivities: AdminActivityItem[];
+  evaluationOverview: {
+    averageUnderstanding: number;
+    averageAnalyzing: number;
+    averageSpeaking: number;
+    totalEvaluations: number;
+    recentEvaluations: AdminEvaluationItem[];
+  };
+  activitySummary: {
+    activeLast24h: number;
+    activeLast7d: number;
+    challengesCompleted7d: number;
+    evaluations7d: number;
+  };
+}
+
+export type TutorialStatus =
+  | "not_started"
+  | "in_progress"
+  | "skipped"
+  | "completed";
+
+export interface UserTutorialState {
+  user_id: string;
+  status: TutorialStatus;
+  current_step: number;
+  started_at: string | null;
+  completed_at: string | null;
+  updated_at: string;
+}
+
+export const tutorialUpdateSchema = z.object({
+  action: z.enum(["start", "restart", "progress", "skip", "complete"]),
+  current_step: z.number().int().min(0).max(20).optional(),
+});
+
+export const adminUserUpdateSchema = z
+  .object({
+    display_name: z
+      .string()
+      .trim()
+      .min(2, "Nama tampilan minimal 2 karakter")
+      .max(60, "Nama tampilan maksimal 60 karakter")
+      .optional(),
+    username: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(3, "Username minimal 3 karakter")
+      .max(24, "Username maksimal 24 karakter")
+      .regex(
+        /^[a-z0-9._-]+$/,
+        "Username hanya boleh huruf kecil, angka, titik, garis bawah, atau tanda hubung"
+      )
+      .optional(),
+    skill_level: skillLevelSchema.optional(),
+    is_active: z.boolean().optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "Minimal satu perubahan harus dikirim",
+  });

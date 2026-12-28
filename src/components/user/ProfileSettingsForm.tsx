@@ -238,7 +238,7 @@ export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
         <span className="font-headline font-bold text-xs text-deep-charcoal">
           {t.settings.emailLabel}
         </span>
-        <div className="px-3.5 py-2.5 rounded-[12px] border border-border-gray bg-light-gray/70 text-sm text-muted-ink">
+        <div className="px-3.5 py-2.5 rounded-[12px] border border-border-gray bg-light-gray/70 text-sm text-muted-ink break-all">
           {initialUser.email}
         </div>
       </div>

@@ -42,18 +42,40 @@ export interface TokenUsageStats {
   totalTokens: number;
 }
 
+function safeTruncatedString(maxLen: number) {
+  return z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => (v ?? "").trim().slice(0, maxLen));
+}
+
 const aiCriterionSchema = z.object({
-  name: z.string().min(1).max(140),
-  score: z.number().min(0).max(100),
-  reason: z.string().min(1).max(260),
-  evidence: z.string().max(260).default(""),
-  missing: z.string().max(260).default(""),
+  name: z.string().trim().min(1).max(200),
+  score: z.coerce.number().min(0).max(100),
+  reason: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => {
+      const s = (v ?? "").trim();
+      return s.length > 0 ? s.slice(0, 260) : "Evaluasi berdasarkan rubrik.";
+    }),
+  evidence: safeTruncatedString(260),
+  missing: safeTruncatedString(260),
 });
 
 const aiCompetencySchema = z.object({
-  score: z.number().min(0).max(100),
+  score: z.coerce.number().min(0).max(100),
   criteria: z.array(aiCriterionSchema).min(1).max(10),
-  feedback: z.string().min(1).max(320),
+  feedback: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => {
+      const s = (v ?? "").trim();
+      return s.length > 0 ? s.slice(0, 320) : "Evaluasi selesai.";
+    }),
 });
 
 const batchWrittenOutputSchema = z.object({
@@ -62,7 +84,11 @@ const batchWrittenOutputSchema = z.object({
 });
 
 const speakingOutputSchema = z.object({
-  transcript: z.string().max(8000).optional(),
+  transcript: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => (v ? v.trim().slice(0, 8000) : undefined)),
   speaking: aiCompetencySchema,
 });
 
@@ -378,6 +404,7 @@ Balas HANYA JSON:
 const SPEAKING_TRANSCRIPT_ONLY_SYSTEM_PROMPT = `Kamu adalah penilai Public Speaking Scrolio.
 Evaluasi transkrip presentasi pengguna berdasarkan rubrik admin (HANYA untuk kriteria berbasis teks: struktur, kejelasan/kelancaran teks, dan konsistensi makna dengan jawaban Stage 1 & 2).
 JANGAN menilai atau mengarang skor artikulasi audio dari teks semata.
+Setiap kriteria wajib memiliki skor 0-100, alasan singkat (<=140 karakter), bukti singkat, dan kekurangan singkat. Feedback maksimal 200 karakter.
 Balas HANYA JSON:
 {"speaking":{"score":0,"criteria":[{"name":"","score":0,"reason":"","evidence":"","missing":""}],"feedback":""}}`;
 

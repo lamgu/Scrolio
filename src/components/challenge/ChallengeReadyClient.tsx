@@ -1114,7 +1114,10 @@ export function ChallengeReadyClient({
       </div>
 
       {/* Centered Readiness Focus */}
-      <main className="w-full max-w-2xl mx-auto my-auto py-8 flex flex-col items-center gap-9">
+      <main
+        data-tour="challenge-ready-guide"
+        className="w-full max-w-2xl mx-auto my-auto py-8 flex flex-col items-center gap-9"
+      >
         <div
           className={`flex flex-col items-center text-center gap-4 transition-all duration-[400ms] ${
             isStarting ? "opacity-0 -translate-y-2" : "opacity-100 translate-y-0"

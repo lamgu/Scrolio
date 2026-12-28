@@ -442,7 +442,10 @@ export function FeedCard({
         />
 
         {/* Foreground Post Card (completely uncropped!) */}
-        <article className="relative z-10 bg-pure-white border border-border-gray rounded-[20px] shadow-card overflow-hidden flex flex-col">
+        <article
+          data-tour={index === 0 ? "challenge-cta" : undefined}
+          className="relative z-10 bg-pure-white border border-border-gray rounded-[20px] shadow-card overflow-hidden flex flex-col"
+        >
           {/* Transparent Drag Shield over iframe while dragArmed so mousemove never drops */}
           {(dragArmed || launching) && (
             <div
@@ -540,6 +543,7 @@ export function FeedCard({
 
                 <button
                   type="button"
+                  data-tour-practice="open-content"
                   onClick={handleOpenCommentsClick}
                   aria-label="Buka komentar"
                   title="Komentar"

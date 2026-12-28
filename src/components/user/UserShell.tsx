@@ -128,9 +128,9 @@ export function UserShell({
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-pure-white">
       {/* Mobile & Tablet Top Bar */}
-      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-2.5 border-b border-border-gray bg-pure-white/95 backdrop-blur-sm">
-        <Link href="/" className="flex items-center gap-2">
-          <span className="w-8 h-8 rounded-full border border-border-gray bg-pure-white p-1 flex items-center justify-center shrink-0">
+      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 border-b border-border-gray bg-pure-white/95 backdrop-blur-sm">
+        <Link href="/" className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
+          <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-border-gray bg-pure-white p-1 flex items-center justify-center shrink-0">
             <img
               src="/images/Jupi.svg"
               alt="Jupi — Scrolio"
@@ -139,21 +139,21 @@ export function UserShell({
               className="w-full h-full object-contain"
             />
           </span>
-          <span className="font-headline font-extrabold text-xl text-primary-indigo tracking-tight">
+          <span className="font-headline font-extrabold text-lg sm:text-xl text-primary-indigo tracking-tight">
             scrolio.
           </span>
         </Link>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setMobilePanelOpen((o) => !o)}
             aria-expanded={mobilePanelOpen}
             aria-label="Buka panel Energi dan Daily Streak"
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-warm-cream border border-border-gray text-xs font-mono font-semibold text-deep-charcoal"
+            className="inline-flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-full bg-warm-cream border border-border-gray text-[11px] sm:text-xs font-mono font-semibold text-deep-charcoal min-h-[34px]"
           >
             <span className="inline-flex items-center gap-1 text-deep-charcoal">
-              <Zap className="w-3.5 h-3.5 fill-soft-yellow text-deep-charcoal" />
+              <Zap className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-soft-yellow text-deep-charcoal" />
               {energy.currentEnergy}/{energy.maxEnergy}
             </span>
             <span className="text-border-gray">|</span>
@@ -165,7 +165,7 @@ export function UserShell({
               }`}
             >
               <Flame
-                className={`w-3.5 h-3.5 ${
+                className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${
                   streak.activeToday
                     ? "text-secondary-coral fill-secondary-coral/40"
                     : "text-subtle-ink"
@@ -178,7 +178,7 @@ export function UserShell({
                 <span className="text-border-gray">|</span>
                 <span className="relative inline-flex items-center gap-1 text-primary-indigo">
                   <span className="relative inline-flex">
-                    <Trophy className="w-3.5 h-3.5" />
+                    <Trophy className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                     {hasClaimableDailyQuest && !mobilePanelOpen && (
                       <span
                         aria-label="Ada reward Daily Quest siap diklaim"
@@ -195,7 +195,7 @@ export function UserShell({
           <Link
             href="/how-to-play"
             aria-label="How to Play"
-            className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
+            className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors shrink-0 ${
               pathname === "/how-to-play"
                 ? "border-primary-indigo bg-primary-soft text-primary-indigo"
                 : "border-border-gray bg-pure-white text-muted-ink hover:text-primary-indigo"
@@ -208,7 +208,7 @@ export function UserShell({
             <Link
               href="/admin"
               aria-label="Portal Admin"
-              className="w-8 h-8 rounded-full border border-border-gray bg-light-gray flex items-center justify-center text-muted-ink hover:text-primary-indigo"
+              className="w-8 h-8 rounded-full border border-border-gray bg-light-gray flex items-center justify-center text-muted-ink hover:text-primary-indigo shrink-0"
             >
               <ShieldCheck className="w-4 h-4" />
             </Link>
@@ -218,7 +218,7 @@ export function UserShell({
 
       {/* Mobile Compact Daily Progress Panel */}
       {mobilePanelOpen && (
-        <div className="lg:hidden fixed inset-x-0 top-[53px] z-30 border-b border-border-gray bg-pure-white shadow-soft p-4 flex flex-col gap-3">
+        <div className="lg:hidden fixed inset-x-0 top-[53px] z-30 max-h-[calc(100dvh-53px)] overflow-y-auto border-b border-border-gray bg-pure-white shadow-soft p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <span className="font-headline font-bold text-sm text-deep-charcoal">
               Daily Progress — {user.display_name}
@@ -300,8 +300,9 @@ export function UserShell({
 
       {/* Mobile Bottom Navigation */}
       <nav
+        data-tour="mobile-nav"
         aria-label="Navigasi bawah mobile"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border-gray bg-pure-white/95 backdrop-blur-sm px-2 py-1.5 flex items-center justify-around"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border-gray bg-pure-white/95 backdrop-blur-sm px-1.5 sm:px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex items-center justify-around gap-0.5"
       >
         {MOBILE_NAV.map((item) => {
           const Icon = item.icon;
@@ -314,12 +315,13 @@ export function UserShell({
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-[12px] text-[11px] font-headline font-bold transition-colors ${
+              aria-current={isActive ? "page" : undefined}
+              className={`flex-1 max-w-[76px] min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1.5 py-1 rounded-[12px] text-[10px] sm:text-[11px] font-headline font-bold transition-colors ${
                 isActive ? "text-primary-indigo bg-primary-soft/70" : "text-muted-ink"
               }`}
             >
-              <Icon className="w-5 h-5" strokeWidth={isActive ? 2.4 : 2} />
-              <span>
+              <Icon className="w-[19px] h-[19px] sm:w-5 sm:h-5" strokeWidth={isActive ? 2.4 : 2} />
+              <span className="truncate max-w-full">
                 {item.href === "/settings" ? t.nav.profileShort : item.label}
               </span>
             </Link>

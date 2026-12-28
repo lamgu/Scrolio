@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getAdminStats, listCategories, listContents } from "@/lib/db";
+import { getAdminOverviewData } from "@/lib/admin-db";
 import { canAccessAdmin } from "@/lib/rbac";
 import { AdminDashboardClient } from "@/components/admin/AdminDashboardClient";
 
@@ -17,6 +18,7 @@ export default async function AdminDashboardPage() {
   }
 
   const stats = getAdminStats();
+  const overview = getAdminOverviewData();
   const { items: contents } = listContents({ status: "all", limit: 100, offset: 0 });
   const categories = listCategories();
 
@@ -24,6 +26,7 @@ export default async function AdminDashboardPage() {
     <AdminDashboardClient
       admin={user}
       initialStats={stats}
+      initialOverview={overview}
       initialContents={contents}
       initialCategories={categories}
     />

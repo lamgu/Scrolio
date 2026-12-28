@@ -53,6 +53,12 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    if (result.user.is_active === false) {
+      return redirectWithClearedState(
+        new URL("/login?error=account_inactive", request.url)
+      );
+    }
+
     await setSessionCookie(result.user);
     const safeNext = result.user.onboarding_completed
       ? getSafeRedirectPath(stateCheck.next, "/")

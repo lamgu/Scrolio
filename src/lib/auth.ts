@@ -91,7 +91,9 @@ export async function getCurrentSession(): Promise<SessionPayload | null> {
 export async function getCurrentUser(): Promise<PublicUser | null> {
   const session = await getCurrentSession();
   if (!session) return null;
-  return getUserById(session.sub);
+  const user = getUserById(session.sub);
+  if (!user || user.is_active === false) return null;
+  return user;
 }
 
 async function requireAuthorizedApi(
@@ -108,7 +110,7 @@ async function requireAuthorizedApi(
   }
 
   const user = getUserById(session.sub);
-  if (!user || !predicate(user.role)) {
+  if (!user || user.is_active === false || !predicate(user.role)) {
     return {
       ok: false,
       response: NextResponse.json({ error: forbiddenMessage }, { status: 403 }),
