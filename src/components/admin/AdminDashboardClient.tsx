@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -15,7 +15,7 @@ import {
   FolderPlus,
   Instagram,
   Layers,
-  LogOut,
+  Menu,
   MessageSquare,
   Plus,
   Search,
@@ -26,29 +26,82 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import type { AdminStats, Category, ContentItem, PublicUser } from "@/lib/types";
+import type {
+  AdminOverviewData,
+  AdminStats,
+  Category,
+  ContentItem,
+  PublicUser,
+} from "@/lib/types";
 import { ContentFormModal } from "./ContentFormModal";
 import { AdminPreviewModal } from "./AdminPreviewModal";
 import { EnergyConfigModal } from "./EnergyConfigModal";
 import { ScoringConfigModal } from "./ScoringConfigModal";
 import { DailyQuestConfigModal } from "./DailyQuestConfigModal";
+import {
+  AdminSidebar,
+  type AdminSection,
+  type AdminSystemAction,
+} from "./AdminSidebar";
+import { AdminOverviewSection } from "./AdminOverviewSection";
+import { AdminUsersSection } from "./AdminUsersSection";
+import { AdminActivitySection } from "./AdminActivitySection";
+import { AdminEvaluationsSection } from "./AdminEvaluationsSection";
+import { AdminAuditLogsSection } from "./AdminAuditLogsSection";
 import { MascotTrio } from "@/components/shared/ScrolioMascot";
 import { logoutSession } from "@/lib/auth-client";
 
 interface AdminDashboardClientProps {
   admin: PublicUser;
   initialStats: AdminStats;
+  initialOverview: AdminOverviewData;
   initialContents: ContentItem[];
   initialCategories: Category[];
 }
 
+const SECTION_META: Record<
+  AdminSection,
+  { title: string; subtitle: string }
+> = {
+  overview: {
+    title: "Dashboard Overview",
+    subtitle: "Ringkasan metrik aktual pengguna, konten, tantangan, dan evaluasi.",
+  },
+  contents: {
+    title: "Content Management",
+    subtitle: "Kurasi konten, urutan Discover Feed, dan konfigurasi tantangan.",
+  },
+  users: {
+    title: "User Management",
+    subtitle: "Kelola akun pengguna, detail progres, status aktif, dan level.",
+  },
+  activities: {
+    title: "User Activity Monitoring",
+    subtitle: "Pantau aktivitas terbaru pengguna, tantangan, dan evaluasi.",
+  },
+  evaluations: {
+    title: "Evaluation Monitoring",
+    subtitle: "Tinjau hasil evaluasi AI pengguna secara read-only.",
+  },
+  "audit-logs": {
+    title: "Audit Log",
+    subtitle: "Riwayat tindakan administratif pada akun pengguna.",
+  },
+};
+
 export function AdminDashboardClient({
   admin,
   initialStats,
+  initialOverview,
   initialContents,
   initialCategories,
 }: AdminDashboardClientProps) {
   const router = useRouter();
+  const [activeSection, setActiveSection] = useState<AdminSection>("overview");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [overview, setOverview] = useState<AdminOverviewData>(initialOverview);
+
   const [contents, setContents] = useState<ContentItem[]>(initialContents);
   const [categories, setCategories] = useState<Category[]>(initialCategories);
   const [stats, setStats] = useState<AdminStats>(initialStats);
@@ -77,11 +130,28 @@ export function AdminDashboardClient({
     null
   );
 
-  function showToast(text: string, type: "success" | "error" = "success") {
+  const showToast = useCallback((text: string, type: "success" | "error" = "success") => {
     setToast({ text, type });
     window.setTimeout(() => {
       setToast((current) => (current?.text === text ? null : current));
     }, 3500);
+  }, []);
+
+  const refreshOverview = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/overview", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.overview) setOverview(data.overview);
+    } catch {
+      // ignore transient refresh failure
+    }
+  }, []);
+
+  function handleOpenSystemModal(action: AdminSystemAction) {
+    if (action === "scoring") setScoringModalOpen(true);
+    else if (action === "daily-quests") setDailyQuestModalOpen(true);
+    else if (action === "energy") setEnergyModalOpen(true);
   }
 
   function recalcStats(nextContents: ContentItem[], nextCategories: Category[]) {
@@ -263,94 +333,116 @@ export function AdminDashboardClient({
   }
 
   return (
-    <div className="min-h-screen bg-light-gray/55 flex flex-col">
-      {/* Top Minimal Admin Header */}
-      <header className="sticky top-0 z-30 bg-pure-white border-b border-border-gray">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-[12px] bg-pure-white border border-primary-indigo/25 flex items-center justify-center p-1 shadow-xs">
-              <img
-                src="/images/Jupi.svg"
-                alt="Scrolio"
-                className="w-full h-full object-contain"
-              />
+    <div className="min-h-screen bg-light-gray/55 flex">
+      <AdminSidebar
+        admin={admin}
+        activeSection={activeSection}
+        onSelectSection={setActiveSection}
+        onOpenSystemModal={handleOpenSystemModal}
+        onLogout={handleLogout}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+        mobileOpen={mobileSidebarOpen}
+        onCloseMobile={() => setMobileSidebarOpen(false)}
+      />
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top Bar */}
+        <header className="sticky top-0 z-30 bg-pure-white/95 backdrop-blur-sm border-b border-border-gray">
+          <div className="px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileSidebarOpen(true)}
+                aria-label="Buka menu sidebar"
+                className="lg:hidden w-9 h-9 rounded-[10px] border border-border-gray bg-pure-white flex items-center justify-center text-deep-charcoal"
+              >
+                <Menu className="w-4 h-4" />
+              </button>
+              <div className="min-w-0">
+                <h1 className="font-headline font-extrabold text-base sm:text-lg text-deep-charcoal truncate">
+                  {SECTION_META[activeSection].title}
+                </h1>
+                <p className="text-[11px] text-muted-ink truncate hidden sm:block">
+                  {SECTION_META[activeSection].subtitle}
+                </p>
+              </div>
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-headline font-extrabold text-lg text-deep-charcoal tracking-tight">
-                  scrolio.
-                </span>
-                <span className="px-2 py-0.5 rounded-full bg-primary-soft text-primary-indigo text-[11px] font-bold">
-                  Admin
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              <Link
+                href="/"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[12px] border border-border-gray bg-pure-white hover:bg-warm-cream text-xs font-headline font-bold text-deep-charcoal transition-colors"
+              >
+                <Compass className="w-3.5 h-3.5 text-primary-indigo" />
+                <span className="hidden sm:inline">Discover Feed</span>
+              </Link>
+
+              <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-light-gray border border-border-gray">
+                <span className="w-2 h-2 rounded-full bg-mint-dark" />
+                <span className="text-xs font-semibold text-deep-charcoal">
+                  {admin.display_name}
                 </span>
               </div>
-              <p className="text-[11px] text-muted-ink hidden sm:block">
-                Kurasi Konten, Urutan Feed &amp; Komentar Pilihan
-              </p>
             </div>
           </div>
+        </header>
 
-          <div className="flex items-center gap-2.5">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[12px] border border-border-gray bg-pure-white hover:bg-warm-cream text-xs font-headline font-bold text-deep-charcoal transition-colors"
+        {/* Main Container */}
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-6">
+          {/* Toast Feedback */}
+          {toast && (
+            <div
+              role="status"
+              className={`rounded-[14px] px-4 py-3 border text-sm font-medium flex items-center justify-between gap-3 ${
+                toast.type === "error"
+                  ? "bg-secondary-soft border-secondary-coral/40 text-deep-charcoal"
+                  : "bg-tertiary-soft border-mint-accent text-deep-charcoal"
+              }`}
             >
-              <Compass className="w-3.5 h-3.5 text-primary-indigo" />
-              <span className="hidden sm:inline">Lihat Discover Feed</span>
-              <span className="sm:hidden">Feed</span>
-            </Link>
-
-            <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-light-gray border border-border-gray">
-              <span className="w-2 h-2 rounded-full bg-mint-dark" />
-              <span className="text-xs font-semibold text-deep-charcoal">
-                {admin.display_name}
-              </span>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-mint-dark shrink-0" />
+                <span>{toast.text}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                aria-label="Tutup notifikasi"
+                className="text-muted-ink hover:text-deep-charcoal"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
+          )}
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[12px] border border-border-gray bg-pure-white hover:bg-secondary-soft hover:text-secondary-coral-dark text-xs font-semibold text-muted-ink transition-colors"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Keluar</span>
-            </button>
-          </div>
-        </div>
-      </header>
+          {activeSection === "overview" && (
+            <AdminOverviewSection
+              overview={overview}
+              onNavigate={setActiveSection}
+            />
+          )}
 
-      {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-7 flex flex-col gap-6">
-        {/* Toast Feedback */}
-        {toast && (
-          <div
-            role="status"
-            className={`rounded-[14px] px-4 py-3 border text-sm font-medium flex items-center justify-between gap-3 ${
-              toast.type === "error"
-                ? "bg-secondary-soft border-secondary-coral/40 text-deep-charcoal"
-                : "bg-tertiary-soft border-mint-accent text-deep-charcoal"
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-mint-dark shrink-0" />
-              <span>{toast.text}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setToast(null)}
-              aria-label="Tutup notifikasi"
-              className="text-muted-ink hover:text-deep-charcoal"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+          {activeSection === "users" && (
+            <AdminUsersSection
+              currentAdmin={admin}
+              onNotify={showToast}
+              onDataChanged={refreshOverview}
+            />
+          )}
 
-        {/* Simple Summary Stat Cards (4 Metrics) */}
-        <section
-          aria-label="Ringkasan Konten"
-          className="grid grid-cols-2 lg:grid-cols-4 gap-4"
-        >
+          {activeSection === "activities" && <AdminActivitySection />}
+
+          {activeSection === "evaluations" && <AdminEvaluationsSection />}
+
+          {activeSection === "audit-logs" && <AdminAuditLogsSection />}
+
+          {activeSection === "contents" && (
+            <>
+              {/* Simple Summary Stat Cards (4 Metrics) */}
+              <section
+                aria-label="Ringkasan Konten"
+                className="grid grid-cols-2 lg:grid-cols-4 gap-4"
+              >
           <div className="rounded-[18px] border border-border-gray bg-pure-white p-4 flex items-center justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-muted-ink">Total Content</p>
@@ -717,7 +809,10 @@ export function AdminDashboardClient({
             </div>
           )}
         </section>
+            </>
+          )}
       </main>
+      </div>
 
       {/* Add / Edit Content Modal */}
       <ContentFormModal

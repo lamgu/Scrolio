@@ -75,15 +75,20 @@ export function LanguageSettingsCard({
         <span className="w-10 h-10 rounded-[12px] border border-primary-indigo/20 bg-primary-soft text-primary-indigo flex items-center justify-center shrink-0">
           <Globe className="w-5 h-5" />
         </span>
-        <h2 className="font-headline font-extrabold text-base text-deep-charcoal">
-          {t.settings.languageTitle}
-        </h2>
+        <div className="min-w-0">
+          <h2 className="font-headline font-extrabold text-base text-deep-charcoal">
+            {t.settings.languageTitle}
+          </h2>
+          <p className="text-xs text-muted-ink mt-0.5">
+            Pilih bahasa antarmuka utama yang digunakan di seluruh aplikasi Scrolio.
+          </p>
+        </div>
       </div>
 
       <div
         role="radiogroup"
         aria-label={t.settings.languageTitle}
-        className="grid grid-cols-2 gap-3"
+        className="grid grid-cols-1 sm:grid-cols-2 gap-3"
       >
         {LANGUAGE_OPTIONS.map((option) => {
           const isSelected = selected === option.value;

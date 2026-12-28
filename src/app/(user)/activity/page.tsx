@@ -78,7 +78,10 @@ export default async function ActivityPage() {
       </div>
 
       {history.length === 0 ? (
-        <div className="rounded-[20px] border border-border-gray bg-pure-white p-8 flex flex-col items-center text-center gap-4">
+        <div
+          data-tour="evaluation-history"
+          className="rounded-[20px] border border-border-gray bg-pure-white p-8 flex flex-col items-center text-center gap-4"
+        >
           <AnimatedMascotTrio size="sm" motion="idle" />
           <p className="font-headline font-bold text-base text-deep-charcoal">
             {t.activity.emptyTitle}
@@ -91,7 +94,7 @@ export default async function ActivityPage() {
           </Link>
         </div>
       ) : (
-        <div className="flex flex-col gap-3">
+        <div data-tour="evaluation-history" className="flex flex-col gap-3">
           {history.map((entry) => {
             const totalXp =
               entry.xp_understanding + entry.xp_analyzing + entry.xp_speaking;

@@ -1,7 +1,9 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Inter, Nunito, Onest, Red_Hat_Mono } from "next/font/google";
 import { WaveTransitionProvider } from "@/components/shared/WaveTransitionProvider";
 import { LanguageProvider } from "@/components/shared/LanguageProvider";
+import { GlobalTutorialProvider } from "@/components/shared/GlobalTutorialProvider";
 import { getServerLanguage } from "@/lib/i18n-server";
 import "./globals.css";
 
@@ -54,6 +56,9 @@ export default async function RootLayout({
       <body className="bg-pure-white text-deep-charcoal font-body antialiased selection:bg-primary-soft selection:text-primary-indigo">
         <LanguageProvider initialLang={initialLang}>
           <WaveTransitionProvider>{children}</WaveTransitionProvider>
+          <Suspense fallback={null}>
+            <GlobalTutorialProvider />
+          </Suspense>
         </LanguageProvider>
       </body>
     </html>

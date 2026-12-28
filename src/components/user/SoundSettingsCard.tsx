@@ -31,9 +31,14 @@ export function SoundSettingsCard() {
               <VolumeX className="w-5 h-5" />
             )}
           </span>
-          <h2 className="font-headline font-extrabold text-base text-deep-charcoal">
-            {t.settings.soundTitle}
-          </h2>
+          <div className="min-w-0">
+            <h2 className="font-headline font-extrabold text-base text-deep-charcoal">
+              {t.settings.soundTitle}
+            </h2>
+            <p className="text-xs text-muted-ink mt-0.5">
+              Aktifkan efek suara interaksi dan sesuaikan tingkat volumenya.
+            </p>
+          </div>
         </div>
 
         {/* Accessible Toggle Switch */}

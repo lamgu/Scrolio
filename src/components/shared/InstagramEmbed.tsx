@@ -42,6 +42,7 @@ export function InstagramEmbed({
 
   const [inView, setInView] = useState<boolean>(eager);
   const [iframeLoaded, setIframeLoaded] = useState(false);
+  const [containerWidth, setContainerWidth] = useState<number>(0);
   const [measuredTotalHeight, setMeasuredTotalHeight] = useState<number | null>(
     null
   );
@@ -58,6 +59,24 @@ export function InstagramEmbed({
     setMeasuredTotalHeight(null);
     setPopover(null);
   }, [url]);
+
+  // Track container width so narrow mobile screens scale Instagram's 400px+ embed cleanly edge-to-edge
+  useEffect(() => {
+    const node = containerRef.current;
+    if (!node) return;
+
+    function updateWidth() {
+      if (containerRef.current) {
+        setContainerWidth(containerRef.current.clientWidth);
+      }
+    }
+
+    updateWidth();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(updateWidth);
+    ro.observe(node);
+    return () => ro.disconnect();
+  }, []);
 
   // Bidirectional IntersectionObserver: mounts near viewport and unmounts offscreen cards above/below to save memory
   useEffect(() => {
@@ -170,7 +189,16 @@ export function InstagramEmbed({
     );
   }
 
-  const fallbackTotalHeight = compact
+  const isMobileWidth = containerWidth > 0 && containerWidth < 480;
+  const MOBILE_LAYOUT_WIDTH = 980;
+  const scale = isMobileWidth ? containerWidth / MOBILE_LAYOUT_WIDTH : 1;
+  const renderWidth = isMobileWidth ? MOBILE_LAYOUT_WIDTH : containerWidth || 540;
+
+  const fallbackTotalHeight = isMobileWidth
+    ? parsed.type === "reel"
+      ? 1420
+      : 1208
+    : compact
     ? 560
     : parsed.type === "reel"
     ? 760
@@ -180,12 +208,13 @@ export function InstagramEmbed({
     300,
     activeTotalHeight - TOP_HEADER_PX - BOTTOM_FOOTER_PX
   );
+  const scaledHeight = Math.round(visibleMediaHeight * scale);
 
   return (
     <div
       ref={containerRef}
       className="group/media relative w-full overflow-hidden bg-light-gray select-none"
-      style={thumbnailUrl ? undefined : { height: `${visibleMediaHeight}px` }}
+      style={thumbnailUrl ? undefined : { height: `${scaledHeight}px` }}
     >
       {/* Curated Image OR Lazy Bidirectional Official Instagram Iframe */}
       {thumbnailUrl ? (
@@ -194,31 +223,40 @@ export function InstagramEmbed({
           alt={title || "Postingan"}
           loading={eager ? "eager" : "lazy"}
           decoding="async"
-          className="w-full h-auto block object-contain bg-pure-white"
+          className="w-full h-auto block object-cover bg-pure-white"
         />
       ) : (
         <>
-          {(!inView || !iframeLoaded) && (
+          {(!inView || containerWidth === 0 || !iframeLoaded) && (
             <div className="absolute inset-0 z-10 flex items-center justify-center bg-light-gray">
               {inView && <JupiLoader size="sm" />}
             </div>
           )}
 
-          {inView && (
-            <iframe
-              ref={iframeRef}
-              src={parsed.embedIframeUrl}
-              title={title || "Instagram Media"}
-              loading="lazy"
-              scrolling="no"
-              onLoad={() => setIframeLoaded(true)}
-              className="w-full border-0 block bg-pure-white"
+          {inView && containerWidth > 0 && (
+            <div
               style={{
-                height: `${activeTotalHeight}px`,
-                marginTop: `-${TOP_HEADER_PX}px`,
+                width: scale < 1 ? `${renderWidth}px` : "100%",
+                height: `${visibleMediaHeight}px`,
+                transform: scale < 1 ? `scale(${scale})` : undefined,
+                transformOrigin: "top left",
               }}
-              allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
-            />
+            >
+              <iframe
+                ref={iframeRef}
+                src={parsed.embedIframeUrl}
+                title={title || "Instagram Media"}
+                loading="lazy"
+                scrolling="no"
+                onLoad={() => setIframeLoaded(true)}
+                className="w-full border-0 block bg-pure-white"
+                style={{
+                  height: `${activeTotalHeight}px`,
+                  marginTop: `-${TOP_HEADER_PX}px`,
+                }}
+                allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
+              />
+            </div>
           )}
         </>
       )}

@@ -414,7 +414,11 @@ export function LeftSidebar({
           </div>
 
           {/* Navigation Links */}
-          <nav aria-label="Navigasi utama" className="flex flex-col gap-1">
+          <nav
+            data-tour="dashboard-nav"
+            aria-label="Navigasi utama"
+            className="flex flex-col gap-1"
+          >
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive =

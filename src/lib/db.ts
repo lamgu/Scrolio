@@ -17,6 +17,8 @@ import type {
   MainUserLevel,
   PublicUser,
   SelectedComment,
+  TutorialStatus,
+  UserTutorialState,
   XpTransactionRecord,
 } from "./types";
 import { seedDevelopmentData } from "./seed";
@@ -90,7 +92,7 @@ import {
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "scrolio.db");
-const SCHEMA_VERSION = 14;
+const SCHEMA_VERSION = 16;
 
 declare global {
   // eslint-disable-next-line no-var
@@ -165,6 +167,40 @@ function runMigrations(db: DatabaseSync) {
       "ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;"
     );
   }
+
+  if (!userColNames.has("is_active")) {
+    db.exec(
+      "ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;"
+    );
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS admin_audit_logs (
+      id TEXT PRIMARY KEY,
+      admin_id TEXT NOT NULL,
+      admin_name TEXT NOT NULL,
+      admin_email TEXT NOT NULL,
+      action TEXT NOT NULL,
+      target_user_id TEXT NOT NULL,
+      target_user_email TEXT NOT NULL,
+      target_user_name TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('success', 'denied', 'error')),
+      details TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_created_at
+      ON admin_audit_logs(created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS user_tutorials (
+      user_id TEXT PRIMARY KEY,
+      status TEXT NOT NULL DEFAULT 'not_started' CHECK (status IN ('not_started', 'in_progress', 'skipped', 'completed')),
+      current_step INTEGER NOT NULL DEFAULT 0,
+      started_at TEXT,
+      completed_at TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+  `);
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS email_verification_codes (
@@ -904,6 +940,8 @@ function mapUserRow(row: Record<string, unknown>): PublicUser {
     discovery_source: row.discovery_source
       ? (String(row.discovery_source) as DiscoverySource)
       : null,
+    is_active: row.is_active === undefined ? true : Boolean(row.is_active),
+    created_at: row.created_at ? String(row.created_at) : undefined,
   };
 }
 
@@ -5151,4 +5189,97 @@ function recordStreakActivityTx(
     activityDate: period.periodKey,
     weekDays: buildCurrentWeekDays(beforeSet, period.periodKey),
   };
+}
+
+// ============================================================================
+// INTERACTIVE ONBOARDING TUTORIAL
+// ============================================================================
+
+export function getUserTutorialState(userId: string): UserTutorialState {
+  const db = getDb();
+  const row = db
+    .prepare("SELECT * FROM user_tutorials WHERE user_id = ? LIMIT 1")
+    .get(userId) as Record<string, unknown> | undefined;
+
+  if (!row) {
+    return {
+      user_id: userId,
+      status: "not_started",
+      current_step: 0,
+      started_at: null,
+      completed_at: null,
+      updated_at: new Date().toISOString(),
+    };
+  }
+
+  return {
+    user_id: String(row.user_id),
+    status: String(row.status) as TutorialStatus,
+    current_step: Number(row.current_step || 0),
+    started_at: row.started_at ? String(row.started_at) : null,
+    completed_at: row.completed_at ? String(row.completed_at) : null,
+    updated_at: String(row.updated_at),
+  };
+}
+
+export function updateUserTutorialState(
+  userId: string,
+  input: {
+    action: "start" | "restart" | "progress" | "skip" | "complete";
+    current_step?: number;
+  }
+): UserTutorialState {
+  const db = getDb();
+  const existing = getUserTutorialState(userId);
+  const now = new Date().toISOString();
+
+  let nextStatus: TutorialStatus = existing.status;
+  let nextStep =
+    input.current_step !== undefined
+      ? Math.max(0, input.current_step)
+      : existing.current_step;
+  let nextStartedAt = existing.started_at;
+  let nextCompletedAt = existing.completed_at;
+
+  if (input.action === "start") {
+    nextStatus = "in_progress";
+    nextStartedAt = existing.started_at || now;
+    nextCompletedAt = null;
+  } else if (input.action === "restart") {
+    nextStatus = "in_progress";
+    nextStep = 0;
+    nextStartedAt = now;
+    nextCompletedAt = null;
+  } else if (input.action === "progress") {
+    nextStatus = "in_progress";
+    nextStartedAt = existing.started_at || now;
+  } else if (input.action === "skip") {
+    nextStatus = "skipped";
+    nextStartedAt = existing.started_at || now;
+  } else if (input.action === "complete") {
+    nextStatus = "completed";
+    nextStartedAt = existing.started_at || now;
+    nextCompletedAt = now;
+  }
+
+  db.prepare(
+    `INSERT INTO user_tutorials (
+      user_id, status, current_step, started_at, completed_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET
+      status = excluded.status,
+      current_step = excluded.current_step,
+      started_at = excluded.started_at,
+      completed_at = excluded.completed_at,
+      updated_at = excluded.updated_at`
+  ).run(
+    userId,
+    nextStatus,
+    nextStep,
+    nextStartedAt,
+    nextCompletedAt,
+    now
+  );
+
+  return getUserTutorialState(userId);
 }

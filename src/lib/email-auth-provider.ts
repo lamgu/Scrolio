@@ -23,6 +23,14 @@ export function authenticateWithEmail(input: {
     };
   }
 
+  if (record.user.is_active === false) {
+    return {
+      ok: false,
+      status: 403,
+      error: "Akun Anda sedang dinonaktifkan oleh administrator.",
+    };
+  }
+
   if (input.requireAdmin && !canAccessAdmin(record.user.role)) {
     return {
       ok: false,
