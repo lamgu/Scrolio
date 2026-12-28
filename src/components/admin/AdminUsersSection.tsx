@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ChevronLeft,
   ChevronRight,
@@ -13,7 +15,6 @@ import {
   X,
 } from "lucide-react";
 import type {
-  AdminUserDetail,
   AdminUserListItem,
   MainUserLevel,
   PublicUser,
@@ -44,6 +45,7 @@ export function AdminUsersSection({
   onNotify,
   onDataChanged,
 }: AdminUsersSectionProps) {
+  const router = useRouter();
   const [items, setItems] = useState<AdminUserListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -54,9 +56,6 @@ export function AdminUsersSection({
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [loading, setLoading] = useState(true);
-
-  const [detailTarget, setDetailTarget] = useState<AdminUserDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
 
   const [editTarget, setEditTarget] = useState<AdminUserListItem | null>(null);
   const [editName, setEditName] = useState("");
@@ -115,23 +114,6 @@ export function AdminUsersSection({
   useEffect(() => {
     loadUsers();
   }, [loadUsers]);
-
-  async function openDetail(userId: string) {
-    setDetailLoading(true);
-    try {
-      const res = await fetch(`/api/admin/users/${userId}`, { cache: "no-store" });
-      const data = await res.json();
-      if (!res.ok) {
-        onNotify(data.error || "Gagal memuat detail pengguna.", "error");
-        return;
-      }
-      setDetailTarget(data.detail);
-    } catch {
-      onNotify("Gagal terhubung ke server.", "error");
-    } finally {
-      setDetailLoading(false);
-    }
-  }
 
   function openEdit(user: AdminUserListItem) {
     setEditTarget(user);
@@ -357,7 +339,19 @@ export function AdminUsersSection({
                     currentAdmin.role === "super_admin" || !isProtectedRole || isSelf;
 
                   return (
-                    <tr key={u.id} className="hover:bg-warm-cream/40">
+                    <tr
+                      key={u.id}
+                      role="link"
+                      tabIndex={0}
+                      onClick={() => router.push(`/admin/users/${u.id}`)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          router.push(`/admin/users/${u.id}`);
+                        }
+                      }}
+                      className="group cursor-pointer hover:bg-warm-cream/55 transition-colors focus:outline-none focus:bg-primary-soft/35"
+                    >
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2.5">
                           <img
@@ -367,7 +361,7 @@ export function AdminUsersSection({
                           />
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
-                              <span className="font-headline font-bold text-deep-charcoal truncate">
+                              <span className="font-headline font-bold text-deep-charcoal group-hover:text-primary-indigo transition-colors truncate">
                                 {u.display_name}
                               </span>
                               {isProtectedRole && (
@@ -407,16 +401,18 @@ export function AdminUsersSection({
                       <td className="py-3 px-4 font-mono text-[11px] text-muted-ink">
                         {formatDate(u.last_activity_at)}
                       </td>
-                      <td className="py-3 px-4">
+                      <td
+                        className="py-3 px-4"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openDetail(u.id)}
-                            title="Detail Pengguna"
+                          <Link
+                            href={`/admin/users/${u.id}`}
+                            title="Buka Detail Pengguna"
                             className="p-1.5 rounded-[8px] border border-border-gray hover:bg-primary-soft hover:text-primary-indigo text-muted-ink transition-colors"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                          </button>
+                          </Link>
                           {canModify && (
                             <button
                               type="button"
@@ -494,150 +490,6 @@ export function AdminUsersSection({
           </div>
         </div>
       </section>
-
-      {/* User Detail Modal */}
-      {(detailTarget || detailLoading) && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-deep-charcoal/50"
-          onClick={() => setDetailTarget(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-[20px] bg-pure-white border border-border-gray p-6 flex flex-col gap-5 shadow-xl"
-          >
-            {detailLoading || !detailTarget ? (
-              <p className="text-xs text-muted-ink text-center py-8">
-                Memuat detail pengguna...
-              </p>
-            ) : (
-              <>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={resolveMascotAvatar(detailTarget.user.avatar_url)}
-                      alt={detailTarget.user.display_name}
-                      className="w-12 h-12 rounded-full object-contain border border-primary-soft p-1"
-                    />
-                    <div>
-                      <h3 className="font-headline font-extrabold text-lg text-deep-charcoal">
-                        {detailTarget.user.display_name}
-                      </h3>
-                      <p className="text-xs text-muted-ink">
-                        @{detailTarget.user.username} • {detailTarget.user.email}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setDetailTarget(null)}
-                    aria-label="Tutup detail"
-                    className="w-8 h-8 rounded-[10px] border border-border-gray flex items-center justify-center text-muted-ink"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                  <div className="rounded-[12px] bg-light-gray/60 p-3">
-                    <p className="text-[11px] text-muted-ink">Level</p>
-                    <p className="font-bold text-deep-charcoal mt-0.5">
-                      {detailTarget.user.skill_level}
-                    </p>
-                  </div>
-                  <div className="rounded-[12px] bg-primary-soft/70 p-3">
-                    <p className="text-[11px] text-muted-ink">Total XP</p>
-                    <p className="font-mono font-bold text-primary-indigo mt-0.5">
-                      {detailTarget.user.total_xp.toLocaleString("id-ID")} XP
-                    </p>
-                  </div>
-                  <div className="rounded-[12px] bg-light-gray/60 p-3">
-                    <p className="text-[11px] text-muted-ink">Tantangan</p>
-                    <p className="font-mono font-bold text-deep-charcoal mt-0.5">
-                      {detailTarget.challengeHistory.length}
-                    </p>
-                  </div>
-                  <div className="rounded-[12px] bg-light-gray/60 p-3">
-                    <p className="text-[11px] text-muted-ink">Evaluasi</p>
-                    <p className="font-mono font-bold text-deep-charcoal mt-0.5">
-                      {detailTarget.evaluations.length}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <h4 className="font-headline font-bold text-xs text-deep-charcoal">
-                    Riwayat Tantangan ({detailTarget.challengeHistory.length})
-                  </h4>
-                  {detailTarget.challengeHistory.length === 0 ? (
-                    <p className="text-xs text-muted-ink">Belum ada tantangan selesai.</p>
-                  ) : (
-                    <div className="max-h-36 overflow-y-auto divide-y divide-border-gray border border-border-gray rounded-[12px]">
-                      {detailTarget.challengeHistory.map((ch) => (
-                        <div
-                          key={ch.id}
-                          className="px-3 py-2 text-xs flex items-center justify-between gap-2"
-                        >
-                          <span className="font-semibold text-deep-charcoal truncate">
-                            {ch.challenge_title || ch.challenge_id}
-                          </span>
-                          <span className="font-mono text-[11px] text-primary-indigo shrink-0">
-                            +{ch.xp_understanding + ch.xp_analyzing + ch.xp_speaking} XP
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <h4 className="font-headline font-bold text-xs text-deep-charcoal">
-                    Riwayat Evaluasi ({detailTarget.evaluations.length})
-                  </h4>
-                  {detailTarget.evaluations.length === 0 ? (
-                    <p className="text-xs text-muted-ink">Belum ada hasil evaluasi.</p>
-                  ) : (
-                    <div className="max-h-36 overflow-y-auto divide-y divide-border-gray border border-border-gray rounded-[12px]">
-                      {detailTarget.evaluations.map((ev) => (
-                        <div
-                          key={ev.id}
-                          className="px-3 py-2 text-xs flex items-center justify-between gap-2"
-                        >
-                          <span className="text-deep-charcoal truncate">
-                            {ev.content_title} ({ev.competency})
-                          </span>
-                          <span className="font-mono font-bold text-deep-charcoal shrink-0">
-                            {ev.final_score}/100
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-col gap-2">
-                  <h4 className="font-headline font-bold text-xs text-deep-charcoal">
-                    Aktivitas Terbaru ({detailTarget.activities.length})
-                  </h4>
-                  {detailTarget.activities.length === 0 ? (
-                    <p className="text-xs text-muted-ink">Belum ada aktivitas.</p>
-                  ) : (
-                    <div className="max-h-36 overflow-y-auto divide-y divide-border-gray border border-border-gray rounded-[12px]">
-                      {detailTarget.activities.map((act) => (
-                        <div key={act.id} className="px-3 py-2 text-xs">
-                          <p className="font-semibold text-deep-charcoal">{act.title}</p>
-                          <p className="text-[11px] text-muted-ink">{act.detail}</p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Edit User Modal */}
       {editTarget && (

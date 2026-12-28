@@ -567,8 +567,25 @@ export interface AdminAuditLogItem {
   created_at: string;
 }
 
+export interface AdminUserDetailProfile {
+  preferred_language: AppLanguage;
+  gender: UserGender | null;
+  birth_year: number | null;
+  email_verified: boolean;
+  onboarding_completed: boolean;
+  favorite_social_media: SocialMediaPlatform[];
+  daily_social_media_duration: SocialMediaDuration | null;
+  discovery_source: DiscoverySource | null;
+}
+
 export interface AdminUserDetail {
   user: AdminUserListItem;
+  profile: AdminUserDetailProfile;
+  xpByMap: {
+    "understanding-problems": number;
+    "analyzing-perspectives": number;
+    speaking: number;
+  };
   challengeHistory: ChallengeHistoryRecord[];
   evaluations: AdminEvaluationItem[];
   activities: AdminActivityItem[];

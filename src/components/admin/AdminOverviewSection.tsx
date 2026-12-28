@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   Activity,
   Award,
@@ -230,9 +231,10 @@ export function AdminOverviewSection({
           ) : (
             <div className="flex flex-col divide-y divide-border-gray/70">
               {recentUsers.map((u) => (
-                <div
+                <Link
                   key={u.id}
-                  className="py-2.5 flex items-center justify-between gap-3"
+                  href={`/admin/users/${u.id}`}
+                  className="group py-2.5 px-2 -mx-2 rounded-[12px] flex items-center justify-between gap-3 hover:bg-warm-cream/60 transition-colors"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <img
@@ -241,7 +243,7 @@ export function AdminOverviewSection({
                       className="w-8 h-8 rounded-full object-contain border border-border-gray bg-light-gray p-0.5 shrink-0"
                     />
                     <div className="min-w-0">
-                      <p className="text-xs font-headline font-bold text-deep-charcoal truncate">
+                      <p className="text-xs font-headline font-bold text-deep-charcoal group-hover:text-primary-indigo transition-colors truncate">
                         {u.display_name}
                       </p>
                       <p className="text-[11px] text-muted-ink truncate">
@@ -263,7 +265,7 @@ export function AdminOverviewSection({
                       {u.is_active ? "Aktif" : "Nonaktif"}
                     </span>
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
           )}

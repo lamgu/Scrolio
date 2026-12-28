@@ -53,6 +53,7 @@ import { logoutSession } from "@/lib/auth-client";
 
 interface AdminDashboardClientProps {
   admin: PublicUser;
+  initialSection?: AdminSection;
   initialStats: AdminStats;
   initialOverview: AdminOverviewData;
   initialContents: ContentItem[];
@@ -91,13 +92,15 @@ const SECTION_META: Record<
 
 export function AdminDashboardClient({
   admin,
+  initialSection = "overview",
   initialStats,
   initialOverview,
   initialContents,
   initialCategories,
 }: AdminDashboardClientProps) {
   const router = useRouter();
-  const [activeSection, setActiveSection] = useState<AdminSection>("overview");
+  const [activeSection, setActiveSection] =
+    useState<AdminSection>(initialSection);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [overview, setOverview] = useState<AdminOverviewData>(initialOverview);
@@ -661,10 +664,22 @@ export function AdminDashboardClient({
                   {filteredContents.map((item, idx) => (
                     <tr
                       key={item.id}
-                      className="hover:bg-warm-cream/40 transition-colors"
+                      role="link"
+                      tabIndex={0}
+                      onClick={() => router.push(`/admin/contents/${item.id}`)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          router.push(`/admin/contents/${item.id}`);
+                        }
+                      }}
+                      className="group cursor-pointer hover:bg-warm-cream/55 transition-colors focus:outline-none focus:bg-primary-soft/35"
                     >
                       {/* Sort Order Controls */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
+                      <td
+                        className="py-3.5 px-4 whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <div className="flex items-center gap-1.5">
                           <span className="inline-flex items-center justify-center min-w-[30px] h-7 px-2 rounded-[8px] bg-light-gray border border-border-gray font-mono text-xs font-semibold text-deep-charcoal tabular-nums">
                             #{item.sort_order}
@@ -701,7 +716,7 @@ export function AdminDashboardClient({
                       {/* Content Info & Curated Comments Count */}
                       <td className="py-3.5 px-4 max-w-md">
                         <div className="flex flex-col gap-1">
-                          <span className="font-headline font-bold text-sm text-deep-charcoal line-clamp-1">
+                          <span className="font-headline font-bold text-sm text-deep-charcoal group-hover:text-primary-indigo transition-colors line-clamp-1">
                             {item.title}
                           </span>
                           <div className="flex items-center gap-2 text-xs text-muted-ink flex-wrap">
@@ -713,6 +728,7 @@ export function AdminDashboardClient({
                               href={item.instagram_url}
                               target="_blank"
                               rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
                               className="inline-flex items-center gap-1 text-primary-indigo hover:underline truncate max-w-[200px]"
                             >
                               <Instagram className="w-3 h-3 shrink-0" />
@@ -738,7 +754,10 @@ export function AdminDashboardClient({
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-4 whitespace-nowrap">
+                      <td
+                        className="py-3.5 px-4 whitespace-nowrap"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <button
                           type="button"
                           disabled={togglingId === item.id}
@@ -767,30 +786,19 @@ export function AdminDashboardClient({
                         </button>
                       </td>
 
-                      <td className="py-3.5 px-5 whitespace-nowrap text-right">
+                      <td
+                        className="py-3.5 px-5 whitespace-nowrap text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setPreviewItem(item)}
-                            title="Preview di Discover Feed"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[10px] border border-border-gray bg-pure-white hover:bg-primary-soft hover:text-primary-indigo text-xs font-semibold text-muted-ink transition-colors"
+                          <Link
+                            href={`/admin/contents/${item.id}`}
+                            title="Buka Detail & Edit Konten"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[10px] border border-border-gray bg-pure-white hover:bg-primary-soft hover:text-primary-indigo text-xs font-semibold text-deep-charcoal transition-colors"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            <span className="hidden xl:inline">Preview</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingItem(item);
-                              setFormOpen(true);
-                            }}
-                            title="Edit konten"
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[10px] border border-border-gray bg-pure-white hover:bg-warm-cream text-xs font-semibold text-deep-charcoal transition-colors"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                            <span className="hidden xl:inline">Edit</span>
-                          </button>
+                            <span className="hidden xl:inline">Detail</span>
+                          </Link>
 
                           <button
                             type="button"

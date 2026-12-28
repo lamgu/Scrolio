@@ -397,21 +397,74 @@ export function getAdminUserDetail(userId: string): AdminUserDetail | null {
   if (!row) return null;
 
   const user = mapAdminUserRow(row);
-  const challengeHistory = listUserChallengeHistory(userId, 20);
+  const challengeHistory = listUserChallengeHistory(userId, 50);
   const { items: evaluations } = listAdminEvaluations({
     userId,
     page: 1,
-    limit: 20,
+    limit: 50,
   });
   const { items: activities } = listAdminActivities({
     userId,
     period: "all",
     page: 1,
-    limit: 20,
+    limit: 50,
   });
+
+  // Pull per-map XP directly from learning_map_progress with fallback to user_progress columns
+  const mapRows = db
+    .prepare(
+      "SELECT map_id, total_xp FROM learning_map_progress WHERE user_id = ?"
+    )
+    .all(userId) as { map_id: string; total_xp: number }[];
+
+  const mapXpLookup: Record<string, number> = {};
+  for (const r of mapRows) {
+    mapXpLookup[r.map_id] = Number(r.total_xp || 0);
+  }
+
+  const xpByMap = {
+    "understanding-problems":
+      mapXpLookup["understanding-problems"] ??
+      Number(row.xp_understanding || 0),
+    "analyzing-perspectives":
+      mapXpLookup["analyzing-perspectives"] ??
+      Number(row.xp_analyzing || 0),
+    speaking: mapXpLookup.speaking ?? Number(row.xp_speaking || 0),
+  };
+
+  const favoriteSocials = parseJsonArray<
+    AdminUserDetail["profile"]["favorite_social_media"][number]
+  >(row.favorite_social_media);
 
   return {
     user,
+    profile: {
+      preferred_language: row.preferred_language === "en" ? "en" : "id",
+      gender:
+        row.gender === "male" ||
+        row.gender === "female" ||
+        row.gender === "other"
+          ? row.gender
+          : null,
+      birth_year:
+        row.birth_year !== null && row.birth_year !== undefined
+          ? Number(row.birth_year)
+          : null,
+      email_verified: Boolean(row.email_verified),
+      onboarding_completed: Boolean(row.onboarding_completed),
+      favorite_social_media: favoriteSocials,
+      daily_social_media_duration: row.daily_social_media_duration
+        ? (String(
+            row.daily_social_media_duration
+          ) as AdminUserDetail["profile"]["daily_social_media_duration"])
+        : null,
+      discovery_source: row.discovery_source
+        ? (String(
+            row.discovery_source
+          ) as AdminUserDetail["profile"]["discovery_source"])
+        : null,
+    },
+    xpByMap,
     challengeHistory,
     evaluations,
     activities,
