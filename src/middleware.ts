@@ -56,7 +56,9 @@ export async function middleware(request: NextRequest) {
           { status: 403 }
         );
       }
-      return NextResponse.redirect(new URL("/", request.url));
+      return NextResponse.rewrite(new URL("/forbidden", request.url), {
+        status: 403,
+      });
     }
   }
 

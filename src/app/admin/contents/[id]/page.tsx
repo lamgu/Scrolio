@@ -8,6 +8,7 @@ import {
 } from "@/lib/db";
 import { canAccessAdmin } from "@/lib/rbac";
 import { AdminContentDetailClient } from "@/components/admin/AdminContentDetailClient";
+import { StatusAlertPage } from "@/components/shared/StatusAlertPage";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export default async function AdminContentDetailPage({
     redirect("/login?next=/admin");
   }
   if (!canAccessAdmin(admin.role)) {
-    redirect("/");
+    return <StatusAlertPage variant="403" />;
   }
 
   const { id } = await params;

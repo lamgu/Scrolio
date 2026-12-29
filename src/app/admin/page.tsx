@@ -5,6 +5,7 @@ import { getAdminOverviewData } from "@/lib/admin-db";
 import { canAccessAdmin } from "@/lib/rbac";
 import { AdminDashboardClient } from "@/components/admin/AdminDashboardClient";
 import type { AdminSection } from "@/components/admin/AdminSidebar";
+import { StatusAlertPage } from "@/components/shared/StatusAlertPage";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,7 @@ export default async function AdminDashboardPage({
     redirect("/login?next=/admin");
   }
   if (!canAccessAdmin(user.role)) {
-    redirect("/");
+    return <StatusAlertPage variant="403" />;
   }
 
   const resolvedParams = await searchParams;
