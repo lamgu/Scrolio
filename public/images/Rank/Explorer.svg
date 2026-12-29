@@ -1,0 +1,31 @@
+<svg width="94" height="103" viewBox="0 0 94 103" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M1.18274 0H24.2462L47.3096 29.2531L70.3731 0H93.4365L47.3096 66.2335L1.18274 0Z" fill="#8492A0"/>
+<mask id="mask0_84_155" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="10" width="93" height="93">
+<circle cx="46.1269" cy="56.7716" r="40.2132" fill="#DEDEDC" stroke-width="11.8274" stroke="#A7B5B8"/>
+</mask>
+<g mask="url(#mask0_84_155)">
+<circle cx="46.1269" cy="56.7716" r="40.2132" fill="#DEDEDC" stroke-width="11.8274" stroke="#A7B5B8"/>
+<g style="mix-blend-mode:soft-light">
+<rect x="-35.7479" y="42.8564" width="117.191" height="41.9595" transform="rotate(-36.2746 -35.7479 42.8564)" fill="white" fill-opacity="0.4"/>
+</g>
+</g>
+<g filter="url(#filter0_i_84_155)">
+<path d="M63.702 57.3175C63.702 45.582 56.4967 34.7422 44.8051 33.7291C43.3647 33.6043 41.9491 33.4968 40.5799 33.4083C31.685 32.8331 26.3424 39.5183 26.5382 48.4296C26.7382 57.5321 26.6196 65.4415 26.1624 76.0767C26.0883 77.801 27.4636 79.2437 29.1894 79.2437H61.9305C63.7445 79.2437 65.1544 77.6583 64.9634 75.8544C64.4792 71.2802 63.702 63.0452 63.702 57.3175Z" fill="#A7B5B8"/>
+<rect x="37.363" y="49.7527" width="6.04943" height="10.5865" rx="3.02471" fill="white"/>
+<rect x="46.4371" y="49.7527" width="6.04943" height="10.5865" rx="3.02471" fill="white"/>
+<rect x="47.1933" y="51.2651" width="4.32102" height="7.56179" rx="2.16051" fill="#A7B5B8"/>
+<rect x="38.1191" y="51.2651" width="4.32102" height="7.56179" rx="2.16051" fill="#A7B5B8"/>
+</g>
+<defs>
+<filter id="filter0_i_84_155" x="26.1596" y="33.3738" width="38.8212" height="49.6353" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="5.64819"/>
+<feGaussianBlur stdDeviation="1.88273"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.25 0"/>
+<feBlend mode="normal" in2="shape" result="effect1_innerShadow_84_155"/>
+</filter>
+</defs>
+</svg>

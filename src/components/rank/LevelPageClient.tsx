@@ -213,119 +213,13 @@ export function LevelPageClient({ initialOverview }: LevelPageClientProps) {
         )}
       </header>
 
-      {/* Symmetrical 3-Column Layout so Center Rank is mathematically dead-center */}
-      <div className="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)_260px] xl:grid-cols-[290px_minmax(0,1fr)_290px] gap-6 xl:gap-8 items-start">
-        {/* LEFT COLUMN — Rank Path Toggle Button & Collapsible Path */}
-        <aside className="flex flex-col gap-3 lg:sticky lg:top-6 order-2 lg:order-1">
-          <button
-            type="button"
-            onClick={() => setRankPathOpen((open) => !open)}
-            aria-expanded={rankPathOpen}
-            className={`w-full rounded-[16px] border px-4 py-3 flex items-center justify-between gap-2.5 font-headline font-bold text-sm transition-all ${
-              rankPathOpen
-                ? "border-primary-indigo bg-primary-soft/60 text-primary-indigo shadow-xs"
-                : "border-border-gray bg-pure-white hover:bg-warm-cream text-deep-charcoal"
-            }`}
-          >
-            <span className="inline-flex items-center gap-2">
-              <Route className="w-4 h-4 text-primary-indigo shrink-0" />
-              <span>Rank Path</span>
-            </span>
-            {rankPathOpen ? (
-              <ChevronUp className="w-4 h-4 shrink-0" />
-            ) : (
-              <ChevronDown className="w-4 h-4 shrink-0" />
-            )}
-          </button>
-
-          {/* Collapsible 5-Tier Rank Path */}
-          <div
-            className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              rankPathOpen
-                ? "grid-rows-[1fr] opacity-100"
-                : "grid-rows-[0fr] opacity-0 pointer-events-none"
-            }`}
-          >
-            <div className="overflow-hidden">
-              <div className="pt-1 flex flex-col gap-2">
-                {RANK_TIERS.map((tier) => {
-                  const status: "completed" | "current" | "locked" =
-                    tier.level < activeRankConfig.level
-                      ? "completed"
-                      : tier.level === activeRankConfig.level
-                      ? "current"
-                      : "locked";
-
-                  return (
-                    <div
-                      key={tier.id}
-                      aria-current={status === "current" ? "step" : undefined}
-                      className={`rounded-[16px] border px-3 py-2.5 flex items-center justify-between gap-2.5 transition-all ${
-                        status === "current"
-                          ? "border-primary-indigo bg-primary-soft/55 shadow-xs"
-                          : status === "completed"
-                          ? "border-mint-accent/80 bg-pure-white"
-                          : "border-border-gray/80 bg-light-gray/45"
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <RankBadge
-                          rank={tier.id}
-                          size="xs"
-                          locked={status === "locked"}
-                          className="w-9 h-9 shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <p
-                            className={`font-headline font-bold text-xs leading-tight truncate ${
-                              status === "locked"
-                                ? "text-subtle-ink"
-                                : status === "current"
-                                ? "text-primary-indigo"
-                                : "text-deep-charcoal"
-                            }`}
-                          >
-                            {tier.name}
-                          </p>
-                          <p className="font-mono text-[10px] font-semibold text-muted-ink tabular-nums mt-0.5">
-                            {tier.minXpPerMap === 0
-                              ? "Level 1"
-                              : `${formatCompactXp(tier.minXpPerMap)} XP / map`}
-                          </p>
-                        </div>
-                      </div>
-
-                      {status === "completed" && (
-                        <span
-                          aria-label="Selesai"
-                          className="w-5 h-5 rounded-full bg-mint-accent text-mint-dark flex items-center justify-center shrink-0"
-                        >
-                          <Check className="w-3 h-3" strokeWidth={3} />
-                        </span>
-                      )}
-                      {status === "current" && (
-                        <span className="px-2 py-0.5 rounded-full bg-primary-indigo text-pure-white font-mono text-[10px] font-bold shrink-0">
-                          Lv.{tier.level}
-                        </span>
-                      )}
-                      {status === "locked" && (
-                        <span
-                          aria-label="Terkunci"
-                          className="w-5 h-5 rounded-full bg-pure-white border border-border-gray text-subtle-ink flex items-center justify-center shrink-0"
-                        >
-                          <Lock className="w-2.5 h-2.5" />
-                        </span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </aside>
+      {/* Centered Hero Rank canvas + Right Rail (Rank Path stacked directly above Leaderboard) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] min-[1360px]:grid-cols-[260px_minmax(0,1fr)_260px] min-[1440px]:grid-cols-[280px_minmax(0,1fr)_280px] gap-6 xl:gap-8 items-start">
+        {/* Symmetrical invisible left spacer on wide screens so the Hero Rank icon sits mathematically dead-center */}
+        <div aria-hidden="true" className="hidden min-[1360px]:block" />
 
         {/* CENTER COLUMN — Dead-center & lowered slightly for visual balance */}
-        <div className="w-full flex flex-col items-center gap-8 pt-4 sm:pt-8 lg:pt-14 xl:pt-16 order-1 lg:order-2">
+        <div className="w-full flex flex-col items-center gap-8 pt-4 sm:pt-8 lg:pt-14 xl:pt-16">
           {/* MAIN RANK DISPLAY — Pure open canvas, no border or box behind badge */}
           <section className="relative w-full pt-2 pb-2 flex flex-col items-center text-center">
             {/* Soft ambient glow directly behind badge */}
@@ -523,8 +417,119 @@ export function LevelPageClient({ initialOverview }: LevelPageClientProps) {
           </section>
         </div>
 
-        {/* RIGHT COLUMN — Collapsible Leaderboard with Left-Side Toggle Button */}
-        <aside className="flex flex-col gap-3 lg:sticky lg:top-6 order-3">
+        {/* RIGHT COLUMN — Rank Path stacked directly above Leaderboard */}
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-6">
+          {/* RANK PATH (on top of Leaderboard) */}
+          <div className="flex flex-col gap-2.5">
+            <button
+              type="button"
+              onClick={() => setRankPathOpen((open) => !open)}
+              aria-expanded={rankPathOpen}
+              className={`w-full rounded-[16px] border px-4 py-3 flex items-center justify-between gap-2.5 font-headline font-bold text-sm transition-all ${
+                rankPathOpen
+                  ? "border-primary-indigo bg-primary-soft/60 text-primary-indigo shadow-xs"
+                  : "border-border-gray bg-pure-white hover:bg-warm-cream text-deep-charcoal"
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Route className="w-4 h-4 text-primary-indigo shrink-0" />
+                <span>Rank Path</span>
+              </span>
+              {rankPathOpen ? (
+                <ChevronUp className="w-4 h-4 shrink-0" />
+              ) : (
+                <ChevronDown className="w-4 h-4 shrink-0" />
+              )}
+            </button>
+
+            {/* Collapsible 5-Tier Rank Path */}
+            <div
+              className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                rankPathOpen
+                  ? "grid-rows-[1fr] opacity-100"
+                  : "grid-rows-[0fr] opacity-0 pointer-events-none"
+              }`}
+            >
+              <div className="overflow-hidden">
+                <div className="pt-0.5 flex flex-col gap-2">
+                  {RANK_TIERS.map((tier) => {
+                    const status: "completed" | "current" | "locked" =
+                      tier.level < activeRankConfig.level
+                        ? "completed"
+                        : tier.level === activeRankConfig.level
+                        ? "current"
+                        : "locked";
+
+                    return (
+                      <div
+                        key={tier.id}
+                        aria-current={status === "current" ? "step" : undefined}
+                        className={`rounded-[16px] border px-3 py-2.5 flex items-center justify-between gap-2.5 transition-all ${
+                          status === "current"
+                            ? "border-primary-indigo bg-primary-soft/55 shadow-xs"
+                            : status === "completed"
+                            ? "border-mint-accent/80 bg-pure-white"
+                            : "border-border-gray/80 bg-light-gray/45"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <RankBadge
+                            rank={tier.id}
+                            size="xs"
+                            locked={status === "locked"}
+                            className="w-9 h-9 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p
+                              className={`font-headline font-bold text-xs leading-tight truncate ${
+                                status === "locked"
+                                  ? "text-subtle-ink"
+                                  : status === "current"
+                                  ? "text-primary-indigo"
+                                  : "text-deep-charcoal"
+                              }`}
+                            >
+                              {tier.name}
+                            </p>
+                            <p className="font-mono text-[10px] font-semibold text-muted-ink tabular-nums mt-0.5">
+                              {tier.minXpPerMap === 0
+                                ? "Level 1"
+                                : `${formatCompactXp(tier.minXpPerMap)} XP / map`}
+                            </p>
+                          </div>
+                        </div>
+
+                        {status === "completed" && (
+                          <span
+                            aria-label="Selesai"
+                            className="w-5 h-5 rounded-full bg-mint-accent text-mint-dark flex items-center justify-center shrink-0"
+                          >
+                            <Check className="w-3 h-3" strokeWidth={3} />
+                          </span>
+                        )}
+                        {status === "current" && (
+                          <span className="px-2 py-0.5 rounded-full bg-primary-indigo text-pure-white font-mono text-[10px] font-bold shrink-0">
+                            Lv.{tier.level}
+                          </span>
+                        )}
+                        {status === "locked" && (
+                          <span
+                            aria-label="Terkunci"
+                            className="w-5 h-5 rounded-full bg-pure-white border border-border-gray text-subtle-ink flex items-center justify-center shrink-0"
+                          >
+                            <Lock className="w-2.5 h-2.5" />
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* LEADERBOARD (directly below Rank Path) */}
+          <div className="flex flex-col gap-3">
           <div className="flex items-center gap-2">
             {/* Toggle Button positioned on the LEFT of Leaderboard */}
             <button
@@ -666,6 +671,7 @@ export function LevelPageClient({ initialOverview }: LevelPageClientProps) {
                 </div>
               )}
             </div>
+          </div>
           </div>
         </aside>
       </div>

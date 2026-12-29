@@ -10,6 +10,7 @@ import {
   resolveLearningMapNodes,
   type LearningMapId,
 } from "@/lib/progression";
+import { getRankConfig } from "@/lib/rank-config";
 import {
   getPendingMapXpGain,
   readSeenMapXp,
@@ -388,7 +389,9 @@ export function LearningMapsWorkspace({
           xpProgressPercent={liveXpProgressPercent}
           currentXp={displayedXp}
           nextLevelTargetXp={mapLevelEval.nextLevelTargetXp}
-          nextLevelName={levelEval.nextLevel}
+          nextLevelName={
+            levelEval.nextLevel ? getRankConfig(levelEval.nextLevel).name : null
+          }
         />
       </section>
     </div>

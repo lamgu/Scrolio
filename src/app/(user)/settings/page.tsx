@@ -9,11 +9,12 @@ import {
   Flame,
   LogIn,
   ShieldCheck,
-  Sparkles,
   User,
 } from "lucide-react";
+import { XpIcon } from "@/components/shared/XpIcon";
 import { getCurrentUser } from "@/lib/auth";
 import { getUserProgressSnapshot, getUserStreakState } from "@/lib/db";
+import { getRankConfig } from "@/lib/rank-config";
 import { canAccessAdmin } from "@/lib/rbac";
 import { UI_TEXT, getLocaleCode, normalizeLanguage } from "@/lib/i18n";
 import { LogoutButton } from "@/components/shared/LogoutButton";
@@ -93,7 +94,7 @@ export default async function SettingsPage() {
                   {user.display_name}
                 </h2>
                 <span className="px-2.5 py-0.5 rounded-full bg-tertiary-soft text-mint-dark text-[11px] font-bold">
-                  {user.skill_level}
+                  {getRankConfig(user.skill_level).name}
                 </span>
               </div>
               <p className="text-xs text-muted-ink break-all mt-0.5">
@@ -101,7 +102,7 @@ export default async function SettingsPage() {
               </p>
               <div className="flex items-center gap-2 mt-2 flex-wrap">
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary-soft text-primary-indigo text-[11px] font-bold">
-                  <Sparkles className="w-3 h-3" />
+                  <XpIcon className="w-3.5 h-3.5" />
                   {user.total_xp.toLocaleString(locale)} XP
                 </span>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-warm-cream text-secondary-coral-dark text-[11px] font-bold">

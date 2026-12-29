@@ -129,7 +129,7 @@ export function MapVerticalProgressBar({
                     ` / ${nextLevelTargetXp.toLocaleString(locale)} XP menuju ${nextLevelName}.`,
                     ` / ${nextLevelTargetXp.toLocaleString(locale)} XP toward ${nextLevelName}.`
                   )
-                : " XP (Expert)."}
+                : " XP (Luminary)."}
             </p>
           </div>
         )}

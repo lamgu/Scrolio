@@ -73,7 +73,7 @@ export function SocialAuthButtons({
               <a
                 key={provider.id}
                 href={href}
-                className="w-full py-2.5 px-4 rounded-[12px] border border-border-gray bg-pure-white hover:bg-light-gray active:translate-y-[1px] text-deep-charcoal font-headline font-bold text-xs inline-flex items-center justify-center gap-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-indigo/35"
+                className="w-full py-3 px-4 rounded-[14px] border-0 bg-light-gray/75 hover:bg-light-gray active:translate-y-[1px] text-deep-charcoal font-headline font-bold text-xs inline-flex items-center justify-center gap-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-indigo/35"
               >
                 <GoogleIcon />
                 <span>{buttonLabel}</span>
@@ -88,7 +88,7 @@ export function SocialAuthButtons({
               disabled
               aria-disabled="true"
               title={provider.statusMessage}
-              className="w-full py-2.5 px-4 rounded-[12px] border border-border-gray bg-light-gray/60 text-deep-charcoal font-headline font-bold text-xs inline-flex items-center justify-center gap-2 opacity-60 cursor-not-allowed"
+              className="w-full py-3 px-4 rounded-[14px] border-0 bg-light-gray/60 text-deep-charcoal font-headline font-bold text-xs inline-flex items-center justify-center gap-2 opacity-60 cursor-not-allowed"
             >
               <GoogleIcon />
               <span>{buttonLabel}</span>

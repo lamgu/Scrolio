@@ -21,7 +21,7 @@ const CORE_FEATURES = [
     icon: Flame,
     title: "Learning Challenges",
     description:
-      "Ikuti tantangan 3 tahap berbatas waktu sesuai tingkat kemampuanmu, mulai dari Beginner hingga Expert.",
+      "Ikuti tantangan 3 tahap berbatas waktu sesuai tingkat kemampuanmu, mulai dari Rookie hingga Luminary.",
     badge: "3-Stage Challenge",
     tone: "bg-primary-soft text-primary-indigo",
   },

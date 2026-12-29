@@ -13,12 +13,12 @@ import {
   Plus,
   Save,
   Send,
-  Sparkles,
   Trash2,
   Trophy,
   X,
 } from "lucide-react";
 import { JupiLoader } from "@/components/shared/JupiLoader";
+import { XpIcon } from "@/components/shared/XpIcon";
 import {
   DEFAULT_DAILY_QUEST_TIMEZONE,
   SUPPORTED_QUEST_TIMEZONES,
@@ -616,7 +616,7 @@ export function DailyQuestConfigModal({
                   {/* Live XP for All Preview */}
                   <div className="rounded-[14px] bg-warm-cream border border-soft-yellow/70 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-primary-indigo shrink-0" />
+                      <XpIcon className="w-4 h-4" />
                       <span className="font-semibold text-deep-charcoal">
                         Preview XP for All:{" "}
                         <strong className="font-mono text-primary-indigo">

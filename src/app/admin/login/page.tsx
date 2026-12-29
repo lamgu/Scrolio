@@ -3,7 +3,8 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Mail, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Mail } from "lucide-react";
+import { ScrolioLogo } from "@/components/shared/ScrolioLogo";
 import { AuthAlert } from "@/components/shared/auth/AuthAlert";
 import { AuthButton } from "@/components/shared/auth/AuthButton";
 import { AuthField } from "@/components/shared/auth/AuthField";
@@ -92,9 +93,9 @@ function AdminLoginForm() {
     <div className="min-h-screen bg-light-gray/60 flex items-center justify-center p-4">
       <div className="w-full max-w-md rounded-[24px] border border-border-gray bg-pure-white shadow-card p-7 flex flex-col gap-6">
         <div className="flex flex-col items-center text-center gap-3">
-          <div className="w-14 h-14 rounded-[18px] bg-primary-indigo text-pure-white flex items-center justify-center border-b-4 border-secondary-coral">
-            <ShieldCheck className="w-7 h-7" />
-          </div>
+          <Link href="/" aria-label="Scrolio Home">
+            <ScrolioLogo className="h-10 w-auto" />
+          </Link>
           <div>
             <span className="inline-block px-2.5 py-0.5 rounded-full bg-primary-soft text-primary-indigo text-[11px] font-bold mb-1.5">
               Admin Portal

@@ -2,9 +2,10 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { ArrowRight, HelpCircle, MessageSquare, Sparkles, X } from "lucide-react";
+import { ArrowRight, HelpCircle, MessageSquare, X } from "lucide-react";
 import type { ContentItem } from "@/lib/types";
 import { InstagramEmbed } from "@/components/shared/InstagramEmbed";
+import { XpIcon } from "@/components/shared/XpIcon";
 
 interface ContentDetailModalProps {
   item: ContentItem | null;
@@ -45,7 +46,7 @@ export function ContentDetailModal({ item, onClose }: ContentDetailModalProps) {
               {item.difficulty}
             </span>
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-warning-soft text-deep-charcoal font-mono text-xs font-semibold tabular-nums">
-              <Sparkles className="w-3 h-3" />+{item.xp_reward} XP
+              <XpIcon className="w-3.5 h-3.5" />+{item.xp_reward} XP
             </span>
           </div>
 

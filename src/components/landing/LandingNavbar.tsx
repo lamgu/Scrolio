@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
+import { ScrolioLogo } from "@/components/shared/ScrolioLogo";
 
 const NAV_LINKS = [
   { href: "#home", label: "Home" },
@@ -24,20 +25,10 @@ export function LandingNavbar() {
         {/* Logo */}
         <a
           href="#home"
-          className="inline-flex items-center gap-2.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-indigo/40 rounded-[12px]"
+          aria-label="Scrolio Home"
+          className="inline-flex items-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-indigo/40 rounded-[12px]"
         >
-          <span className="w-9 h-9 rounded-[12px] bg-primary-soft border border-primary-indigo/20 flex items-center justify-center p-1.5">
-            <img
-              src="/images/Jupi.svg"
-              alt="Logo Scrolio"
-              width={24}
-              height={28}
-              className="w-full h-full object-contain"
-            />
-          </span>
-          <span className="font-headline font-extrabold text-xl text-primary-indigo tracking-tight">
-            scrolio.
-          </span>
+          <ScrolioLogo className="h-8 sm:h-9 w-auto" />
         </a>
 
         {/* Desktop Links */}

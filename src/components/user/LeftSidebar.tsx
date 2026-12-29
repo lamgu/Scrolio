@@ -14,12 +14,13 @@ import {
   MoreHorizontal,
   Settings,
   ShieldCheck,
-  Sparkles,
   User as UserIcon,
 } from "lucide-react";
 import type { PublicUser } from "@/lib/types";
 import { logoutSession } from "@/lib/auth-client";
 import { canAccessAdmin } from "@/lib/rbac";
+import { ScrolioLogo } from "@/components/shared/ScrolioLogo";
+import { XpIcon } from "@/components/shared/XpIcon";
 import {
   isOfficialMascotSvg,
   resolveMascotAvatar,
@@ -166,6 +167,7 @@ export function LeftSidebar({
     function handleXpGained(event: Event) {
       const custom = event as CustomEvent<{
         xpAdded?: number;
+        preview?: boolean;
         fromRect?: {
           left: number;
           top: number;
@@ -175,6 +177,7 @@ export function LeftSidebar({
       }>;
       const xpAdded = Math.max(0, Number(custom.detail?.xpAdded || 0));
       if (xpAdded <= 0) return;
+      const isPreview = Boolean(custom.detail?.preview);
 
       if (custom.detail?.fromRect) {
         spawnFlyingOrbs(custom.detail.fromRect);
@@ -202,6 +205,13 @@ export function LeftSidebar({
             displayedXpRef.current = targetXp;
             setDisplayedXp(targetXp);
             animatingXpRef.current = false;
+            if (isPreview) {
+              const restoreTimer = window.setTimeout(() => {
+                displayedXpRef.current = startXp;
+                setDisplayedXp(startXp);
+              }, 1600);
+              timers.push(restoreTimer);
+            }
           }
         }
         rafId = window.requestAnimationFrame(tick);
@@ -255,20 +265,10 @@ export function LeftSidebar({
           {/* Brand Header */}
           <Link
             href="/"
-            className="rounded-[18px] bg-primary-indigo text-pure-white p-3.5 border-b-4 border-secondary-coral flex items-center gap-2.5"
+            aria-label="Scrolio Home"
+            className="rounded-[18px] bg-pure-white px-4 py-3 border border-border-gray hover:border-primary-indigo/35 transition-colors flex items-center justify-center shadow-xs"
           >
-            <div className="w-9 h-9 rounded-full bg-pure-white border-2 border-mint-accent p-1.5 flex items-center justify-center shrink-0">
-              <img
-                src="/images/Jupi.svg"
-                alt="Jupi — Scrolio"
-                width={24}
-                height={28}
-                className="w-full h-full object-contain"
-              />
-            </div>
-            <span className="font-headline font-extrabold text-xl tracking-tight leading-none">
-              scrolio.
-            </span>
+            <ScrolioLogo className="h-8 w-auto" />
           </Link>
 
           {/* User Profile Card */}
@@ -309,8 +309,8 @@ export function LeftSidebar({
               <div className="flex flex-col gap-2 pt-2 border-t border-border-gray/80">
                 <div className="flex items-center justify-between gap-2">
                   <div className="relative inline-flex items-center gap-1.5">
-                    <Sparkles
-                      className={`w-3.5 h-3.5 text-primary-indigo transition-transform duration-300 ${
+                    <XpIcon
+                      className={`w-4 h-4 transition-transform duration-300 ${
                         barPulsing ? "scale-125" : ""
                       }`}
                     />
@@ -483,18 +483,11 @@ export function LeftSidebar({
         <div className="flex flex-col items-center gap-4 w-full">
           <Link
             href="/"
-            title="scrolio."
-            className="w-11 h-11 rounded-[14px] bg-primary-indigo border-b-4 border-secondary-coral flex items-center justify-center"
+            title="Scrolio"
+            aria-label="Scrolio Home"
+            className="w-11 h-11 rounded-[14px] bg-pure-white border border-border-gray hover:border-primary-indigo/35 transition-colors flex items-center justify-center p-1.5 shadow-xs"
           >
-            <div className="w-8 h-8 rounded-full bg-pure-white border border-mint-accent p-1 flex items-center justify-center">
-              <img
-                src="/images/Jupi.svg"
-                alt="Jupi — Scrolio"
-                width={22}
-                height={26}
-                className="w-full h-full object-contain"
-              />
-            </div>
+            <ScrolioLogo variant="mini" className="w-full h-full" />
           </Link>
 
           <button

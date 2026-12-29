@@ -22,11 +22,11 @@ import {
   Plus,
   Save,
   Send,
-  Sparkles,
   Trash2,
   Users,
   X,
 } from "lucide-react";
+import { XpIcon } from "@/components/shared/XpIcon";
 import type {
   Category,
   ContentItem,
@@ -699,7 +699,7 @@ export function AdminContentDetailClient({
                         htmlFor="detail-xp"
                         className="text-xs font-headline font-bold text-deep-charcoal flex items-center gap-1"
                       >
-                        <Sparkles className="w-3.5 h-3.5 text-primary-indigo" />
+                        <XpIcon className="w-4 h-4" />
                         <span>Reward XP</span>
                       </label>
                       <input

@@ -9,11 +9,11 @@ import {
   ChevronUp,
   Clock,
   Loader2,
-  Sparkles,
   Target,
   Trophy,
   X,
 } from "lucide-react";
+import { XpIcon } from "@/components/shared/XpIcon";
 import {
   formatResetCountdown,
   type DailyQuestPeriodPayload,
@@ -346,7 +346,9 @@ export function DailyQuestPanel({
                     </>
                   ) : (
                     <>
-                      <Sparkles className="w-3.5 h-3.5" />
+                      <XpIcon
+                        className={`w-4 h-4 ${isClaimable ? "" : "grayscale opacity-60"}`}
+                      />
                       <span>Claim +{quest.totalRewardXp} EXP</span>
                     </>
                   )}

@@ -14,6 +14,7 @@ import {
   Info,
   Map,
   Sparkles,
+  X,
 } from "lucide-react";
 import type { ChallengeCompletionResult } from "@/lib/db";
 import type { CompetencyAssessmentResult } from "@/lib/types";
@@ -25,6 +26,7 @@ import {
 } from "@/lib/progression";
 import { getRankConfig } from "@/lib/rank-config";
 import { RankBadge } from "@/components/rank/RankBadge";
+import { XpIcon } from "@/components/shared/XpIcon";
 import {
   AnimatedMascotTrio,
   Mascot,
@@ -34,14 +36,24 @@ import { markDailyQuestCelebrated } from "@/components/quests/DailyQuestPanel";
 import { getStreakPendingAnimationKey } from "@/components/user/RightSidebar";
 import { seedUnseenMapXpBeforeGain } from "@/lib/map-xp-sync";
 
+export type ChallengeCompletionStep =
+  | "welldone"
+  | "durations"
+  | "rewards"
+  | "streak";
+
 interface ChallengeCompletedProps {
   result: ChallengeCompletionResult & {
     assessmentResults?: CompetencyAssessmentResult[];
     transcript?: string;
   };
+  previewMode?: {
+    initialStep?: ChallengeCompletionStep;
+    onClose: () => void;
+  };
 }
 
-type CompletionStep = "welldone" | "durations" | "rewards" | "streak";
+type CompletionStep = ChallengeCompletionStep;
 
 const CONFETTI_PIECES = [
   { color: "#6258D9", left: "16%", top: "34%", tx: "-38px", ty: "-68px", rot: "-95deg", delay: "0ms", size: "w-2.5 h-2.5 rounded-full" },
@@ -234,9 +246,14 @@ function SequentialXpRewardCard({
   );
 }
 
-export function ChallengeCompleted({ result }: ChallengeCompletedProps) {
+export function ChallengeCompleted({
+  result,
+  previewMode,
+}: ChallengeCompletedProps) {
   const router = useRouter();
-  const [step, setStep] = useState<CompletionStep>("welldone");
+  const [step, setStep] = useState<CompletionStep>(
+    previewMode?.initialStep ?? "welldone"
+  );
   const [showWellDoneCta, setShowWellDoneCta] = useState(false);
   const [showDurationCta, setShowDurationCta] = useState(false);
 
@@ -256,10 +273,11 @@ export function ChallengeCompleted({ result }: ChallengeCompletedProps) {
   // Record each map's pre-challenge XP baseline so opening any Learning Map later
   // smoothly animates the accumulated XP gains from all completed challenges!
   useEffect(() => {
+    if (previewMode) return;
     if (!result.alreadyAwarded && result.snapshot?.userId && result.xpBefore) {
       seedUnseenMapXpBeforeGain(result.snapshot.userId, result.xpBefore);
     }
-  }, [result.alreadyAwarded, result.snapshot?.userId, result.xpBefore]);
+  }, [previewMode, result.alreadyAwarded, result.snapshot?.userId, result.xpBefore]);
 
   // Beat 1: Well Done celebration -> play celebration chime once + reveal Continue
   useEffect(() => {
@@ -293,7 +311,11 @@ export function ChallengeCompleted({ result }: ChallengeCompletedProps) {
     setStreakIgnited(false);
     setShowStreakCta(false);
 
-    if (result.streakUpdate?.activityDate && typeof window !== "undefined") {
+    if (
+      !previewMode &&
+      result.streakUpdate?.activityDate &&
+      typeof window !== "undefined"
+    ) {
       try {
         window.localStorage.setItem(
           getStreakPendingAnimationKey(result.streakUpdate.activityDate),
@@ -331,21 +353,49 @@ export function ChallengeCompleted({ result }: ChallengeCompletedProps) {
 
   function handleBackToDiscover() {
     soundManager.play("buttonTap");
+    if (previewMode) {
+      previewMode.onClose();
+      return;
+    }
     router.push("/");
     router.refresh();
   }
 
   function handleOpenLearningMaps() {
     soundManager.play("buttonTap");
+    if (previewMode) {
+      previewMode.onClose();
+      return;
+    }
     router.push("/learning-maps");
     router.refresh();
   }
 
   function handleGoToRankUpgrade() {
     soundManager.play("buttonTap");
+    if (previewMode) {
+      previewMode.onClose();
+      return;
+    }
     router.push("/level");
     router.refresh();
   }
+
+  const previewBanner = previewMode ? (
+    <div className="fixed top-4 right-4 z-[90] flex items-center gap-2">
+      <span className="px-3 py-1.5 rounded-full bg-deep-charcoal/90 text-soft-yellow font-mono text-[11px] font-bold shadow-md">
+        ADMIN PREVIEW
+      </span>
+      <button
+        type="button"
+        onClick={previewMode.onClose}
+        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-pure-white border border-border-gray hover:bg-secondary-soft text-deep-charcoal font-headline font-bold text-xs shadow-md transition-colors"
+      >
+        <X className="w-3.5 h-3.5" />
+        <span>Tutup Preview</span>
+      </button>
+    </div>
+  ) : null;
 
   const allRewardsDone = completedRewardCount >= 3;
   const hasStreakIgnitionStep = Boolean(result.streakUpdate?.litNow);
@@ -395,6 +445,7 @@ export function ChallengeCompleted({ result }: ChallengeCompletedProps) {
 
     return (
       <div className="min-h-screen w-full bg-pure-white flex flex-col items-center justify-center px-5 py-10 overflow-hidden">
+        {previewBanner}
         <div className="w-full max-w-[440px] flex flex-col items-center text-center gap-7">
           {/* Giant Center Flame Emblem with Ignition Burst */}
           <div className="relative flex items-center justify-center w-44 h-44">
@@ -551,6 +602,7 @@ export function ChallengeCompleted({ result }: ChallengeCompletedProps) {
   if (step === "welldone") {
     return (
       <div className="min-h-screen bg-pure-white flex items-center justify-center px-5 py-10 overflow-hidden">
+        {previewBanner}
         <div className="relative w-full max-w-md flex flex-col items-center text-center gap-8">
           {/* Lightweight Scrolio Confetti Burst */}
           <div
@@ -614,6 +666,7 @@ export function ChallengeCompleted({ result }: ChallengeCompletedProps) {
   if (step === "durations") {
     return (
       <div className="min-h-screen bg-pure-white flex items-center justify-center px-5 py-10">
+        {previewBanner}
         <div className="w-full max-w-md flex flex-col items-center gap-7">
           <div className="flex items-center gap-2.5">
             <span className="w-10 h-10 rounded-full bg-primary-soft text-primary-indigo flex items-center justify-center">
@@ -695,13 +748,12 @@ export function ChallengeCompleted({ result }: ChallengeCompletedProps) {
   // ============================================================================
   return (
     <div className="min-h-screen bg-pure-white flex items-center justify-center px-5 py-10">
+      {previewBanner}
       <div className="w-full max-w-lg flex flex-col gap-6">
         {/* Minimal Clean Header + Info Tooltip */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <span className="w-10 h-10 rounded-full bg-primary-soft text-primary-indigo flex items-center justify-center">
-              <Sparkles className="w-5 h-5" />
-            </span>
+            <XpIcon className="w-9 h-9" />
             <h1 className="font-headline font-extrabold text-2xl sm:text-3xl text-deep-charcoal tracking-tight">
               XP Rewards
             </h1>
@@ -870,8 +922,8 @@ export function ChallengeCompleted({ result }: ChallengeCompletedProps) {
                 <div className="flex items-center gap-2">
                   <h2 className="font-headline font-extrabold text-base sm:text-lg text-deep-charcoal">
                     {levelEval.nextLevel
-                      ? `Next Rank: ${levelEval.nextLevel}`
-                      : "Expert Rank Unlocked"}
+                      ? `Next Rank: ${getRankConfig(levelEval.nextLevel).name}`
+                      : "Luminary Rank Unlocked"}
                   </h2>
 
                   <div
@@ -893,7 +945,7 @@ export function ChallengeCompleted({ result }: ChallengeCompletedProps) {
                         className="absolute right-0 sm:left-0 top-8 z-40 w-64 rounded-[14px] bg-deep-charcoal text-pure-white px-3.5 py-2.5 text-xs leading-relaxed shadow-lg"
                       >
                         {levelEval.nextLevel
-                          ? `Setiap Learning Map membutuhkan minimal ${levelEval.targetXpPerMap} XP untuk naik ke ${levelEval.nextLevel}.`
+                          ? `Setiap Learning Map membutuhkan minimal ${levelEval.targetXpPerMap} XP untuk naik ke ${getRankConfig(levelEval.nextLevel).name}.`
                           : "Kamu sudah mencapai Rank tertinggi di Scrolio."}
                       </div>
                     )}
@@ -901,7 +953,7 @@ export function ChallengeCompleted({ result }: ChallengeCompletedProps) {
                 </div>
 
                 <span className="px-2.5 py-0.5 rounded-full bg-pure-white border border-border-gray font-headline font-bold text-xs text-deep-charcoal">
-                  {levelEval.currentLevel}
+                  {getRankConfig(levelEval.currentLevel).name}
                 </span>
               </div>
 

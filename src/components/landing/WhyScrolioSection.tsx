@@ -14,7 +14,7 @@ const REASONS = [
   {
     title: "Pengembangan kemampuan secara bertahap",
     description:
-      "Tantangan menyesuaikan tingkat kemampuan dari Beginner, Developing, Intermediate, Advanced, hingga Expert.",
+      "Tantangan menyesuaikan tingkat kemampuan dari Rookie, Explorer, Thinking, Analyst, hingga Luminary.",
   },
   {
     title: "Evaluasi perkembangan pembelajaran",

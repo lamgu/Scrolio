@@ -38,6 +38,7 @@ import { AdminPreviewModal } from "./AdminPreviewModal";
 import { EnergyConfigModal } from "./EnergyConfigModal";
 import { ScoringConfigModal } from "./ScoringConfigModal";
 import { DailyQuestConfigModal } from "./DailyQuestConfigModal";
+import { AdminAnimationLabModal } from "./AdminAnimationLabModal";
 import {
   AdminSidebar,
   type AdminSection,
@@ -122,6 +123,7 @@ export function AdminDashboardClient({
   const [energyModalOpen, setEnergyModalOpen] = useState(false);
   const [scoringModalOpen, setScoringModalOpen] = useState(false);
   const [dailyQuestModalOpen, setDailyQuestModalOpen] = useState(false);
+  const [animationLabOpen, setAnimationLabOpen] = useState(false);
   const [newCatName, setNewCatName] = useState("");
   const [newCatDesc, setNewCatDesc] = useState("");
   const [catSubmitting, setCatSubmitting] = useState(false);
@@ -155,6 +157,7 @@ export function AdminDashboardClient({
     if (action === "scoring") setScoringModalOpen(true);
     else if (action === "daily-quests") setDailyQuestModalOpen(true);
     else if (action === "energy") setEnergyModalOpen(true);
+    else if (action === "animations") setAnimationLabOpen(true);
   }
 
   function recalcStats(nextContents: ContentItem[], nextCategories: Category[]) {
@@ -952,6 +955,12 @@ export function AdminDashboardClient({
         open={dailyQuestModalOpen}
         onClose={() => setDailyQuestModalOpen(false)}
         onChanged={(msg) => showToast(msg)}
+      />
+
+      {/* Admin Animation Testing Lab Modal */}
+      <AdminAnimationLabModal
+        open={animationLabOpen}
+        onClose={() => setAnimationLabOpen(false)}
       />
 
       {/* Delete Confirmation Modal */}

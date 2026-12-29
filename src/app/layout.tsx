@@ -39,6 +39,16 @@ export const metadata: Metadata = {
   title: "Scrolio — Don't Just Scroll. Think.",
   description:
     "Platform pembelajaran Critical Thinking dan Public Speaking yang mengubah kebiasaan scrolling menjadi aktivitas berpikir yang bermakna.",
+  icons: {
+    icon: [
+      {
+        url: "/images/Logo_Scrolio._Minimaze.svg",
+        type: "image/svg+xml",
+      },
+    ],
+    shortcut: "/images/Logo_Scrolio._Minimaze.svg",
+    apple: "/images/Logo_Scrolio._Minimaze.svg",
+  },
 };
 
 export default async function RootLayout({

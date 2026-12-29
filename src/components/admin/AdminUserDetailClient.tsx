@@ -19,11 +19,11 @@ import {
   Mail,
   Power,
   ShieldCheck,
-  Sparkles,
   Trash2,
   User as UserIcon,
   X,
 } from "lucide-react";
+import { XpIcon } from "@/components/shared/XpIcon";
 import type { AdminUserDetail, MainUserLevel, PublicUser } from "@/lib/types";
 import { isAdminRole } from "@/lib/rbac";
 import { SKILL_LEVEL_OPTIONS } from "@/lib/skill-levels";
@@ -412,7 +412,7 @@ export function AdminUserDetailClient({
               Total XP
             </span>
             <div className="flex items-center gap-2 mt-0.5">
-              <Sparkles className="w-5 h-5 text-primary-indigo" />
+              <XpIcon className="w-5 h-5" />
               <span className="font-mono font-extrabold text-lg text-deep-charcoal tabular-nums">
                 {user.total_xp.toLocaleString("id-ID")} XP
               </span>

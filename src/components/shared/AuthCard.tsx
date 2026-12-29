@@ -1,6 +1,7 @@
 "use client";
 
-import { Mascot } from "@/components/shared/AnimatedMascot";
+import Link from "next/link";
+import { ScrolioLogo } from "@/components/shared/ScrolioLogo";
 
 interface AuthCardProps {
   title: string;
@@ -10,10 +11,11 @@ interface AuthCardProps {
 }
 
 /**
- * Clean split-screen authentication layout:
- * - Left (desktop): Super-clean Login / Register / Verify card.
- * - Right (desktop): Large showcase panel (defaults to 3 official mascots in `welldone` motion,
- *   or accepts a custom rightPanel such as large Tilo Lottie idle on email verification).
+ * Clean, borderless split-screen authentication layout:
+ * - Desktop (`lg+`): Seamless borderless form on the left, crisp square `Background_Newyear.svg`
+ *   artwork on the right (or custom `rightPanel` such as Tilo Lottie during email verification).
+ * - Mobile (`< lg`): Top `Background_Newyear.svg` artwork kept largely uncropped, with the
+ *   borderless white form sheet tucking gently over the lower edge of the illustration.
  */
 export function AuthCard({
   title,
@@ -22,14 +24,46 @@ export function AuthCard({
   rightPanel,
 }: AuthCardProps) {
   return (
-    <div className="min-h-screen bg-pure-white grid grid-cols-1 lg:grid-cols-2">
-      {/* LEFT COLUMN: Super-Clean Auth Card */}
-      <div className="flex items-center justify-center p-5 sm:p-8 lg:p-12">
-        <div className="w-full max-w-[440px] rounded-[28px] border border-border-gray bg-pure-white shadow-card p-7 sm:p-8 flex flex-col gap-5">
-          <div className="flex flex-col gap-1">
-            <span className="font-headline font-extrabold text-sm text-primary-indigo tracking-tight">
-              scrolio.
-            </span>
+    <div className="min-h-screen bg-pure-white flex flex-col lg:grid lg:grid-cols-2">
+      {/* VISUAL PANEL — Top hero banner on mobile, crisp right showcase on desktop */}
+      <div className="order-1 lg:order-2 lg:flex lg:items-center lg:justify-center lg:p-6 xl:p-10">
+        {rightPanel ? (
+          <div className="relative w-full h-[270px] sm:h-[310px] lg:h-full lg:min-h-[560px] lg:rounded-[32px] bg-warm-cream overflow-hidden flex items-center justify-center px-6 pt-6 pb-14 lg:p-10">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-20 -right-20 w-72 h-72 rounded-full bg-primary-indigo/10 blur-3xl"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-24 -left-16 w-72 h-72 rounded-full bg-secondary-coral/15 blur-3xl"
+            />
+            <div className="relative z-10 flex items-center justify-center w-full h-full">
+              {rightPanel}
+            </div>
+          </div>
+        ) : (
+          <div className="w-full bg-[#FFAEA1] lg:bg-transparent flex items-center justify-center overflow-hidden">
+            <div className="w-full max-w-[440px] lg:max-w-[min(100%,calc(100vh-4.5rem))] aspect-square lg:rounded-[32px] overflow-hidden flex items-center justify-center">
+              <img
+                src="/images/Background_Newyear.svg"
+                alt="Have you ever heard New Year New Me — Scrolio"
+                width={393}
+                height={393}
+                draggable={false}
+                className="w-full h-full object-cover select-none"
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* FORM COLUMN — Gentle bottom-edge overlap on mobile so artwork isn't cropped; borderless on desktop */}
+      <div className="order-2 lg:order-1 relative z-10 -mt-10 sm:-mt-12 lg:mt-0 flex-1 bg-pure-white rounded-t-[36px] lg:rounded-none px-6 pt-8 pb-10 sm:px-8 lg:p-12 flex items-start lg:items-center justify-center">
+        <div className="w-full max-w-[410px] flex flex-col gap-5">
+          <div className="flex flex-col gap-2">
+            <Link href="/" aria-label="Scrolio Home" className="w-fit">
+              <ScrolioLogo className="h-8 w-auto" />
+            </Link>
             <h1 className="font-headline font-extrabold text-2xl sm:text-[26px] text-deep-charcoal tracking-tight leading-tight">
               {title}
             </h1>
@@ -38,51 +72,6 @@ export function AuthCard({
           {children}
 
           {footer && <div className="pt-1">{footer}</div>}
-        </div>
-      </div>
-
-      {/* RIGHT COLUMN: Large Visual Showcase (Desktop) */}
-      <div className="hidden lg:flex p-6 xl:p-10">
-        <div className="relative w-full h-full rounded-[32px] bg-warm-cream border border-border-gray/80 overflow-hidden flex items-center justify-center p-10">
-          {/* Subtle ambient Scrolio accent blobs */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-20 -right-20 w-72 h-72 rounded-full bg-primary-indigo/10 blur-3xl"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -bottom-24 -left-16 w-72 h-72 rounded-full bg-secondary-coral/15 blur-3xl"
-          />
-
-          <div className="relative z-10 flex items-center justify-center w-full h-full">
-            {rightPanel ? (
-              rightPanel
-            ) : (
-              <div className="flex items-end justify-center gap-6 xl:gap-8">
-                <Mascot
-                  name="tilo"
-                  motion="welldone"
-                  delayMs={0}
-                  alt="Tilo"
-                  className="h-44 xl:h-52 w-auto drop-shadow-sm"
-                />
-                <Mascot
-                  name="bibi"
-                  motion="welldone"
-                  delayMs={160}
-                  alt="Bibi"
-                  className="w-44 xl:w-52 h-auto pb-2 drop-shadow-sm"
-                />
-                <Mascot
-                  name="jupi"
-                  motion="welldone"
-                  delayMs={320}
-                  alt="Jupi"
-                  className="h-40 xl:h-48 w-auto drop-shadow-sm"
-                />
-              </div>
-            )}
-          </div>
         </div>
       </div>
     </div>

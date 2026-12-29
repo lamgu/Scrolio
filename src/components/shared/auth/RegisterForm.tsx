@@ -510,12 +510,12 @@ export function RegisterForm({ googleEnabled }: RegisterFormProps) {
                     if (fieldErrors.gender)
                       setFieldErrors((prev) => ({ ...prev, gender: undefined }));
                   }}
-                  className={`py-2.5 px-2 rounded-[12px] border text-xs font-headline font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-indigo/35 disabled:opacity-50 ${
+                  className={`py-2.5 px-2 rounded-[14px] border-0 text-xs font-headline font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-indigo/35 disabled:opacity-50 ${
                     selected
-                      ? "border-primary-indigo bg-primary-soft text-primary-indigo"
+                      ? "bg-primary-soft text-primary-indigo ring-2 ring-primary-indigo/25"
                       : fieldErrors.gender
-                      ? "border-secondary-coral bg-pure-white text-deep-charcoal"
-                      : "border-border-gray bg-pure-white text-deep-charcoal hover:border-primary-indigo/40 hover:bg-light-gray/40"
+                      ? "bg-secondary-soft/65 text-deep-charcoal ring-1 ring-secondary-coral/60"
+                      : "bg-light-gray/75 text-deep-charcoal hover:bg-light-gray"
                   }`}
                 >
                   {lang === "en" ? opt.labelEn : opt.labelId}

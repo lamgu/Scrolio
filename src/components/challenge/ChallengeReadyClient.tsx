@@ -35,6 +35,7 @@ import {
   type ChallengeRecordingData,
   type ChallengeUserLevel,
 } from "@/lib/challenge-config";
+import { getRankConfig } from "@/lib/rank-config";
 import { ChallengeLayout } from "./ChallengeLayout";
 import { ChallengeProgress } from "./ChallengeProgress";
 import { StageUnderstanding } from "./StageUnderstanding";
@@ -1167,7 +1168,7 @@ export function ChallengeReadyClient({
                   const cfg = CHALLENGE_DURATION_BY_LEVEL[lvl];
                   return (
                     <option key={lvl} value={lvl}>
-                      {lvl} — {cfg.total} {tr("menit", "min")}
+                      {getRankConfig(lvl).name} — {cfg.total} {tr("menit", "min")}
                     </option>
                   );
                 })}

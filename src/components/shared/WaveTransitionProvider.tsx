@@ -15,11 +15,13 @@ type WavePhase = "idle" | "primed" | "covering" | "covered" | "opening";
 
 interface WaveTransitionContextValue {
   triggerWaveNavigate: (href: string) => void;
+  triggerWavePreview: (holdMs?: number) => void;
   isTransitioning: boolean;
 }
 
 const WaveTransitionContext = createContext<WaveTransitionContextValue>({
   triggerWaveNavigate: () => {},
+  triggerWavePreview: () => {},
   isTransitioning: false,
 });
 
@@ -340,13 +342,52 @@ export function WaveTransitionProvider({
     ]
   );
 
+  const triggerWavePreview = useCallback(
+    (holdMs = 1150) => {
+      if (phaseRef.current !== "idle") return;
+
+      clearWaveTimers();
+      clearNavTimers();
+      setNavLoading(false);
+
+      targetPathRef.current = null;
+      hasArrivedRef.current = true;
+      minHoldMetRef.current = false;
+      isOpeningRef.current = false;
+
+      setPhase("primed");
+      phaseRef.current = "primed";
+
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          setPhase("covering");
+          phaseRef.current = "covering";
+        });
+      });
+
+      const coverDoneTimer = window.setTimeout(() => {
+        setPhase("covered");
+        phaseRef.current = "covered";
+
+        const releaseTimer = window.setTimeout(() => {
+          minHoldMetRef.current = true;
+          startOpening();
+        }, Math.max(450, holdMs));
+        timersRef.current.push(releaseTimer);
+      }, 620);
+
+      timersRef.current.push(coverDoneTimer);
+    },
+    [clearWaveTimers, clearNavTimers, startOpening]
+  );
+
   const isWaveVisible = phase !== "idle";
   const isWaveExpanded = phase === "covering" || phase === "covered";
   const showWaveLoader = phase === "covered";
 
   return (
     <WaveTransitionContext.Provider
-      value={{ triggerWaveNavigate, isTransitioning: isWaveVisible }}
+      value={{ triggerWaveNavigate, triggerWavePreview, isTransitioning: isWaveVisible }}
     >
       {children}
 

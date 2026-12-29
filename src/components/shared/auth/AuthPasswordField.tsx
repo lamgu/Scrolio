@@ -62,10 +62,10 @@ export function AuthPasswordField({
           disabled={disabled}
           aria-invalid={Boolean(error)}
           aria-describedby={describedBy || undefined}
-          className={`w-full pl-10 pr-11 py-2.5 rounded-[12px] border text-sm text-deep-charcoal placeholder:text-subtle-ink/80 transition-colors focus:bg-pure-white focus:outline-none focus:ring-2 disabled:opacity-60 disabled:cursor-not-allowed ${
+          className={`w-full pl-10 pr-11 py-3 rounded-[14px] border-0 text-sm text-deep-charcoal placeholder:text-subtle-ink/80 transition-all focus:outline-none focus:ring-2 disabled:opacity-60 disabled:cursor-not-allowed ${
             error
-              ? "border-secondary-coral bg-secondary-soft/40 focus:ring-secondary-coral/25 focus:border-secondary-coral-dark"
-              : "border-border-gray bg-light-gray/60 focus:ring-primary-indigo/25 focus:border-primary-indigo"
+              ? "bg-secondary-soft/65 ring-1 ring-secondary-coral/60 focus:ring-secondary-coral/40"
+              : "bg-light-gray/80 focus:bg-light-gray/45 focus:ring-primary-indigo/25"
           }`}
         />
         <button

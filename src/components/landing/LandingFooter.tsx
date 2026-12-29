@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ScrolioLogo } from "@/components/shared/ScrolioLogo";
 
 export function LandingFooter() {
   return (
@@ -7,17 +8,8 @@ export function LandingFooter() {
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-8">
           {/* Brand */}
           <div className="max-w-sm flex flex-col gap-3">
-            <a href="#home" className="inline-flex items-center gap-2.5 w-fit">
-              <span className="w-8 h-8 rounded-[10px] bg-pure-white border border-border-gray flex items-center justify-center p-1">
-                <img
-                  src="/images/Jupi.svg"
-                  alt="Logo Scrolio"
-                  className="w-full h-full object-contain"
-                />
-              </span>
-              <span className="font-headline font-extrabold text-lg text-primary-indigo tracking-tight">
-                scrolio.
-              </span>
+            <a href="#home" aria-label="Scrolio Home" className="inline-flex items-center w-fit">
+              <ScrolioLogo className="h-8 w-auto" />
             </a>
             <p className="text-xs sm:text-sm text-muted-ink leading-relaxed">
               Platform pembelajaran Critical Thinking dan Public Speaking yang

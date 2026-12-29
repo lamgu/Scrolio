@@ -11,7 +11,7 @@ export interface SkillLevelOption {
 export const SKILL_LEVEL_OPTIONS: readonly SkillLevelOption[] = [
   {
     value: "Beginner",
-    title: "Beginner",
+    title: "Rookie",
     badge: "Pemula",
     description:
       "Baru mulai melatih berpikir kritis dan berbicara terstruktur dengan panduan dasar.",
@@ -19,7 +19,7 @@ export const SKILL_LEVEL_OPTIONS: readonly SkillLevelOption[] = [
   },
   {
     value: "Developing",
-    title: "Developing",
+    title: "Explorer",
     badge: "Berkembang",
     description:
       "Sudah terbiasa memahami inti isu dan mulai membandingkan beberapa sudut pandang.",
@@ -27,7 +27,7 @@ export const SKILL_LEVEL_OPTIONS: readonly SkillLevelOption[] = [
   },
   {
     value: "Intermediate",
-    title: "Intermediate",
+    title: "Thinking",
     badge: "Menengah",
     description:
       "Mampu menganalisis argumen dari berbagai perspektif dan menyusun pendapat runtut.",
@@ -35,7 +35,7 @@ export const SKILL_LEVEL_OPTIONS: readonly SkillLevelOption[] = [
   },
   {
     value: "Advanced",
-    title: "Advanced",
+    title: "Analyst",
     badge: "Lanjutan",
     description:
       "Terbiasa mengkritisi isu kompleks serta mempresentasikan argumen secara meyakinkan.",
@@ -43,7 +43,7 @@ export const SKILL_LEVEL_OPTIONS: readonly SkillLevelOption[] = [
   },
   {
     value: "Expert",
-    title: "Expert",
+    title: "Luminary",
     badge: "Mahir",
     description:
       "Siap menghadapi analisis mendalam dan penyampaian perspektif komprehensif.",

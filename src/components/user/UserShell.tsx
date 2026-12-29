@@ -12,7 +12,6 @@ import {
   Map,
   Settings,
   ShieldCheck,
-  Sparkles,
   Trophy,
   X,
   Zap,
@@ -22,10 +21,13 @@ import type { DailyQuestPeriodPayload } from "@/lib/daily-quests";
 import type { UserEnergyState } from "@/lib/energy";
 import type { UserStreakState } from "@/lib/streak";
 import { canAccessAdmin } from "@/lib/rbac";
+import { ScrolioLogo } from "@/components/shared/ScrolioLogo";
+import { XpIcon } from "@/components/shared/XpIcon";
 import { LeftSidebar } from "./LeftSidebar";
 import { RightSidebar } from "./RightSidebar";
 import { EnergyIndicator } from "@/components/shared/EnergyIndicator";
 import { DailyQuestPanel } from "@/components/quests/DailyQuestPanel";
+import { AdminAnimationTrigger } from "@/components/admin/AdminAnimationTrigger";
 import { useLanguage } from "@/components/shared/LanguageProvider";
 
 interface UserShellProps {
@@ -129,19 +131,9 @@ export function UserShell({
     <div className="min-h-screen flex flex-col lg:flex-row bg-pure-white">
       {/* Mobile & Tablet Top Bar */}
       <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 border-b border-border-gray bg-pure-white/95 backdrop-blur-sm">
-        <Link href="/" className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink-0">
-          <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full border border-border-gray bg-pure-white p-1 flex items-center justify-center shrink-0">
-            <img
-              src="/images/Jupi.svg"
-              alt="Jupi — Scrolio"
-              width={22}
-              height={26}
-              className="w-full h-full object-contain"
-            />
-          </span>
-          <span className="font-headline font-extrabold text-lg sm:text-xl text-primary-indigo tracking-tight">
-            scrolio.
-          </span>
+        <Link href="/" aria-label="Scrolio Home" className="flex items-center min-w-0 shrink-0">
+          <ScrolioLogo variant="mini" className="h-8 w-8 min-[420px]:hidden" />
+          <ScrolioLogo className="hidden min-[420px]:block h-7 sm:h-8 w-auto" />
         </Link>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -260,7 +252,7 @@ export function UserShell({
 
             <div className="rounded-[14px] bg-primary-soft border border-primary-indigo/20 p-3">
               <div className="flex items-center gap-1.5 text-xs font-bold text-primary-indigo">
-                <Sparkles className="w-4 h-4" />
+                <XpIcon className="w-4 h-4" />
                 <span>Total XP</span>
               </div>
               <p className="font-mono font-semibold text-base text-deep-charcoal mt-1 tabular-nums">
@@ -328,6 +320,9 @@ export function UserShell({
           );
         })}
       </nav>
+
+      {/* Admin-only Floating Animation Test Lab Trigger */}
+      {isAuthenticated && canAccessAdmin(user.role) && <AdminAnimationTrigger />}
     </div>
   );
 }

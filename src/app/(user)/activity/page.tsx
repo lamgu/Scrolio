@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Award, Clock, Compass, Sparkles } from "lucide-react";
+import { Award, Clock, Compass } from "lucide-react";
+import { XpIcon } from "@/components/shared/XpIcon";
 import { getCurrentUser } from "@/lib/auth";
 import {
   getUserProgressSnapshot,
@@ -122,7 +123,7 @@ export default async function ActivityPage() {
                   </div>
 
                   <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-deep-charcoal bg-warning-soft px-2.5 py-0.5 rounded-full tabular-nums">
-                    <Sparkles className="w-3 h-3" />+{totalXp} XP
+                    <XpIcon className="w-3.5 h-3.5" />+{totalXp} XP
                   </span>
                 </div>
 

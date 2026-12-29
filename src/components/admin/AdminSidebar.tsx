@@ -14,9 +14,11 @@ import {
   Sliders,
   Trophy,
   Users,
+  Wand2,
   X,
   Zap,
 } from "lucide-react";
+import { ScrolioLogo } from "@/components/shared/ScrolioLogo";
 import type { PublicUser } from "@/lib/types";
 
 export type AdminSection =
@@ -27,7 +29,11 @@ export type AdminSection =
   | "evaluations"
   | "audit-logs";
 
-export type AdminSystemAction = "scoring" | "daily-quests" | "energy";
+export type AdminSystemAction =
+  | "scoring"
+  | "daily-quests"
+  | "energy"
+  | "animations";
 
 interface AdminSidebarProps {
   admin: PublicUser;
@@ -108,6 +114,7 @@ export function AdminSidebar({
     { id: "scoring", label: "Scoring Config", icon: Sliders },
     { id: "daily-quests", label: "Daily Quests", icon: Trophy },
     { id: "energy", label: "Energy Config", icon: Zap },
+    { id: "animations", label: "Test Animasi", icon: Wand2 },
   ];
 
   function renderNavContent(isMobile: boolean) {
@@ -119,20 +126,15 @@ export function AdminSidebar({
           {/* Brand Header */}
           <div className="flex items-center justify-between gap-2 px-2 pt-1">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-[12px] bg-pure-white border border-primary-indigo/25 flex items-center justify-center p-1 shrink-0 shadow-xs">
-                <img
-                  src="/images/Jupi.svg"
-                  alt="Scrolio"
-                  className="w-full h-full object-contain"
-                />
-              </div>
-              {!isCollapsed && (
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-headline font-extrabold text-base text-deep-charcoal tracking-tight">
-                      scrolio.
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded-full bg-primary-soft text-primary-indigo text-[10px] font-bold">
+              {isCollapsed ? (
+                <div className="w-9 h-9 rounded-[12px] bg-pure-white border border-border-gray flex items-center justify-center p-1.5 shrink-0 shadow-xs">
+                  <ScrolioLogo variant="mini" className="w-full h-full" />
+                </div>
+              ) : (
+                <div className="min-w-0 flex flex-col gap-1">
+                  <div className="flex items-center gap-2">
+                    <ScrolioLogo className="h-7 w-auto" />
+                    <span className="px-1.5 py-0.5 rounded-full bg-primary-soft text-primary-indigo text-[10px] font-bold shrink-0">
                       {admin.role === "super_admin" ? "Super" : "Admin"}
                     </span>
                   </div>
