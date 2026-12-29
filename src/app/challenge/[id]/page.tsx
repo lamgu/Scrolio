@@ -29,7 +29,7 @@ export default async function ChallengePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ map?: string; node?: string }>;
+  searchParams: Promise<{ map?: string; node?: string; tutorial?: string }>;
 }) {
   const { id } = await params;
   const query = await searchParams;
@@ -44,6 +44,7 @@ export default async function ChallengePage({
     notFound();
   }
 
+  const tutorialMode = query.tutorial === "1";
   const userId = user.id;
   const snapshot = getUserProgressSnapshot(userId);
   const initialLevel = resolveUserLevel(
@@ -57,7 +58,9 @@ export default async function ChallengePage({
       : undefined;
   const nodeId = query.node ? String(query.node).slice(0, 60) : undefined;
 
-  const activeSession = getActiveChallengeSession(userId, content.id, nodeId);
+  const activeSession = tutorialMode
+    ? null
+    : getActiveChallengeSession(userId, content.id, nodeId);
   const assessmentConfig = getContentAssessmentConfig(content.id);
 
   return (
@@ -69,6 +72,7 @@ export default async function ChallengePage({
       assessmentConfig={assessmentConfig}
       mapId={mapId}
       nodeId={nodeId}
+      tutorialMode={tutorialMode}
     />
   );
 }

@@ -16,6 +16,8 @@ interface StageSpeakingProps {
   mascotState: ChallengeMascotState;
   onMascotSuccessComplete: () => void;
   onInteractionStateChange?: (interacting: boolean) => void;
+  onRecorderStateChange?: (state: "idle" | "recording" | "paused") => void;
+  onMicMenuOpenChange?: (open: boolean) => void;
   isSubmitting?: boolean;
   onRecordingComplete: (data: ChallengeRecordingData) => void;
   onRecordAgain: () => void;
@@ -28,6 +30,8 @@ export function StageSpeaking({
   mascotState,
   onMascotSuccessComplete,
   onInteractionStateChange,
+  onRecorderStateChange,
+  onMicMenuOpenChange,
   isSubmitting = false,
   onRecordingComplete,
   onRecordAgain,
@@ -36,7 +40,7 @@ export function StageSpeaking({
 }: StageSpeakingProps) {
   const { tr } = useLanguage();
   return (
-    <div className="flex flex-col gap-5">
+    <div data-tour="stage3-card" className="flex flex-col gap-5">
       <StageHeader
         title={STAGE_3_CONFIG.title}
         infoTooltip={tr(
@@ -61,6 +65,8 @@ export function StageSpeaking({
         <RecordingInterface
           onRecordingComplete={onRecordingComplete}
           onInteractionStateChange={onInteractionStateChange}
+          onRecorderStateChange={onRecorderStateChange}
+          onMicMenuOpenChange={onMicMenuOpenChange}
         />
       )}
 

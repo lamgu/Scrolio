@@ -12,6 +12,16 @@ import {
   Sparkles,
 } from "lucide-react";
 import { INTERACTIVE_TUTORIAL_STEPS } from "@/lib/tutorial";
+import {
+  computeSpotlightRect,
+  computeTooltipPosition,
+  type RectBox,
+} from "@/lib/tutorial-positioning";
+import {
+  emitTutorialSyncPhase,
+  TUTORIAL_CHALLENGE_STATE_EVENT,
+  type TutorialChallengeSnapshot,
+} from "@/lib/tutorial-events";
 import type { UserRole, UserTutorialState } from "@/lib/types";
 
 interface InteractiveTutorialOverlayProps {
@@ -21,45 +31,6 @@ interface InteractiveTutorialOverlayProps {
   initialTutorial: UserTutorialState | null;
   sampleChallengeId?: string | null;
 }
-
-interface SpotlightRect {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
-}
-
-const PADDING = 8;
-
-const CHALLENGE_SIMULATION_STAGES = [
-  {
-    stage: 1,
-    name: "Understanding Problems",
-    mascot: "Tilo",
-    question: "Apa masalah utama & siapa yang terdampak?",
-    sampleAnswer:
-      "Masalah utamanya adalah judul clickbait yang memotong konteks berita, sehingga pembaca cepat mengambil kesimpulan keliru.",
-    ctaLabel: "Lanjut ke Tahap 2",
-  },
-  {
-    stage: 2,
-    name: "Analyzing Perspectives",
-    mascot: "Bibi",
-    question: "Bagaimana sudut pandang lain & pendapatmu?",
-    sampleAnswer:
-      "Kreator mengejar perhatian cepat, sementara audiens butuh informasi utuh. Menurut saya, verifikasi sumber sebelum berkomentar sangat penting.",
-    ctaLabel: "Lanjut ke Tahap 3",
-  },
-  {
-    stage: 3,
-    name: "Speaking",
-    mascot: "Jupi",
-    question: "Sampaikan kesimpulanmu secara lisan (1–3 menit):",
-    sampleAnswer:
-      "\"Singkatnya, framing visual bisa menyesatkan. Mari biasakan cek konteks asli sebelum menyimpulkan atau membagikan informasi.\"",
-    ctaLabel: "Selesaikan Simulasi",
-  },
-] as const;
 
 async function persistTutorialAction(payload: {
   action: "start" | "restart" | "progress" | "skip" | "complete";
@@ -104,11 +75,12 @@ export function InteractiveTutorialOverlay({
     const saved = initialTutorial?.current_step ?? 0;
     return Math.min(Math.max(saved, 0), INTERACTIVE_TUTORIAL_STEPS.length - 1);
   });
-  const [rect, setRect] = useState<SpotlightRect | null>(null);
+  const [rect, setRect] = useState<RectBox | null>(null);
   const [waitingTarget, setWaitingTarget] = useState<boolean>(false);
   const [targetMissing, setTargetMissing] = useState<boolean>(false);
   const [stepValidated, setStepValidated] = useState<boolean>(false);
-  const [simStage, setSimStage] = useState<number>(0);
+  const [challengeSnapshot, setChallengeSnapshot] =
+    useState<TutorialChallengeSnapshot | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [viewport, setViewport] = useState<{ w: number; h: number }>({
     w: 1280,
@@ -120,14 +92,19 @@ export function InteractiveTutorialOverlay({
   const [tooltipHeight, setTooltipHeight] = useState<number>(280);
   const rawStep = INTERACTIVE_TUTORIAL_STEPS[stepIndex] ?? INTERACTIVE_TUTORIAL_STEPS[0];
   const step = useMemo(() => {
+    const isChallengeStep = rawStep.route === "/challenge";
     return {
       ...rawStep,
-      route:
-        rawStep.id === "challenge"
-          ? sampleChallengeId
-            ? `/challenge/${sampleChallengeId}`
-            : "/"
-          : rawStep.route,
+      route: isChallengeStep
+        ? sampleChallengeId
+          ? `/challenge/${sampleChallengeId}`
+          : "/"
+        : rawStep.route,
+      routeUrl: isChallengeStep
+        ? sampleChallengeId
+          ? `/challenge/${sampleChallengeId}?tutorial=1`
+          : "/"
+        : rawStep.route,
     };
   }, [rawStep, sampleChallengeId]);
   const totalSteps = INTERACTIVE_TUTORIAL_STEPS.length;
@@ -148,7 +125,7 @@ export function InteractiveTutorialOverlay({
       setCompletedScreen(false);
       setStepIndex(0);
       setStepValidated(false);
-      setSimStage(0);
+      setChallengeSnapshot(null);
       setTargetMissing(false);
       setRect(null);
       setActive(true);
@@ -174,8 +151,25 @@ export function InteractiveTutorialOverlay({
     }
     updateSize();
     window.addEventListener("resize", updateSize);
-    return () => window.removeEventListener("resize", updateSize);
-  }, [active, stepIndex, stepValidated, waitingTarget, targetMissing, simStage]);
+
+    let tooltipObserver: ResizeObserver | null = null;
+    if (tooltipRef.current && typeof ResizeObserver !== "undefined") {
+      tooltipObserver = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (entry) {
+          setTooltipHeight(entry.contentRect.height + 40);
+        } else if (tooltipRef.current) {
+          setTooltipHeight(tooltipRef.current.offsetHeight);
+        }
+      });
+      tooltipObserver.observe(tooltipRef.current);
+    }
+
+    return () => {
+      window.removeEventListener("resize", updateSize);
+      tooltipObserver?.disconnect();
+    };
+  }, [active, stepIndex, stepValidated, waitingTarget, targetMissing]);
 
   // Keep user on the active step's route (prevent leaving tutorial flow)
   useEffect(() => {
@@ -184,9 +178,72 @@ export function InteractiveTutorialOverlay({
       setWaitingTarget(true);
       setTargetMissing(false);
       setRect(null);
-      router.push(step.route);
+      router.push(step.routeUrl || step.route);
     }
   }, [active, completedScreen, pathname, router, step]);
+
+  // Reset per-step validation state when changing steps
+  useEffect(() => {
+    setStepValidated(false);
+  }, [stepIndex]);
+
+  // Listen to real-time challenge state updates from ChallengeReadyClient (tutorialMode)
+  useEffect(() => {
+    if (!active || completedScreen) return;
+    function handleChallengeState(e: Event) {
+      const snap = (e as CustomEvent<TutorialChallengeSnapshot>).detail;
+      if (snap) setChallengeSnapshot(snap);
+    }
+    window.addEventListener(TUTORIAL_CHALLENGE_STATE_EVENT, handleChallengeState);
+    return () =>
+      window.removeEventListener(
+        TUTORIAL_CHALLENGE_STATE_EVENT,
+        handleChallengeState
+      );
+  }, [active, completedScreen]);
+
+  // Evaluate live challenge state against the current hands-on step
+  useEffect(() => {
+    if (!active || completedScreen || !step || !challengeSnapshot) return;
+    if (step.id === "challenge-level-duration" && challengeSnapshot.levelChanged) {
+      setStepValidated(true);
+    } else if (
+      step.id === "challenge-start" &&
+      challengeSnapshot.phase === "stage1"
+    ) {
+      setStepValidated(true);
+    } else if (
+      step.id === "stage1-fill-answer" &&
+      challengeSnapshot.phase === "stage2"
+    ) {
+      setStepValidated(true);
+    } else if (
+      step.id === "stage2-fill-answer" &&
+      challengeSnapshot.phase === "stage3"
+    ) {
+      setStepValidated(true);
+    } else if (
+      step.id === "stage3-mic-prep" &&
+      challengeSnapshot.micMenuOpen
+    ) {
+      setStepValidated(true);
+    } else if (
+      step.id === "stage3-start-record" &&
+      challengeSnapshot.recorderState === "recording"
+    ) {
+      setStepValidated(true);
+    } else if (
+      step.id === "stage3-stop-record" &&
+      challengeSnapshot.hasRecording
+    ) {
+      setStepValidated(true);
+    } else if (
+      step.id === "stage3-preview" &&
+      challengeSnapshot.previewInteracted
+    ) {
+      setStepValidated(true);
+    }
+  }, [active, completedScreen, step, challengeSnapshot]);
 
   // Find target element & track its bounding rect
   useEffect(() => {
@@ -195,10 +252,17 @@ export function InteractiveTutorialOverlay({
     let cancelled = false;
     setWaitingTarget(true);
     setTargetMissing(false);
-    setStepValidated(false);
-    setSimStage(0);
 
     function findTarget(): HTMLElement | null {
+      // If CommentsModal is open during Step 2 (discover-feed), spotlight the modal itself
+      if (step.id === "discover-feed") {
+        const modalEl = document.querySelector('[data-tour="comments-modal"]');
+        if (modalEl instanceof HTMLElement) {
+          const b = modalEl.getBoundingClientRect();
+          if (b.width > 0 && b.height > 0) return modalEl;
+        }
+      }
+
       const primary = document.querySelector(step.targetSelector);
       if (primary instanceof HTMLElement) {
         const b = primary.getBoundingClientRect();
@@ -217,16 +281,12 @@ export function InteractiveTutorialOverlay({
     function measureTarget(el: HTMLElement) {
       if (cancelled) return;
       const b = el.getBoundingClientRect();
-      const rawTop = Math.max(8, b.top - PADDING);
-      const rawLeft = Math.max(8, b.left - PADDING);
-      const maxBottom = Math.min(window.innerHeight - 8, b.bottom + PADDING);
-      const maxRight = Math.min(window.innerWidth - 8, b.right + PADDING);
-      setRect({
-        top: rawTop,
-        left: rawLeft,
-        width: Math.max(40, maxRight - rawLeft),
-        height: Math.max(40, maxBottom - rawTop),
-      });
+      setRect(
+        computeSpotlightRect(b, {
+          w: window.innerWidth,
+          h: window.innerHeight,
+        })
+      );
       setWaitingTarget(false);
       setTargetMissing(false);
     }
@@ -235,10 +295,15 @@ export function InteractiveTutorialOverlay({
     let resizeObserver: ResizeObserver | null = null;
     let mutationObserver: MutationObserver | null = null;
     let timeoutId: number | null = null;
+    let rafId: number | null = null;
 
     function attachTarget(el: HTMLElement) {
       currentEl = el;
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      const b = el.getBoundingClientRect();
+      el.scrollIntoView({
+        behavior: "smooth",
+        block: b.height > window.innerHeight * 0.75 ? "nearest" : "center",
+      });
       measureTarget(el);
       resizeObserver = new ResizeObserver(() => measureTarget(el));
       resizeObserver.observe(el);
@@ -269,7 +334,11 @@ export function InteractiveTutorialOverlay({
     }
 
     function handleReposition() {
-      if (currentEl) measureTarget(currentEl);
+      if (!currentEl || rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        if (currentEl) measureTarget(currentEl);
+      });
     }
 
     window.addEventListener("scroll", handleReposition, true);
@@ -280,10 +349,11 @@ export function InteractiveTutorialOverlay({
       resizeObserver?.disconnect();
       mutationObserver?.disconnect();
       if (timeoutId !== null) window.clearTimeout(timeoutId);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       window.removeEventListener("scroll", handleReposition, true);
       window.removeEventListener("resize", handleReposition);
     };
-  }, [active, completedScreen, pathname, step]);
+  }, [active, completedScreen, pathname, step, stepValidated]);
 
   // Real interaction validation per step (no fake timers!)
   useEffect(() => {
@@ -324,15 +394,12 @@ export function InteractiveTutorialOverlay({
         if (target.closest("[data-tour-practice='open-content']")) {
           setStepValidated(true);
         }
-      } else if (step.id === "challenge") {
-        // Intercept challenge navigation/card action so user doesn't leave tour or spend energy
-        const isChallengeAction =
-          target.closest("button") || target.closest("a") || target.closest("article");
-        if (isChallengeAction) {
-          event.preventDefault();
-          event.stopPropagation();
-          setStepValidated(true);
-        }
+      } else if (step.id === "stage1-read-prompt") {
+        setStepValidated(true);
+      } else if (step.id === "stage3-mic-prep") {
+        setStepValidated(true);
+      } else if (step.id === "stage3-preview") {
+        setStepValidated(true);
       } else if (step.id === "evaluation-results") {
         setStepValidated(true);
       } else if (step.id === "profile") {
@@ -361,15 +428,46 @@ export function InteractiveTutorialOverlay({
       if (submitting) return;
       window.dispatchEvent(new CustomEvent("scrolio:close-modals"));
       const clamped = Math.min(Math.max(nextIndex, 0), totalSteps - 1);
+      const targetStep = INTERACTIVE_TUTORIAL_STEPS[clamped];
+
+      // Keep ChallengeReadyClient phase synchronized when stepping backward
+      if (clamped < stepIndex && targetStep) {
+        if (targetStep.id.startsWith("challenge-")) {
+          emitTutorialSyncPhase({ phase: "ready", clearRecording: true });
+        } else if (targetStep.id.startsWith("stage1-")) {
+          emitTutorialSyncPhase({
+            phase: "stage1",
+            question: targetStep.id === "stage1-fill-answer" ? 2 : 1,
+          });
+        } else if (targetStep.id.startsWith("stage2-")) {
+          emitTutorialSyncPhase({
+            phase: "stage2",
+            question: targetStep.id === "stage2-fill-answer" ? 2 : 1,
+          });
+        } else if (
+          targetStep.id === "stage3-intro" ||
+          targetStep.id === "stage3-mic-prep" ||
+          targetStep.id === "stage3-start-record" ||
+          targetStep.id === "stage3-recording-controls" ||
+          targetStep.id === "stage3-stop-record"
+        ) {
+          emitTutorialSyncPhase({ phase: "stage3", clearRecording: true });
+        } else if (
+          targetStep.id === "stage3-preview" ||
+          targetStep.id === "stage3-finish"
+        ) {
+          emitTutorialSyncPhase({ phase: "stage3" });
+        }
+      }
+
       setStepIndex(clamped);
       setStepValidated(false);
-      setSimStage(0);
       await persistTutorialAction({
         action: "progress",
         current_step: clamped,
       });
     },
-    [submitting, totalSteps]
+    [stepIndex, submitting, totalSteps]
   );
 
   const handleSkip = useCallback(async () => {
@@ -419,14 +517,29 @@ export function InteractiveTutorialOverlay({
           <span className="w-14 h-14 rounded-full bg-tertiary-soft text-mint-dark flex items-center justify-center">
             <PartyPopper className="w-7 h-7" />
           </span>
-          <div>
-            <h2 className="font-headline font-extrabold text-xl text-deep-charcoal">
-              Tutorial Selesai!
+          <div className="text-left w-full">
+            <h2 className="font-headline font-extrabold text-xl text-deep-charcoal text-center">
+              Selamat! Kamu sudah memahami cara menggunakan fitur Tantangan di Scrolio.
             </h2>
-            <p className="text-xs sm:text-sm text-muted-ink mt-1.5 leading-relaxed">
-              Kamu sudah mengenal Dashboard, Discover Feed, Tantangan, Hasil Evaluasi,
-              Profil, dan Settings. Sekarang kamu siap berlatih berpikir kritis di Scrolio.
+            <p className="text-xs sm:text-sm text-muted-ink mt-2 leading-relaxed text-center">
+              Ringkasan keterampilan yang sudah kamu praktikkan:
             </p>
+            <ul className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-deep-charcoal bg-warm-cream/70 border border-border-gray rounded-[16px] p-3.5">
+              {[
+                "Memilih level dan durasi",
+                "Memulai tantangan",
+                "Memahami permasalahan",
+                "Menganalisis perspektif",
+                "Mengisi jawaban",
+                "Menggunakan fitur speaking",
+                "Memulai dan menghentikan rekaman",
+              ].map((item) => (
+                <li key={item} className="flex items-center gap-2">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-mint-dark shrink-0" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
           </div>
           <button
             type="button"
@@ -440,59 +553,15 @@ export function InteractiveTutorialOverlay({
     );
   }
 
-  const canProceed = stepValidated || targetMissing;
+  const canProceed =
+    step.validationType === "informative" || stepValidated || targetMissing;
   const isLastStep = stepIndex === totalSteps - 1;
 
-  // Responsive tooltip coordinates that NEVER overlap the spotlight target when space exists
-  const tooltipWidth = Math.min(340, viewport.w - 24);
-  const maxTooltipHeight = Math.min(440, viewport.h - 32);
-  const actualH = Math.min(tooltipHeight, maxTooltipHeight);
-  let tooltipTop = Math.max(16, (viewport.h - actualH) / 2);
-  let tooltipLeft = Math.max(12, (viewport.w - tooltipWidth) / 2);
-
-  if (rect) {
-    const spaceRight = viewport.w - (rect.left + rect.width);
-    const spaceLeft = rect.left;
-    const spaceBelow = viewport.h - (rect.top + rect.height);
-    const spaceAbove = rect.top;
-
-    if (spaceRight >= tooltipWidth + 16) {
-      // Place cleanly in the right area beside the spotlight
-      tooltipLeft = rect.left + rect.width + 12;
-      tooltipTop = Math.min(
-        Math.max(16, rect.top),
-        Math.max(16, viewport.h - actualH - 16)
-      );
-    } else if (spaceLeft >= tooltipWidth + 16) {
-      // Place cleanly in the left area beside the spotlight
-      tooltipLeft = rect.left - tooltipWidth - 12;
-      tooltipTop = Math.min(
-        Math.max(16, rect.top),
-        Math.max(16, viewport.h - actualH - 16)
-      );
-    } else if (spaceBelow >= actualH + 16) {
-      tooltipTop = rect.top + rect.height + 12;
-      tooltipLeft = Math.min(
-        Math.max(12, rect.left + (rect.width - tooltipWidth) / 2),
-        Math.max(12, viewport.w - tooltipWidth - 12)
-      );
-    } else if (spaceAbove >= actualH + 16) {
-      tooltipTop = rect.top - actualH - 12;
-      tooltipLeft = Math.min(
-        Math.max(12, rect.left + (rect.width - tooltipWidth) / 2),
-        Math.max(12, viewport.w - tooltipWidth - 12)
-      );
-    } else if (spaceBelow >= spaceAbove) {
-      tooltipTop = Math.min(
-        rect.top + rect.height + 12,
-        Math.max(16, viewport.h - actualH - 16)
-      );
-      tooltipLeft = Math.max(12, (viewport.w - tooltipWidth) / 2);
-    } else {
-      tooltipTop = 16;
-      tooltipLeft = Math.max(12, (viewport.w - tooltipWidth) / 2);
-    }
-  }
+  const tooltipPos = computeTooltipPosition({
+    spotlight: rect,
+    tooltipHeight,
+    viewport,
+  });
 
   return (
     <div
@@ -550,10 +619,10 @@ export function InteractiveTutorialOverlay({
         data-tutorial-tooltip="true"
         className="fixed z-[90] pointer-events-auto rounded-[20px] border border-border-gray bg-pure-white shadow-xl p-5 flex flex-col gap-3.5 overflow-y-auto transition-all duration-300"
         style={{
-          width: tooltipWidth,
-          maxHeight: maxTooltipHeight,
-          top: tooltipTop,
-          left: tooltipLeft,
+          width: tooltipPos.width,
+          maxHeight: tooltipPos.maxHeight,
+          top: tooltipPos.top,
+          left: tooltipPos.left,
         }}
       >
         <div className="flex items-center justify-between gap-2">
@@ -607,36 +676,16 @@ export function InteractiveTutorialOverlay({
               </p>
             </div>
 
-            {step.id === "challenge" && !stepValidated ? (
-              <div className="rounded-[14px] border border-primary-indigo/25 bg-primary-soft/50 p-3.5 flex flex-col gap-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-headline font-extrabold text-primary-indigo">
-                    Contoh Tahap {CHALLENGE_SIMULATION_STAGES[simStage].stage}/3:{" "}
-                    {CHALLENGE_SIMULATION_STAGES[simStage].name} (
-                    {CHALLENGE_SIMULATION_STAGES[simStage].mascot})
-                  </span>
-                </div>
-                <p className="text-[11px] font-semibold text-deep-charcoal">
-                  {CHALLENGE_SIMULATION_STAGES[simStage].question}
-                </p>
-                <div className="rounded-[10px] bg-pure-white border border-border-gray p-2.5 text-[11px] text-muted-ink italic leading-relaxed">
-                  {CHALLENGE_SIMULATION_STAGES[simStage].sampleAnswer}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (simStage < CHALLENGE_SIMULATION_STAGES.length - 1) {
-                      setSimStage((s) => s + 1);
-                    } else {
-                      setStepValidated(true);
-                    }
-                  }}
-                  className="w-full py-2 px-3 rounded-[10px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white text-[11px] font-headline font-bold transition-colors"
-                >
-                  {CHALLENGE_SIMULATION_STAGES[simStage].ctaLabel}
-                </button>
+            {step.exampleAnswer && !targetMissing && (
+              <div className="rounded-[12px] border border-border-gray bg-warm-cream/75 p-2.5 text-[11px] text-deep-charcoal leading-relaxed">
+                <span className="block font-headline font-extrabold text-primary-indigo mb-1">
+                  Contoh Referensi (jangan disalin langsung):
+                </span>
+                <span className="italic text-muted-ink">{step.exampleAnswer}</span>
               </div>
-            ) : !targetMissing ? (
+            )}
+
+            {!targetMissing ? (
               <div
                 className={`rounded-[12px] border px-3 py-2.5 text-[11px] flex items-start gap-2 ${
                   stepValidated

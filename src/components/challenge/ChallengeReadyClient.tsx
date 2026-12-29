@@ -46,6 +46,12 @@ import type { ChallengeMascotState } from "./ChallengeMascot";
 import { EnergyIndicator } from "@/components/shared/EnergyIndicator";
 import { OutOfEnergyModal } from "@/components/shared/OutOfEnergyModal";
 import { soundManager } from "@/lib/sound";
+import {
+  emitTutorialChallengeState,
+  TUTORIAL_SYNC_PHASE_EVENT,
+  type TutorialRecorderState,
+  type TutorialSyncCommand,
+} from "@/lib/tutorial-events";
 
 interface ChallengeReadyClientProps {
   content: ContentItem;
@@ -55,6 +61,7 @@ interface ChallengeReadyClientProps {
   assessmentConfig: ContentAssessmentConfig;
   mapId?: LearningMapId;
   nodeId?: string;
+  tutorialMode?: boolean;
 }
 
 type ChallengePhase =
@@ -131,9 +138,12 @@ export function ChallengeReadyClient({
   assessmentConfig,
   mapId,
   nodeId,
+  tutorialMode = false,
 }: ChallengeReadyClientProps) {
   const router = useRouter();
-  const selectableLevels = getSelectableLevels(initialLevel);
+  const selectableLevels = tutorialMode
+    ? CHALLENGE_LEVELS
+    : getSelectableLevels(initialLevel);
 
   const [selectedLevel, setSelectedLevel] = useState<ChallengeUserLevel>(
     (initialSession?.selected_level as ChallengeUserLevel) || initialLevel
@@ -179,6 +189,17 @@ export function ChallengeReadyClient({
   const [mascotState, setMascotState] = useState<ChallengeMascotState>("idle");
   const [stageError, setStageError] = useState<string | null>(null);
   const [isSavingStage, setIsSavingStage] = useState(false);
+
+  // Tutorial-only sandbox tracking (zero impact on regular XP, stats, or DB)
+  const [tutorialLevelChanged, setTutorialLevelChanged] = useState(false);
+  const [tutorialRecorderState, setTutorialRecorderState] =
+    useState<TutorialRecorderState>("idle");
+  const [tutorialMicMenuOpen, setTutorialMicMenuOpen] = useState(false);
+  const [tutorialPreviewInteracted, setTutorialPreviewInteracted] =
+    useState(false);
+  const [tutorialContinueAttempted, setTutorialContinueAttempted] =
+    useState(false);
+  const [tutorialNotice, setTutorialNotice] = useState<string | null>(null);
 
   const evalIdempotencyKeyRef = useRef<string>("");
   const startingLockRef = useRef<boolean>(false);
@@ -277,7 +298,7 @@ export function ChallengeReadyClient({
       stageProgress: 1 | 2 | 3,
       currentAnswers: ChallengeAnswers
     ) => {
-      if (!activeSid) return;
+      if (tutorialMode || !activeSid) return;
       fetch("/api/challenges/session/draft", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -293,7 +314,7 @@ export function ChallengeReadyClient({
         }),
       }).catch(() => {});
     },
-    []
+    [tutorialMode]
   );
 
   // Strict DB save used before triggering mascot success & advancing stages
@@ -303,6 +324,9 @@ export function ChallengeReadyClient({
       stageProgress: 1 | 2 | 3,
       currentAnswers: ChallengeAnswers
     ): Promise<{ ok: boolean; error?: string }> => {
+      if (tutorialMode) {
+        return { ok: true };
+      }
       if (!activeSid) {
         return {
           ok: false,
@@ -343,7 +367,7 @@ export function ChallengeReadyClient({
         };
       }
     },
-    []
+    [tutorialMode]
   );
 
   const isLowerLevel =
@@ -411,6 +435,70 @@ export function ChallengeReadyClient({
     };
   }, [recording]);
 
+  // Emit live challenge state for InteractiveTutorialOverlay validation
+  useEffect(() => {
+    if (!tutorialMode) return;
+    emitTutorialChallengeState({
+      tutorialMode: true,
+      phase,
+      selectedLevel,
+      levelChanged: tutorialLevelChanged,
+      stage1Question,
+      stage2Question,
+      answers,
+      recorderState: tutorialRecorderState,
+      hasRecording: Boolean(recording),
+      micMenuOpen: tutorialMicMenuOpen,
+      previewInteracted: tutorialPreviewInteracted,
+      continueAttemptedInTutorial: tutorialContinueAttempted,
+    });
+  }, [
+    tutorialMode,
+    phase,
+    selectedLevel,
+    tutorialLevelChanged,
+    stage1Question,
+    stage2Question,
+    answers,
+    tutorialRecorderState,
+    recording,
+    tutorialMicMenuOpen,
+    tutorialPreviewInteracted,
+    tutorialContinueAttempted,
+  ]);
+
+  // Listen for Previous-step sync commands from InteractiveTutorialOverlay
+  useEffect(() => {
+    if (!tutorialMode) return;
+    function handleSync(e: Event) {
+      const cmd = (e as CustomEvent<TutorialSyncCommand>).detail;
+      if (!cmd) return;
+      if (cmd.clearRecording) {
+        setRecording((prev) => {
+          if (prev?.mediaUrl) URL.revokeObjectURL(prev.mediaUrl);
+          return null;
+        });
+        setTutorialRecorderState("idle");
+        setTutorialPreviewInteracted(false);
+        setTutorialNotice(null);
+      }
+      if (cmd.phase === "ready") {
+        setPhase("ready");
+      } else if (cmd.phase === "stage1") {
+        setPhase("stage1");
+        if (cmd.question) setStage1Question(cmd.question);
+      } else if (cmd.phase === "stage2") {
+        setPhase("stage2");
+        if (cmd.question) setStage2Question(cmd.question);
+      } else if (cmd.phase === "stage3") {
+        setPhase("stage3");
+      }
+    }
+    window.addEventListener(TUTORIAL_SYNC_PHASE_EVENT, handleSync);
+    return () =>
+      window.removeEventListener(TUTORIAL_SYNC_PHASE_EVENT, handleSync);
+  }, [tutorialMode]);
+
   // Atomic Start / Resume Challenge Session (validates & deducts 1 energy ONLY once on server!)
   const handleStart = useCallback(
     async (options?: { restartFresh?: boolean }) => {
@@ -418,6 +506,33 @@ export function ChallengeReadyClient({
       startingLockRef.current = true;
       soundManager.unlockFromGesture();
       setEvalFailure(null);
+
+      if (tutorialMode) {
+        setSessionId("tutorial_demo_session");
+        setIsResumableSession(false);
+        setSecondsLeft(CHALLENGE_DURATION_BY_LEVEL[selectedLevel].total * 60);
+        setStage1Question(1);
+        setStage2Question(1);
+        soundManager.play("challengeStart");
+        setPhase("starting");
+
+        startTimerRef.current = window.setTimeout(() => {
+          startTimerRef.current = null;
+          if (stepperContainerRef.current) {
+            previousStepperRectRef.current =
+              stepperContainerRef.current.getBoundingClientRect();
+          }
+          transitionStageClock("stage1");
+          setMaxReachedStep(1);
+          setMascotState("idle");
+          setStageError(null);
+          setIsSavingStage(false);
+          stageTransitionLockRef.current = false;
+          setPhase("stage1");
+          startingLockRef.current = false;
+        }, 520);
+        return;
+      }
 
       try {
         const res = await fetch("/api/challenges/session/start", {
@@ -540,6 +655,7 @@ export function ChallengeReadyClient({
       selectedLevel,
       answers,
       recording,
+      tutorialMode,
       persistDraftStrict,
       transitionStageClock,
     ]
@@ -772,6 +888,14 @@ export function ChallengeReadyClient({
     clearTypingDebounce();
     transitionStageClock(null);
     setEvalFailure(null);
+
+    if (tutorialMode) {
+      setTutorialContinueAttempted(true);
+      setTutorialNotice(
+        "Mode Tutorial: Rekaman latihanmu aman dan tidak dikirim ke evaluasi reguler atau memengaruhi XP."
+      );
+      return;
+    }
 
     if (!sessionId) {
       setEvalFailure({
@@ -1065,25 +1189,41 @@ export function ChallengeReadyClient({
               </div>
             )}
 
-            <StageSpeaking
-              recording={recording}
-              mascotState={mascotState}
-              onMascotSuccessComplete={handleMascotSuccessComplete}
-              onInteractionStateChange={handleSpeakingInteractionChange}
-              isSubmitting={isSavingStage}
-              onRecordingComplete={(data) => setRecording(data)}
-              onRecordAgain={handleRecordAgain}
-              onBackToStage2={() => {
-                if (stageTransitionLockRef.current) return;
-                clearTypingDebounce();
-                setStageError(null);
-                setMascotState("idle");
-                transitionStageClock("stage2");
-                setStage2Question(2);
-                setPhase("stage2");
+            {tutorialNotice && (
+              <div className="rounded-[16px] border border-primary-indigo/25 bg-primary-soft/70 px-4 py-3 text-xs font-medium text-deep-charcoal">
+                {tutorialNotice}
+              </div>
+            )}
+
+            <div
+              onClick={() => {
+                if (tutorialMode && recording) {
+                  setTutorialPreviewInteracted(true);
+                }
               }}
-              onFinishChallenge={handleEvaluateChallenge}
-            />
+            >
+              <StageSpeaking
+                recording={recording}
+                mascotState={mascotState}
+                onMascotSuccessComplete={handleMascotSuccessComplete}
+                onInteractionStateChange={handleSpeakingInteractionChange}
+                onRecorderStateChange={setTutorialRecorderState}
+                onMicMenuOpenChange={setTutorialMicMenuOpen}
+                isSubmitting={isSavingStage}
+                onRecordingComplete={(data) => setRecording(data)}
+                onRecordAgain={handleRecordAgain}
+                onBackToStage2={() => {
+                  if (stageTransitionLockRef.current) return;
+                  clearTypingDebounce();
+                  setStageError(null);
+                  setMascotState("idle");
+                  transitionStageClock("stage2");
+                  setStage2Question(2);
+                  setPhase("stage2");
+                }}
+                onFinishChallenge={handleEvaluateChallenge}
+              />
+            </div>
           </div>
         )}
       </ChallengeLayout>
@@ -1156,12 +1296,14 @@ export function ChallengeReadyClient({
             <div className="relative w-full">
               <Clock className="w-4 h-4 text-primary-indigo absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
               <select
+                data-tour="challenge-level-select"
                 aria-label="Pilih level dan durasi tantangan"
                 value={selectedLevel}
-                disabled={isResumableSession}
-                onChange={(e) =>
-                  setSelectedLevel(e.target.value as ChallengeUserLevel)
-                }
+                disabled={!tutorialMode && isResumableSession}
+                onChange={(e) => {
+                  setSelectedLevel(e.target.value as ChallengeUserLevel);
+                  if (tutorialMode) setTutorialLevelChanged(true);
+                }}
                 className="w-full appearance-none pl-11 pr-10 py-3.5 rounded-full border-2 border-border-gray bg-warm-cream hover:border-primary-indigo/40 font-headline font-bold text-sm text-deep-charcoal focus:outline-none focus:border-primary-indigo cursor-pointer transition-colors disabled:opacity-75"
               >
                 {selectableLevels.map((lvl) => {
@@ -1185,6 +1327,7 @@ export function ChallengeReadyClient({
 
           <button
             type="button"
+            data-tour="challenge-start-btn"
             onClick={() => handleStart()}
             disabled={isStarting}
             className="w-full py-4 px-6 rounded-[20px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-lg border-b-4 border-primary-indigo-dark active:translate-y-0.5 shadow-soft flex items-center justify-center gap-3 transition-all"

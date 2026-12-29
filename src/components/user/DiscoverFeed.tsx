@@ -150,15 +150,16 @@ export function DiscoverFeed({
           )}
         </div>
       ) : (
-        <div data-tour="discover-feed" className="flex flex-col gap-6">
+        <div className="flex flex-col gap-6">
           {items.map((item, idx) => (
-            <FeedCard
-              key={item.id}
-              item={item}
-              index={idx}
-              isCommentsOpen={activeCommentsItem?.id === item.id}
-              onOpenComments={(selected) => setActiveCommentsItem(selected)}
-            />
+            <div key={item.id} data-tour={idx === 0 ? "discover-feed" : undefined}>
+              <FeedCard
+                item={item}
+                index={idx}
+                isCommentsOpen={activeCommentsItem?.id === item.id}
+                onOpenComments={(selected) => setActiveCommentsItem(selected)}
+              />
+            </div>
           ))}
 
           {/* Automatic Infinite Scroll Sentinel */}
