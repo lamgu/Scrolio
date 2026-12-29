@@ -2,6 +2,8 @@ import type { ChallengeAnswers } from "@/lib/challenge-config";
 
 export const TUTORIAL_CHALLENGE_STATE_EVENT = "scrolio:tutorial-challenge-state";
 export const TUTORIAL_SYNC_PHASE_EVENT = "scrolio:tutorial-sync-phase";
+export const TUTORIAL_FEED_SWIPED_EVENT = "scrolio:tutorial-feed-swiped";
+export const TUTORIAL_CARD_FLIPPED_EVENT = "scrolio:tutorial-card-flipped";
 
 export type TutorialChallengePhase =
   | "ready"
@@ -35,6 +37,22 @@ export interface TutorialSyncCommand {
   clearRecording?: boolean;
 }
 
+declare global {
+  interface Window {
+    __scrolioTutorialActive?: boolean;
+  }
+}
+
+export function setTutorialOverlayActive(active: boolean): void {
+  if (typeof window === "undefined") return;
+  window.__scrolioTutorialActive = active;
+}
+
+export function isTutorialOverlayActive(): boolean {
+  if (typeof window === "undefined") return false;
+  return Boolean(window.__scrolioTutorialActive);
+}
+
 export function emitTutorialChallengeState(
   snapshot: TutorialChallengeSnapshot
 ): void {
@@ -53,4 +71,18 @@ export function emitTutorialSyncPhase(command: TutorialSyncCommand): void {
       detail: command,
     })
   );
+}
+
+export function emitTutorialFeedSwiped(challengeId: string): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent<{ challengeId: string }>(TUTORIAL_FEED_SWIPED_EVENT, {
+      detail: { challengeId },
+    })
+  );
+}
+
+export function emitTutorialCardFlipped(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(TUTORIAL_CARD_FLIPPED_EVENT));
 }

@@ -213,12 +213,9 @@ export function LevelPageClient({ initialOverview }: LevelPageClientProps) {
         )}
       </header>
 
-      {/* Centered Hero Rank canvas + Right Rail (Rank Path stacked directly above Leaderboard) */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] min-[1360px]:grid-cols-[260px_minmax(0,1fr)_260px] min-[1440px]:grid-cols-[280px_minmax(0,1fr)_280px] gap-6 xl:gap-8 items-start">
-        {/* Symmetrical invisible left spacer on wide screens so the Hero Rank icon sits mathematically dead-center */}
-        <div aria-hidden="true" className="hidden min-[1360px]:block" />
-
-        {/* CENTER COLUMN — Dead-center & lowered slightly for visual balance */}
+      {/* Balanced 2-Column Layout: LeftSidebar (276px) + Center Rank (1fr) + Right Panel (280px) = dead-center on viewport */}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_290px] gap-6 xl:gap-8 items-start">
+        {/* CENTER COLUMN — Mathematically dead-center between LeftSidebar and Leaderboard */}
         <div className="w-full flex flex-col items-center gap-8 pt-4 sm:pt-8 lg:pt-14 xl:pt-16">
           {/* MAIN RANK DISPLAY — Pure open canvas, no border or box behind badge */}
           <section className="relative w-full pt-2 pb-2 flex flex-col items-center text-center">
@@ -263,7 +260,7 @@ export function LevelPageClient({ initialOverview }: LevelPageClientProps) {
               <span
                 className={`px-3 py-0.5 rounded-full font-mono text-xs font-bold uppercase tracking-widest ${activeRankConfig.theme.pillBg} ${activeRankConfig.theme.pillText}`}
               >
-                Level {activeRankConfig.level}
+                Rank {activeRankConfig.level}
               </span>
             </div>
 
@@ -493,7 +490,7 @@ export function LevelPageClient({ initialOverview }: LevelPageClientProps) {
                             </p>
                             <p className="font-mono text-[10px] font-semibold text-muted-ink tabular-nums mt-0.5">
                               {tier.minXpPerMap === 0
-                                ? "Level 1"
+                                ? "Rank 1"
                                 : `${formatCompactXp(tier.minXpPerMap)} XP / map`}
                             </p>
                           </div>

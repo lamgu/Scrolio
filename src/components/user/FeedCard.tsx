@@ -17,6 +17,10 @@ import { InstagramEmbed } from "@/components/shared/InstagramEmbed";
 import { ShinyStrokeGlow } from "@/components/ui/shiny-stroke-glow";
 import { useWaveTransition } from "@/components/shared/WaveTransitionProvider";
 import { useLanguage } from "@/components/shared/LanguageProvider";
+import {
+  emitTutorialFeedSwiped,
+  isTutorialOverlayActive,
+} from "@/lib/tutorial-events";
 
 interface FeedCardProps {
   item: ContentItem;
@@ -182,7 +186,12 @@ export function FeedCard({
         targetOffsetRef.current = MAX_DRAG_PX;
         currentOffsetRef.current = MAX_DRAG_PX;
         applyGpuTransform(MAX_DRAG_PX);
-        triggerWaveNavigate(`/challenge/${item.id}`);
+        if (isTutorialOverlayActive()) {
+          emitTutorialFeedSwiped(item.id);
+          triggerWaveNavigate(`/challenge/${item.id}?tutorial=1`);
+        } else {
+          triggerWaveNavigate(`/challenge/${item.id}`);
+        }
       } else {
         setDragArmed(false);
         setIsDragReady(false);

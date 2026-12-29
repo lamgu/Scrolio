@@ -92,7 +92,7 @@ import {
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "scrolio.db");
-const SCHEMA_VERSION = 16;
+const SCHEMA_VERSION = 17;
 
 declare global {
   // eslint-disable-next-line no-var
@@ -392,6 +392,153 @@ function runMigrations(db: DatabaseSync) {
     db.exec(
       "ALTER TABLE daily_quest_progress_events ADD COLUMN progress_delta INTEGER NOT NULL DEFAULT 1;"
     );
+  }
+
+  // Safe migration: switch daily_quest_progress_events UNIQUE constraint from
+  // (user_id, quest_id, period_key, challenge_id) -> (user_id, quest_id, period_key, challenge_history_id)
+  // so `earn_random_map_xp` quests count EVERY genuine completed challenge attempt that awards real XP,
+  // while `complete_challenges` still checks distinct `challenge_id` in code.
+  const dqeDef = db
+    .prepare(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'daily_quest_progress_events'"
+    )
+    .get() as { sql?: string } | undefined;
+  if (
+    dqeDef?.sql &&
+    dqeDef.sql.includes("UNIQUE (user_id, quest_id, period_key, challenge_id)")
+  ) {
+    db.exec("PRAGMA foreign_keys = OFF;");
+    db.exec("BEGIN;");
+    try {
+      db.exec(`
+        CREATE TABLE daily_quest_progress_events_new (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          quest_id TEXT NOT NULL,
+          period_key TEXT NOT NULL,
+          challenge_id TEXT NOT NULL,
+          challenge_history_id TEXT NOT NULL,
+          progress_delta INTEGER NOT NULL DEFAULT 1,
+          completed_at TEXT NOT NULL,
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+          UNIQUE (user_id, quest_id, period_key, challenge_history_id)
+        );
+        INSERT INTO daily_quest_progress_events_new (
+          id, user_id, quest_id, period_key, challenge_id, challenge_history_id, progress_delta, completed_at
+        )
+        SELECT
+          id, user_id, quest_id, period_key, challenge_id, challenge_history_id, progress_delta, completed_at
+        FROM daily_quest_progress_events;
+        DROP TABLE daily_quest_progress_events;
+        ALTER TABLE daily_quest_progress_events_new RENAME TO daily_quest_progress_events;
+        CREATE INDEX IF NOT EXISTS idx_dq_events_user_period
+          ON daily_quest_progress_events(user_id, period_key, quest_id);
+      `);
+      db.exec("COMMIT;");
+    } catch (err) {
+      db.exec("ROLLBACK;");
+      throw err;
+    } finally {
+      db.exec("PRAGMA foreign_keys = ON;");
+    }
+
+    // Reconcile any unclaimed `earn_random_map_xp` quests whose repeat-feed XP gains were previously skipped
+    const dqSettings = readDailyQuestSettingsFromDb(db);
+    const openExpQuests = db
+      .prepare(
+        `SELECT * FROM daily_quest_user_progress
+         WHERE activity_type_snapshot = 'earn_random_map_xp' AND reward_granted = 0`
+      )
+      .all() as Record<string, unknown>[];
+
+    for (const qRow of openExpQuests) {
+      const userId = String(qRow.user_id);
+      const questId = String(qRow.quest_id);
+      const periodKey = String(qRow.period_key);
+      const target = Math.max(1, Number(qRow.target_count_snapshot || 1));
+      const targetMap = String(qRow.target_map_snapshot || "");
+      const xpCol =
+        targetMap === "understanding-problems"
+          ? "xp_understanding"
+          : targetMap === "analyzing-perspectives"
+          ? "xp_analyzing"
+          : targetMap === "speaking"
+          ? "xp_speaking"
+          : null;
+      if (!xpCol) continue;
+
+      const histRows = db
+        .prepare(
+          `SELECT id, challenge_id, ${xpCol} AS map_xp, completed_at
+           FROM challenge_history
+           WHERE user_id = ?`
+        )
+        .all(userId) as {
+        id: string;
+        challenge_id: string;
+        map_xp: number;
+        completed_at: string;
+      }[];
+
+      let insertedAny = false;
+      for (const h of histRows) {
+        const dt = new Date(h.completed_at);
+        if (!Number.isFinite(dt.getTime())) continue;
+        const hPeriod = getDailyPeriodInfo(dt, dqSettings.timezone).periodKey;
+        if (hPeriod !== periodKey) continue;
+        const delta = Math.max(0, Math.round(Number(h.map_xp || 0)));
+        if (delta <= 0) continue;
+
+        const r = db
+          .prepare(
+            `INSERT OR IGNORE INTO daily_quest_progress_events (
+              id, user_id, quest_id, period_key, challenge_id, challenge_history_id, progress_delta, completed_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .run(
+            `dqe_${crypto.randomUUID().slice(0, 12)}`,
+            userId,
+            questId,
+            periodKey,
+            h.challenge_id,
+            h.id,
+            delta,
+            h.completed_at
+          );
+        if (Number(r.changes || 0) > 0) insertedAny = true;
+      }
+
+      if (insertedAny) {
+        const sumRow = db
+          .prepare(
+            `SELECT COALESCE(SUM(progress_delta), 0) AS total_delta
+             FROM daily_quest_progress_events
+             WHERE user_id = ? AND quest_id = ? AND period_key = ?`
+          )
+          .get(userId, questId, periodKey) as { total_delta: number };
+        const nextProgress = Math.min(target, Number(sumRow?.total_delta || 0));
+        const reachedTarget = nextProgress >= target;
+        const nextStatus: UserQuestProgressState = reachedTarget
+          ? "completed"
+          : nextProgress > 0
+          ? "in_progress"
+          : "not_started";
+        const nowIso = new Date().toISOString();
+        db.prepare(
+          `UPDATE daily_quest_user_progress
+           SET progress_count = ?, status = ?, completed_at = COALESCE(completed_at, ?), updated_at = ?
+           WHERE user_id = ? AND quest_id = ? AND period_key = ?`
+        ).run(
+          nextProgress,
+          nextStatus,
+          reachedTarget ? nowIso : null,
+          nowIso,
+          userId,
+          questId,
+          periodKey
+        );
+      }
+    }
   }
 
   // Safe migration: drop overly restrictive UNIQUE(user_id, challenge_id, node_scope) on challenge_history
@@ -694,7 +841,7 @@ function initSchema(db: DatabaseSync) {
       progress_delta INTEGER NOT NULL DEFAULT 1,
       completed_at TEXT NOT NULL,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-      UNIQUE (user_id, quest_id, period_key, challenge_id)
+      UNIQUE (user_id, quest_id, period_key, challenge_history_id)
     );
 
     CREATE INDEX IF NOT EXISTS idx_dq_events_user_period
@@ -4661,7 +4808,22 @@ function advanceDailyQuestsForChallengeCompletionTx(
       if (delta <= 0) continue;
     }
 
-    // Strictly deduplicate per (user, quest, period_key, challenge_id)
+    if (activityType === "complete_challenges") {
+      // Complete N Feeds strictly counts distinct feeds per day (replaying the exact same feed won't double-count)
+      const alreadyCountedFeed = db
+        .prepare(
+          `SELECT 1 FROM daily_quest_progress_events
+           WHERE user_id = ? AND quest_id = ? AND period_key = ? AND challenge_id = ?
+           LIMIT 1`
+        )
+        .get(input.userId, questId, period.periodKey, input.challengeId);
+      if (alreadyCountedFeed) {
+        continue;
+      }
+    }
+
+    // Deduplicate per (user, quest, period_key, challenge_history_id) so every genuine completed attempt
+    // counts toward EXP quests while preventing double-counting on refresh/replay of the same attempt.
     const eventRes = db
       .prepare(
         `INSERT OR IGNORE INTO daily_quest_progress_events (

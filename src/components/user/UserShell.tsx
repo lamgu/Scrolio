@@ -43,7 +43,7 @@ interface UserShellProps {
 const MOBILE_NAV = [
   { href: "/", label: "Discover", icon: Compass },
   { href: "/learning-maps", label: "Maps", icon: Map },
-  { href: "/level", label: "Level", icon: Award },
+  { href: "/level", label: "Rank", icon: Award },
   { href: "/activity", label: "Activity", icon: Clock },
   { href: "/profile", label: "Profil", icon: User },
 ];

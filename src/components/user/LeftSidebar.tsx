@@ -45,7 +45,7 @@ const NAV_ITEMS: {
 }[] = [
   { href: "/", label: "Discover", icon: Compass },
   { href: "/learning-maps", label: "Learning Maps", icon: Map },
-  { href: "/level", label: "Level", icon: Award },
+  { href: "/level", label: "Rank", icon: Award },
   { href: "/how-to-play", label: "How to Play", icon: BookOpen },
   { href: "/activity", label: "Activity", icon: Clock },
   { href: "/settings", label: "Settings", icon: Settings },

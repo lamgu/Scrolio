@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
+import { emitTutorialCardFlipped } from "@/lib/tutorial-events";
 
 interface CardDeckSwitcherProps {
   /** Front card initially (Stage 1 / Stage 2 Question workspace) */
@@ -77,7 +78,13 @@ export function CardDeckSwitcher({
 
       // Phase 1 -> Midpoint z-index swap
       const t1 = window.setTimeout(() => {
-        setActiveFace((prev) => (prev === "question" ? "post" : "question"));
+        setActiveFace((prev) => {
+          const next = prev === "question" ? "post" : "question";
+          if (next === "post") {
+            emitTutorialCardFlipped();
+          }
+          return next;
+        });
         setSwapPhase("settling");
 
         // Phase 2 -> Rest cleanly in stacked positions
@@ -227,7 +234,10 @@ export function CardDeckSwitcher({
   const questionOnTop = activeFace === "question";
 
   return (
-    <div className="relative w-full max-w-[760px] mx-auto pb-8">
+    <div
+      data-tour="card-deck-switcher"
+      className="relative w-full max-w-[760px] mx-auto pb-8"
+    >
       {/* Faint Swap / Flip Icon Button beside the card (desktop right edge + subtle mobile top-right) */}
       <button
         type="button"

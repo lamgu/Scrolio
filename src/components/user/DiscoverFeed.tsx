@@ -152,7 +152,7 @@ export function DiscoverFeed({
       ) : (
         <div className="flex flex-col gap-6">
           {items.map((item, idx) => (
-            <div key={item.id} data-tour={idx === 0 ? "discover-feed" : undefined}>
+            <div key={item.id} data-tour="discover-feed">
               <FeedCard
                 item={item}
                 index={idx}
