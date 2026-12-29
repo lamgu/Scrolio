@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   Award,
-  CheckCircle2,
   Clock,
   Flame,
   Layers,
@@ -12,7 +11,6 @@ import {
   Play,
   RotateCcw,
   Sparkles,
-  Trophy,
   Volume2,
   Wand2,
   X,
@@ -33,6 +31,8 @@ import type { ChallengeCompletionResult } from "@/lib/db";
 import type { CompetencyAssessmentResult } from "@/lib/types";
 import { RankBadge } from "@/components/rank/RankBadge";
 import { XpIcon } from "@/components/shared/XpIcon";
+import { StreakIcon } from "@/components/shared/StreakIcon";
+import { QuestIcon } from "@/components/shared/QuestIcon";
 import { JupiLoader } from "@/components/shared/JupiLoader";
 import { useWaveTransition } from "@/components/shared/WaveTransitionProvider";
 import {
@@ -75,32 +75,12 @@ const RANK_TRANSITIONS: { from: RankId; to: RankId }[] = [
   { from: "Advanced", to: "Expert" },
 ];
 
-const SOUND_LIST: { id: SoundEffectId; label: string; desc: string }[] = [
-  {
-    id: "challengeStart",
-    label: "Challenge Start",
-    desc: "Soft activation chime saat mulai tantangan",
-  },
-  {
-    id: "stageComplete",
-    label: "Stage Complete",
-    desc: "Success chime saat tahap / map unlock / claim quest",
-  },
-  {
-    id: "wellDone",
-    label: "Well Done!",
-    desc: "Celebration triad chime saat selesai 3 tahap",
-  },
-  {
-    id: "levelUp",
-    label: "Level Up / Streak",
-    desc: "Ascending chime saat Naik Rank & Daily Streak menyala",
-  },
-  {
-    id: "buttonTap",
-    label: "Button Tap",
-    desc: "Tactile click halus pada CTA utama",
-  },
+const SOUND_LIST: { id: SoundEffectId; label: string }[] = [
+  { id: "challengeStart", label: "Challenge Start" },
+  { id: "stageComplete", label: "Stage Complete" },
+  { id: "wellDone", label: "Well Done!" },
+  { id: "levelUp", label: "Level Up / Streak" },
+  { id: "buttonTap", label: "Button Tap" },
 ];
 
 function buildDummyCompletionResult(): ChallengeCompletionResult & {
@@ -579,25 +559,14 @@ export function AdminAnimationLabModal({
           className="w-full max-w-4xl max-h-[90vh] rounded-[26px] border border-border-gray bg-pure-white shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Header */}
-          <div className="px-5 py-4 border-b border-border-gray bg-warm-cream/60 flex items-center justify-between gap-3 shrink-0">
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-10 h-10 rounded-[14px] bg-deep-charcoal text-soft-yellow flex items-center justify-center shrink-0">
-                <Wand2 className="w-5 h-5" />
+          <div className="px-5 py-3.5 border-b border-border-gray bg-warm-cream/60 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-9 h-9 rounded-[12px] bg-deep-charcoal text-soft-yellow flex items-center justify-center shrink-0">
+                <Wand2 className="w-4 h-4" />
               </span>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="font-headline font-extrabold text-base sm:text-lg text-deep-charcoal truncate">
-                    Admin Animation Test Lab
-                  </h2>
-                  <span className="px-2 py-0.5 rounded-full bg-primary-soft text-primary-indigo font-mono text-[10px] font-extrabold uppercase tracking-wider shrink-0">
-                    Sandbox Only
-                  </span>
-                </div>
-                <p className="text-xs text-muted-ink truncate">
-                  Uji seluruh animasi Scrolio secara aman tanpa mengubah data XP,
-                  Rank, atau Streak akun.
-                </p>
-              </div>
+              <h2 className="font-headline font-extrabold text-base sm:text-lg text-deep-charcoal truncate">
+                Animation Test Lab
+              </h2>
             </div>
 
             <button
@@ -836,25 +805,19 @@ export function AdminAnimationLabModal({
 
             {/* ── TAB 3: CHALLENGE COMPLETED & DAILY STREAK ────────────────── */}
             {activeTab === "challenge" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   type="button"
                   onClick={() => launchChallengePreview("welldone")}
-                  className="sm:col-span-2 rounded-[20px] border-2 border-primary-indigo/30 bg-primary-soft/45 hover:bg-primary-soft/75 p-5 flex items-center justify-between gap-4 text-left transition-all group"
+                  className="sm:col-span-2 rounded-[18px] border-2 border-primary-indigo/30 bg-primary-soft/45 hover:bg-primary-soft/75 p-4 flex items-center justify-between gap-3 text-left transition-all group"
                 >
-                  <div className="flex items-center gap-3.5">
-                    <span className="w-12 h-12 rounded-[16px] bg-primary-indigo text-pure-white flex items-center justify-center shrink-0">
-                      <Play className="w-5 h-5 fill-pure-white" />
+                  <div className="flex items-center gap-3">
+                    <span className="w-10 h-10 rounded-[12px] bg-primary-indigo text-pure-white flex items-center justify-center shrink-0">
+                      <Play className="w-4 h-4 fill-pure-white" />
                     </span>
-                    <div>
-                      <p className="font-headline font-extrabold text-base text-deep-charcoal">
-                        Jalankan Full Flow Selesai Challenge
-                      </p>
-                      <p className="text-xs text-muted-ink mt-0.5">
-                        Well Done! + Confetti → Slide-In Durasi → Sequential XP
-                        Rewards → Daily Streak Menyala
-                      </p>
-                    </div>
+                    <p className="font-headline font-extrabold text-sm sm:text-base text-deep-charcoal">
+                      Full Flow Challenge
+                    </p>
                   </div>
                   <ArrowRight className="w-5 h-5 text-primary-indigo group-hover:translate-x-1 transition-transform shrink-0" />
                 </button>
@@ -867,14 +830,9 @@ export function AdminAnimationLabModal({
                   <span className="w-10 h-10 rounded-[12px] bg-warning-soft text-deep-charcoal flex items-center justify-center shrink-0">
                     <Sparkles className="w-5 h-5" />
                   </span>
-                  <div>
-                    <p className="font-headline font-extrabold text-sm text-deep-charcoal">
-                      1. Well Done! + Confetti
-                    </p>
-                    <p className="text-[11px] text-muted-ink">
-                      Animasi 3 maskot merayakan + burst confetti
-                    </p>
-                  </div>
+                  <p className="font-headline font-extrabold text-sm text-deep-charcoal">
+                    Well Done!
+                  </p>
                 </button>
 
                 <button
@@ -885,14 +843,9 @@ export function AdminAnimationLabModal({
                   <span className="w-10 h-10 rounded-[12px] bg-primary-soft text-primary-indigo flex items-center justify-center shrink-0">
                     <Clock className="w-5 h-5" />
                   </span>
-                  <div>
-                    <p className="font-headline font-extrabold text-sm text-deep-charcoal">
-                      2. Ringkasan Durasi
-                    </p>
-                    <p className="text-[11px] text-muted-ink">
-                      3 card durasi masuk slide kiri ke kanan bergantian
-                    </p>
-                  </div>
+                  <p className="font-headline font-extrabold text-sm text-deep-charcoal">
+                    Ringkasan Durasi
+                  </p>
                 </button>
 
                 <button
@@ -903,14 +856,9 @@ export function AdminAnimationLabModal({
                   <span className="w-10 h-10 rounded-[12px] bg-tertiary-soft flex items-center justify-center shrink-0">
                     <XpIcon className="w-6 h-6" />
                   </span>
-                  <div>
-                    <p className="font-headline font-extrabold text-sm text-deep-charcoal">
-                      3. Sequential XP Rewards
-                    </p>
-                    <p className="text-[11px] text-muted-ink">
-                      Count-up XP Tilo → Bibi → Jupi + kartu Rank Ready
-                    </p>
-                  </div>
+                  <p className="font-headline font-extrabold text-sm text-deep-charcoal">
+                    XP Rewards
+                  </p>
                 </button>
 
                 <button
@@ -918,17 +866,12 @@ export function AdminAnimationLabModal({
                   onClick={() => launchChallengePreview("streak")}
                   className="rounded-[18px] border border-border-gray bg-pure-white hover:border-secondary-coral/60 hover:bg-secondary-soft/30 p-4 flex items-center gap-3 text-left transition-all"
                 >
-                  <span className="w-10 h-10 rounded-[12px] bg-secondary-soft text-secondary-coral-dark flex items-center justify-center shrink-0">
-                    <Flame className="w-5 h-5 fill-secondary-coral/40" />
+                  <span className="w-10 h-10 rounded-[12px] bg-secondary-soft flex items-center justify-center shrink-0">
+                    <StreakIcon className="w-5 h-5" />
                   </span>
-                  <div>
-                    <p className="font-headline font-extrabold text-sm text-deep-charcoal">
-                      4. Daily Streak Menyala
-                    </p>
-                    <p className="text-[11px] text-muted-ink">
-                      Halaman api menyala Day 4 → Day 5 + burst ring
-                    </p>
-                  </div>
+                  <p className="font-headline font-extrabold text-sm text-deep-charcoal">
+                    Daily Streak
+                  </p>
                 </button>
               </div>
             )}
@@ -937,18 +880,13 @@ export function AdminAnimationLabModal({
             {activeTab === "transitions" && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="rounded-[20px] border border-border-gray bg-pure-white p-5 flex flex-col justify-between gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <span className="w-10 h-10 rounded-[12px] bg-primary-soft flex items-center justify-center">
+                  <div className="flex items-center gap-3">
+                    <span className="w-10 h-10 rounded-[12px] bg-primary-soft flex items-center justify-center shrink-0">
                       <XpIcon className="w-6 h-6" />
                     </span>
-                    <h3 className="font-headline font-extrabold text-base text-deep-charcoal mt-1">
-                      Daily Quest Flying EXP Orb
+                    <h3 className="font-headline font-extrabold text-base text-deep-charcoal">
+                      Flying EXP Orb
                     </h3>
-                    <p className="text-xs text-muted-ink leading-relaxed">
-                      Memicu 3 orb bercahaya (Kuning, Coral, Indigo) terbang ke
-                      bar XP sidebar profil + toast perayaan &ldquo;Quest
-                      Completed! +30 EXP × 3 Maps&rdquo;.
-                    </p>
                   </div>
 
                   <button
@@ -957,23 +895,18 @@ export function AdminAnimationLabModal({
                     className="w-full py-3 px-4 rounded-[14px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-bold text-xs border-b-2 border-primary-indigo-dark inline-flex items-center justify-center gap-2 transition-all"
                   >
                     <Play className="w-3.5 h-3.5 fill-pure-white" />
-                    <span>Test Flying EXP Orb (+90 EXP)</span>
+                    <span>Putar (+90 EXP)</span>
                   </button>
                 </div>
 
                 <div className="rounded-[20px] border border-border-gray bg-pure-white p-5 flex flex-col justify-between gap-4">
-                  <div className="flex flex-col gap-1.5">
-                    <span className="w-10 h-10 rounded-[12px] bg-secondary-soft text-secondary-coral-dark flex items-center justify-center">
+                  <div className="flex items-center gap-3">
+                    <span className="w-10 h-10 rounded-[12px] bg-secondary-soft text-secondary-coral-dark flex items-center justify-center shrink-0">
                       <Layers className="w-5 h-5" />
                     </span>
-                    <h3 className="font-headline font-extrabold text-base text-deep-charcoal mt-1">
-                      Wave Transition + Jupi Loader
+                    <h3 className="font-headline font-extrabold text-base text-deep-charcoal">
+                      Wave Transition
                     </h3>
-                    <p className="text-xs text-muted-ink leading-relaxed">
-                      Memicu transisi gelombang melingkar Coral & Kuning
-                      menutup layar, menampilkan Jupi Lottie loading di tengah,
-                      lalu membuka kembali dengan mulus.
-                    </p>
                   </div>
 
                   <button
@@ -986,19 +919,14 @@ export function AdminAnimationLabModal({
                     className="w-full py-3 px-4 rounded-[14px] bg-secondary-coral hover:bg-secondary-coral-dark text-pure-white font-headline font-bold text-xs border-b-2 border-secondary-coral-dark inline-flex items-center justify-center gap-2 transition-all"
                   >
                     <Play className="w-3.5 h-3.5 fill-pure-white" />
-                    <span>Test Wave & Jupi Loader</span>
+                    <span>Putar Wave</span>
                   </button>
                 </div>
 
                 <div className="md:col-span-2 rounded-[20px] border border-border-gray bg-warm-cream/55 p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
-                  <div>
-                    <h3 className="font-headline font-extrabold text-sm text-deep-charcoal">
-                      Preview Jupi Loading Lottie
-                    </h3>
-                    <p className="text-xs text-muted-ink mt-0.5">
-                      Animasi loading default saat pindah halaman & evaluasi AI.
-                    </p>
-                  </div>
+                  <h3 className="font-headline font-extrabold text-sm text-deep-charcoal">
+                    Jupi Loader
+                  </h3>
                   <div className="flex items-center gap-6">
                     <JupiLoader size="sm" />
                     <JupiLoader size="md" />
@@ -1012,14 +940,9 @@ export function AdminAnimationLabModal({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 {/* Lottie ChallengeMascot Stage */}
                 <div className="rounded-[22px] border border-border-gray bg-pure-white p-5 flex flex-col gap-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-headline font-extrabold text-sm text-deep-charcoal">
-                      Lottie Challenge Mascot (JSON)
-                    </h3>
-                    <span className="font-mono text-[10px] font-bold uppercase text-primary-indigo bg-primary-soft px-2 py-0.5 rounded-full">
-                      {lottieMascot} · {lottieState}
-                    </span>
-                  </div>
+                  <h3 className="font-headline font-extrabold text-sm text-deep-charcoal">
+                    Lottie Mascot
+                  </h3>
 
                   <div className="flex items-center justify-center h-44 rounded-[18px] bg-warm-cream/65 border border-border-gray/70">
                     <ChallengeMascot
@@ -1084,14 +1007,9 @@ export function AdminAnimationLabModal({
 
                 {/* SVG Motion Presets Stage */}
                 <div className="rounded-[22px] border border-border-gray bg-pure-white p-5 flex flex-col gap-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-headline font-extrabold text-sm text-deep-charcoal">
-                      Mascot Motion Presets (SVG)
-                    </h3>
-                    <span className="font-mono text-[10px] font-bold uppercase text-secondary-coral-dark bg-secondary-soft px-2 py-0.5 rounded-full">
-                      {cssMascot} · {cssMotion}
-                    </span>
-                  </div>
+                  <h3 className="font-headline font-extrabold text-sm text-deep-charcoal">
+                    SVG Motion
+                  </h3>
 
                   <div className="flex items-center justify-center h-44 rounded-[18px] bg-warm-cream/65 border border-border-gray/70">
                     <Mascot
@@ -1168,14 +1086,9 @@ export function AdminAnimationLabModal({
                     }}
                     className="rounded-[18px] border border-border-gray bg-pure-white hover:border-primary-indigo/50 hover:bg-primary-soft/35 p-4 flex items-center justify-between gap-3 text-left transition-all active:scale-[0.99]"
                   >
-                    <div className="min-w-0">
-                      <p className="font-headline font-extrabold text-sm text-deep-charcoal">
-                        {item.label}
-                      </p>
-                      <p className="text-xs text-muted-ink mt-0.5">
-                        {item.desc}
-                      </p>
-                    </div>
+                    <p className="font-headline font-extrabold text-sm text-deep-charcoal truncate">
+                      {item.label}
+                    </p>
                     <span className="w-9 h-9 rounded-full bg-primary-soft text-primary-indigo flex items-center justify-center shrink-0">
                       <Volume2 className="w-4 h-4" />
                     </span>
@@ -1194,8 +1107,8 @@ export function AdminAnimationLabModal({
           className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] w-[calc(100%-2rem)] max-w-sm rounded-[22px] border-2 border-mint-accent bg-pure-white shadow-xl p-4 flex flex-col items-center text-center gap-2.5 animate-celebrate-bounce"
         >
           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-tertiary-soft text-mint-dark font-mono text-[10px] font-extrabold uppercase tracking-wider">
-            <Trophy className="w-3 h-3" />
-            Quest Completed! (Preview)
+            <QuestIcon className="w-3.5 h-3.5" />
+            Quest Completed!
           </span>
           <div className="grid grid-cols-3 gap-2 w-full">
             <div className="rounded-[12px] bg-warm-cream border border-soft-yellow/60 py-2 px-1.5 flex flex-col items-center">
@@ -1217,10 +1130,6 @@ export function AdminAnimationLabModal({
               <span className="text-[10px] font-bold text-muted-ink">Jupi</span>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-mint-dark">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            Preview selesai — XP asli tidak diubah
-          </span>
         </div>
       )}
 

@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Compass, X, Zap } from "lucide-react";
+import { Compass, X } from "lucide-react";
+import { EnergyIcon } from "@/components/shared/EnergyIcon";
 import {
   formatCountdownHHMMSS,
   type UserEnergyState,
@@ -59,7 +60,7 @@ export function OutOfEnergyModal({
         </button>
 
         <div className="w-16 h-16 rounded-full bg-secondary-soft border-2 border-secondary-coral/40 flex items-center justify-center">
-          <Zap className="w-8 h-8 text-secondary-coral-dark fill-secondary-coral/25" />
+          <EnergyIcon className="w-9 h-9" inactive />
         </div>
 
         <div className="flex flex-col gap-1.5">

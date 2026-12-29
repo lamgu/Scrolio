@@ -7,6 +7,7 @@ const PRIVATE_USER_PREFIXES = [
   "/how-to-play",
   "/quests",
   "/activity",
+  "/profile",
   "/settings",
   "/challenge",
   "/onboarding",
@@ -23,7 +24,6 @@ export async function middleware(request: NextRequest) {
   if (
     pathname === "/login" ||
     pathname === "/register" ||
-    pathname === "/admin/login" ||
     pathname.startsWith("/api/auth/")
   ) {
     return NextResponse.next();
@@ -44,8 +44,7 @@ export async function middleware(request: NextRequest) {
           { status: 401 }
         );
       }
-      const loginPath = isAdminPage ? "/admin/login" : "/login";
-      const loginUrl = new URL(loginPath, request.url);
+      const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("next", pathname);
       return NextResponse.redirect(loginUrl);
     }
@@ -57,9 +56,7 @@ export async function middleware(request: NextRequest) {
           { status: 403 }
         );
       }
-      const loginUrl = new URL("/admin/login", request.url);
-      loginUrl.searchParams.set("error", "forbidden");
-      return NextResponse.redirect(loginUrl);
+      return NextResponse.redirect(new URL("/", request.url));
     }
   }
 
@@ -74,6 +71,7 @@ export const config = {
     "/how-to-play/:path*",
     "/quests/:path*",
     "/activity/:path*",
+    "/profile/:path*",
     "/settings/:path*",
     "/challenge/:path*",
     "/onboarding/:path*",

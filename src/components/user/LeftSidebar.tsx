@@ -273,10 +273,13 @@ export function LeftSidebar({
 
           {/* User Profile Card */}
           <div className="relative">
-            <div className="rounded-[18px] border border-border-gray bg-pure-white p-3.5 flex flex-col gap-3">
+            <div className="rounded-[18px] border border-border-gray hover:border-primary-indigo/35 bg-pure-white p-3.5 flex flex-col gap-3 transition-colors">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-10 h-10 rounded-full border-2 border-primary-soft bg-pure-white p-1.5 flex items-center justify-center overflow-hidden shrink-0">
+                <Link
+                  href="/profile"
+                  className="flex items-center gap-2.5 min-w-0 flex-1 group"
+                >
+                  <div className="w-10 h-10 rounded-full border-2 border-primary-soft group-hover:border-primary-indigo/50 bg-pure-white p-1.5 flex items-center justify-center overflow-hidden shrink-0 transition-colors">
                     <img
                       src={resolvedAvatar}
                       alt={user.display_name}
@@ -288,12 +291,12 @@ export function LeftSidebar({
                     />
                   </div>
                   <div className="min-w-0">
-                    <p className="font-headline font-bold text-sm text-deep-charcoal truncate">
+                    <p className="font-headline font-bold text-sm text-deep-charcoal group-hover:text-primary-indigo truncate transition-colors">
                       {user.display_name}
                     </p>
                     <p className="text-xs text-muted-ink truncate">@{user.username}</p>
                   </div>
-                </div>
+                </Link>
 
                 <button
                   type="button"
@@ -372,7 +375,7 @@ export function LeftSidebar({
             {menuOpen && !collapsed && (
               <div className="absolute left-0 mt-2 w-full rounded-[16px] border border-border-gray bg-pure-white shadow-soft p-1.5 z-30 flex flex-col gap-0.5">
                 <Link
-                  href="/settings"
+                  href="/profile"
                   onClick={() => setMenuOpen(false)}
                   className="flex items-center gap-2.5 px-3 py-2 rounded-[10px] text-xs font-medium text-deep-charcoal hover:bg-light-gray transition-colors"
                 >

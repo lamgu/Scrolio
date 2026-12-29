@@ -14,11 +14,11 @@ import {
   Save,
   Send,
   Trash2,
-  Trophy,
   X,
 } from "lucide-react";
 import { JupiLoader } from "@/components/shared/JupiLoader";
 import { XpIcon } from "@/components/shared/XpIcon";
+import { QuestIcon } from "@/components/shared/QuestIcon";
 import {
   DEFAULT_DAILY_QUEST_TIMEZONE,
   SUPPORTED_QUEST_TIMEZONES,
@@ -340,8 +340,8 @@ export function DailyQuestConfigModal({
         {/* Header */}
         <div className="px-5 py-4 border-b border-border-gray flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="w-10 h-10 rounded-[14px] bg-primary-soft text-primary-indigo flex items-center justify-center shrink-0">
-              <Trophy className="w-5 h-5" />
+            <span className="w-10 h-10 rounded-[14px] bg-primary-soft flex items-center justify-center shrink-0">
+              <QuestIcon className="w-6 h-6" />
             </span>
             <div>
               <h2

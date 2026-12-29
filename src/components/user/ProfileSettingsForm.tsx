@@ -5,14 +5,13 @@ import { useRouter } from "next/navigation";
 import { AtSign, Check, Loader2, Save, User as UserIcon } from "lucide-react";
 import { AuthAlert } from "@/components/shared/auth/AuthAlert";
 import { AuthField } from "@/components/shared/auth/AuthField";
-import { SkillLevelSelector } from "@/components/shared/SkillLevelSelector";
 import {
   OFFICIAL_MASCOTS,
   isOfficialMascotSvg,
   resolveMascotAvatar,
 } from "@/components/shared/ScrolioMascot";
 import { useLanguage } from "@/components/shared/LanguageProvider";
-import type { MainUserLevel, PublicUser } from "@/lib/types";
+import type { PublicUser } from "@/lib/types";
 
 interface ProfileSettingsFormProps {
   initialUser: PublicUser;
@@ -34,9 +33,6 @@ export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
   const [avatarUrl, setAvatarUrl] = useState(
     resolveMascotAvatar(initialUser.avatar_url)
   );
-  const [skillLevel, setSkillLevel] = useState<MainUserLevel>(
-    initialUser.skill_level
-  );
 
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [statusMessage, setStatusMessage] = useState<{
@@ -48,8 +44,7 @@ export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
   const hasChanges =
     displayName.trim() !== initialUser.display_name ||
     username.trim().toLowerCase() !== initialUser.username ||
-    avatarUrl !== resolveMascotAvatar(initialUser.avatar_url) ||
-    skillLevel !== initialUser.skill_level;
+    avatarUrl !== resolveMascotAvatar(initialUser.avatar_url);
 
   function validate(): FieldErrors {
     const errors: FieldErrors = {};
@@ -106,7 +101,6 @@ export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
           display_name: displayName.trim(),
           username: username.trim().toLowerCase(),
           avatar_url: avatarUrl,
-          skill_level: skillLevel,
         }),
       });
 
@@ -123,7 +117,6 @@ export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
         setDisplayName(data.user.display_name);
         setUsername(data.user.username);
         setAvatarUrl(resolveMascotAvatar(data.user.avatar_url));
-        setSkillLevel(data.user.skill_level);
       }
 
       setStatusMessage({
@@ -241,25 +234,6 @@ export function ProfileSettingsForm({ initialUser }: ProfileSettingsFormProps) {
         <div className="px-3.5 py-2.5 rounded-[12px] border border-border-gray bg-light-gray/70 text-sm text-muted-ink break-all">
           {initialUser.email}
         </div>
-      </div>
-
-      {/* Skill Level Selector (PB-002 integration) */}
-      <div className="flex flex-col gap-2 pt-2 border-t border-border-gray">
-        <div>
-          <h3 className="font-headline font-bold text-sm text-deep-charcoal">
-            {t.settings.skillLevelTitle}
-          </h3>
-          <p className="text-xs text-muted-ink mt-0.5">
-            {t.settings.skillLevelSubtitle}
-          </p>
-        </div>
-
-        <SkillLevelSelector
-          value={skillLevel}
-          onChange={setSkillLevel}
-          disabled={saving}
-          label={t.settings.skillLevelTitle}
-        />
       </div>
 
       <button

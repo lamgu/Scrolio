@@ -10,7 +10,6 @@ import {
   ChevronUp,
   Clock,
   Compass,
-  Flame,
   Info,
   Map,
   Sparkles,
@@ -27,6 +26,7 @@ import {
 import { getRankConfig } from "@/lib/rank-config";
 import { RankBadge } from "@/components/rank/RankBadge";
 import { XpIcon } from "@/components/shared/XpIcon";
+import { StreakIcon } from "@/components/shared/StreakIcon";
 import {
   AnimatedMascotTrio,
   Mascot,
@@ -497,13 +497,11 @@ export function ChallengeCompleted({
                   : "bg-light-gray/80 border-border-gray"
               }`}
             >
-              <Flame
-                className={`w-16 h-16 transition-colors duration-500 ${
-                  streakIgnited
-                    ? "text-secondary-coral fill-soft-yellow animate-streak-ignite"
-                    : "text-subtle-ink"
+              <StreakIcon
+                inactive={!streakIgnited}
+                className={`w-16 h-20 ${
+                  streakIgnited ? "animate-streak-ignite" : ""
                 }`}
-                strokeWidth={2.2}
               />
             </div>
           </div>
@@ -1012,7 +1010,7 @@ export function ChallengeCompleted({
                 }}
                 className="w-full py-4 px-6 rounded-[18px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-base border-b-4 border-primary-indigo-dark active:translate-y-0.5 shadow-soft inline-flex items-center justify-center gap-2.5 transition-all"
               >
-                <Flame className="w-5 h-5 text-soft-yellow fill-soft-yellow/40" />
+                <StreakIcon className="w-5 h-5" />
                 <span>Continue</span>
                 <ArrowRight className="w-5 h-5" />
               </button>

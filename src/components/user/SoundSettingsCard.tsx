@@ -2,12 +2,13 @@
 
 import { Volume2, VolumeX } from "lucide-react";
 import { useSoundSettings } from "@/lib/sound";
+import { InfoTooltip } from "@/components/shared/InfoTooltip";
 import { useLanguage } from "@/components/shared/LanguageProvider";
 
 export function SoundSettingsCard() {
   const { enabled, volume, setEnabled, setVolume, playPreview } =
     useSoundSettings();
-  const { t } = useLanguage();
+  const { t, tr } = useLanguage();
 
   const volumePct = Math.round(volume * 100);
 
@@ -31,13 +32,17 @@ export function SoundSettingsCard() {
               <VolumeX className="w-5 h-5" />
             )}
           </span>
-          <div className="min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <h2 className="font-headline font-extrabold text-base text-deep-charcoal">
               {t.settings.soundTitle}
             </h2>
-            <p className="text-xs text-muted-ink mt-0.5">
-              Aktifkan efek suara interaksi dan sesuaikan tingkat volumenya.
-            </p>
+            <InfoTooltip
+              label={t.settings.soundTitle}
+              text={tr(
+                "Aktifkan efek suara interaksi dan sesuaikan tingkat volumenya.",
+                "Enable interaction sound effects and adjust their volume."
+              )}
+            />
           </div>
         </div>
 

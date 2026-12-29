@@ -21,6 +21,8 @@ import type {
 } from "@/lib/types";
 import { isAdminRole } from "@/lib/rbac";
 import { SKILL_LEVEL_OPTIONS } from "@/lib/skill-levels";
+import { getRankConfig } from "@/lib/rank-config";
+import { RankBadge } from "@/components/rank/RankBadge";
 import { resolveMascotAvatar } from "@/components/shared/ScrolioMascot";
 
 interface AdminUsersSectionProps {
@@ -377,10 +379,17 @@ export function AdminUsersSection({
                         </div>
                       </td>
                       <td className="py-3 px-4">
-                        <p className="font-semibold text-deep-charcoal">
-                          {u.skill_level}
-                        </p>
-                        <p className="font-mono text-[11px] text-primary-indigo">
+                        <div className="flex items-center gap-1.5">
+                          <RankBadge
+                            rank={u.skill_level}
+                            size="xs"
+                            className="w-5 h-5"
+                          />
+                          <p className="font-semibold text-deep-charcoal">
+                            {getRankConfig(u.skill_level).name}
+                          </p>
+                        </div>
+                        <p className="font-mono text-[11px] text-primary-indigo mt-0.5">
                           {u.total_xp.toLocaleString("id-ID")} XP
                         </p>
                       </td>

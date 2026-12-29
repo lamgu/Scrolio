@@ -9,11 +9,10 @@ import {
   ChevronUp,
   Clock,
   Loader2,
-  Target,
-  Trophy,
   X,
 } from "lucide-react";
 import { XpIcon } from "@/components/shared/XpIcon";
+import { QuestIcon } from "@/components/shared/QuestIcon";
 import {
   formatResetCountdown,
   type DailyQuestPeriodPayload,
@@ -288,7 +287,7 @@ export function DailyQuestPanel({
                   {isClaimed ? (
                     <CheckCircle2 className="w-4 h-4" />
                   ) : (
-                    <Target className="w-3.5 h-3.5" />
+                    <QuestIcon className="w-4 h-4" />
                   )}
                 </span>
                 <p className="font-headline font-bold text-[13px] text-deep-charcoal leading-tight truncate">
@@ -459,7 +458,7 @@ export function DailyQuestPanel({
           <div className="flex items-center justify-between">
             <span className="relative inline-flex items-center gap-1.5 font-headline font-extrabold text-xs uppercase tracking-wider text-deep-charcoal">
               <span className="relative inline-flex">
-                <Trophy className="w-3.5 h-3.5 text-primary-indigo" />
+                <QuestIcon className="w-4 h-4" />
                 {hasClaimableQuest && (
                   <span
                     aria-label="Ada reward siap diklaim"
@@ -492,7 +491,7 @@ export function DailyQuestPanel({
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <span className="relative w-9 h-9 rounded-[12px] bg-primary-soft border border-primary-indigo/15 flex items-center justify-center shrink-0">
-                <Trophy className="w-4 h-4 text-primary-indigo" />
+                <QuestIcon className="w-5 h-5" />
                 {/* Red dot at top-left of icon when claimable while collapsed */}
                 {hasClaimableQuest && !open && (
                   <span

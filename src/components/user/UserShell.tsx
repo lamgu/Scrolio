@@ -8,13 +8,11 @@ import {
   BookOpen,
   Clock,
   Compass,
-  Flame,
   Map,
   Settings,
   ShieldCheck,
-  Trophy,
+  User,
   X,
-  Zap,
 } from "lucide-react";
 import type { PublicUser } from "@/lib/types";
 import type { DailyQuestPeriodPayload } from "@/lib/daily-quests";
@@ -23,6 +21,9 @@ import type { UserStreakState } from "@/lib/streak";
 import { canAccessAdmin } from "@/lib/rbac";
 import { ScrolioLogo } from "@/components/shared/ScrolioLogo";
 import { XpIcon } from "@/components/shared/XpIcon";
+import { EnergyIcon } from "@/components/shared/EnergyIcon";
+import { StreakIcon } from "@/components/shared/StreakIcon";
+import { QuestIcon } from "@/components/shared/QuestIcon";
 import { LeftSidebar } from "./LeftSidebar";
 import { RightSidebar } from "./RightSidebar";
 import { EnergyIndicator } from "@/components/shared/EnergyIndicator";
@@ -44,7 +45,7 @@ const MOBILE_NAV = [
   { href: "/learning-maps", label: "Maps", icon: Map },
   { href: "/level", label: "Level", icon: Award },
   { href: "/activity", label: "Activity", icon: Clock },
-  { href: "/settings", label: "Profil", icon: Settings },
+  { href: "/profile", label: "Profil", icon: User },
 ];
 
 const SCROLL_MIN_DEPTH_TO_COLLAPSE = 520;
@@ -145,7 +146,10 @@ export function UserShell({
             className="inline-flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-full bg-warm-cream border border-border-gray text-[11px] sm:text-xs font-mono font-semibold text-deep-charcoal min-h-[34px]"
           >
             <span className="inline-flex items-center gap-1 text-deep-charcoal">
-              <Zap className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-soft-yellow text-deep-charcoal" />
+              <EnergyIcon
+                className="w-3.5 h-3.5 sm:w-4 sm:h-4"
+                inactive={energy.currentEnergy <= 0}
+              />
               {energy.currentEnergy}/{energy.maxEnergy}
             </span>
             <span className="text-border-gray">|</span>
@@ -156,12 +160,9 @@ export function UserShell({
                   : "text-muted-ink"
               }`}
             >
-              <Flame
-                className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${
-                  streak.activeToday
-                    ? "text-secondary-coral fill-secondary-coral/40"
-                    : "text-subtle-ink"
-                }`}
+              <StreakIcon
+                className="w-3.5 h-3.5 sm:w-4 sm:h-4"
+                inactive={!streak.activeToday}
               />
               {streak.currentStreak}d
             </span>
@@ -170,7 +171,7 @@ export function UserShell({
                 <span className="text-border-gray">|</span>
                 <span className="relative inline-flex items-center gap-1 text-primary-indigo">
                   <span className="relative inline-flex">
-                    <Trophy className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                    <QuestIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     {hasClaimableDailyQuest && !mobilePanelOpen && (
                       <span
                         aria-label="Ada reward Daily Quest siap diklaim"
@@ -236,12 +237,9 @@ export function UserShell({
                     : "text-muted-ink"
                 }`}
               >
-                <Flame
-                  className={`w-4 h-4 ${
-                    streak.activeToday
-                      ? "text-secondary-coral fill-secondary-coral/40"
-                      : "text-subtle-ink"
-                  }`}
+                <StreakIcon
+                  className="w-4 h-4"
+                  inactive={!streak.activeToday}
                 />
                 <span>Daily Streak</span>
               </div>
@@ -314,7 +312,7 @@ export function UserShell({
             >
               <Icon className="w-[19px] h-[19px] sm:w-5 sm:h-5" strokeWidth={isActive ? 2.4 : 2} />
               <span className="truncate max-w-full">
-                {item.href === "/settings" ? t.nav.profileShort : item.label}
+                {item.href === "/profile" ? t.nav.profileShort : item.label}
               </span>
             </Link>
           );

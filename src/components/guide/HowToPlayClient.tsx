@@ -18,8 +18,8 @@ import {
   Scale,
   Sliders,
   Sparkles,
-  Zap,
 } from "lucide-react";
+import { EnergyIcon } from "@/components/shared/EnergyIcon";
 import type { LearningMapId } from "@/lib/progression";
 import {
   SCORING_CATEGORY_ORDER,
@@ -285,7 +285,7 @@ function StepVisualIllustration({ step }: { step: number }) {
         <div className="rounded-[18px] border border-primary-indigo/30 bg-pure-white p-3.5 shadow-xs flex flex-col gap-2.5">
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-warning-soft text-[11px] font-mono font-bold text-deep-charcoal">
-              <Zap className="w-3 h-3 fill-soft-yellow" /> 1 Energi
+              <EnergyIcon className="w-3.5 h-3.5" /> 1 Energi
             </span>
             <span className="text-[10px] font-bold text-primary-indigo">
               Geser Kiri → Mulai

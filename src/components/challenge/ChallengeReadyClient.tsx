@@ -13,9 +13,9 @@ import {
   RefreshCw,
   RotateCcw,
   Sparkles,
-  Zap,
 } from "lucide-react";
 import { JupiLoader } from "@/components/shared/JupiLoader";
+import { EnergyIcon } from "@/components/shared/EnergyIcon";
 import { useLanguage } from "@/components/shared/LanguageProvider";
 import type {
   ChallengeSessionRecord,
@@ -1197,7 +1197,7 @@ export function ChallengeReadyClient({
             </span>
             {!isResumableSession && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[10px] bg-pure-white/20 font-mono text-xs font-semibold">
-                <Zap className="w-3.5 h-3.5 fill-soft-yellow text-soft-yellow" />
+                <EnergyIcon className="w-3.5 h-3.5" />
                 -{energy.challengeCost}
               </span>
             )}

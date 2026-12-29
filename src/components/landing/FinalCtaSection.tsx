@@ -1,34 +1,45 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
+/**
+ * Clean closing CTA section right above the footer:
+ * - Left: Crisp square `Background_Newyear.svg` illustration.
+ * - Right: Bold short headline + primary "Mulai" CTA button.
+ */
 export function FinalCtaSection() {
   return (
-    <section className="py-16 sm:py-20 bg-pure-white">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="rounded-[28px] bg-primary-indigo text-pure-white p-8 sm:p-12 border-b-4 border-secondary-coral shadow-soft flex flex-col items-center text-center gap-5">
-          <div className="w-14 h-14 rounded-full bg-pure-white border-2 border-mint-accent p-2 flex items-center justify-center">
+    <section
+      aria-label="Mulai Bersama Scrolio"
+      className="py-24 sm:py-28 bg-pure-white border-t border-border-gray"
+    >
+      <div className="max-w-6xl mx-auto px-5 sm:px-8 lg:px-12 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+        {/* LEFT: Background_Newyear.svg */}
+        <div className="lg:col-span-6 flex items-center justify-center lg:justify-start">
+          <div className="w-full max-w-[380px] sm:max-w-[420px] aspect-square rounded-[32px] overflow-hidden shadow-card">
             <img
-              src="/images/Jupi.svg"
-              alt="Scrolio Mascot"
-              className="w-full h-full object-contain"
+              src="/images/Background_Newyear.svg"
+              alt="Have you ever heard New Year New Me — Scrolio"
+              width={393}
+              height={393}
+              draggable={false}
+              className="w-full h-full object-cover select-none"
             />
           </div>
+        </div>
 
-          <h2 className="font-headline font-extrabold text-2xl sm:text-4xl tracking-tight max-w-xl">
-            Your Ideas Deserve to Be Heard.
+        {/* RIGHT: Clean Headline + Mulai CTA */}
+        <div className="lg:col-span-6 flex flex-col items-center lg:items-start text-center lg:text-left gap-7">
+          <h2 className="font-headline font-extrabold text-3xl sm:text-5xl text-deep-charcoal tracking-tight leading-[1.08]">
+            Siap Mulai{" "}
+            <span className="text-primary-indigo">Bersama Scrolio?</span>
           </h2>
 
-          <p className="text-sm sm:text-base text-pure-white/85 leading-relaxed max-w-xl">
-            Mulai perjalananmu untuk berpikir lebih kritis, menyampaikan ide
-            dengan percaya diri, dan terus berkembang bersama Scrolio.
-          </p>
-
           <Link
-            href="/register"
-            className="mt-1 px-7 py-3.5 rounded-[16px] bg-pure-white hover:bg-warm-cream text-primary-indigo font-headline font-extrabold text-sm inline-flex items-center gap-2 transition-colors shadow-sm"
+            href="/login"
+            className="inline-flex items-center gap-3 px-9 py-4 rounded-[20px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-base sm:text-lg border-b-4 border-primary-indigo-dark active:translate-y-0.5 shadow-soft transition-all group"
           >
-            <span>Get Started</span>
-            <ArrowRight className="w-4 h-4" />
+            <span>Mulai</span>
+            <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
           </Link>
         </div>
       </div>

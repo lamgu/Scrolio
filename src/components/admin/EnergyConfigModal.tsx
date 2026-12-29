@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, X, Zap } from "lucide-react";
+import { AlertCircle, CheckCircle2, X } from "lucide-react";
+import { EnergyIcon } from "@/components/shared/EnergyIcon";
 import type { EnergySystemConfig } from "@/lib/energy";
 
 interface EnergyConfigModalProps {
@@ -83,8 +84,8 @@ export function EnergyConfigModal({
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-[12px] bg-warning-soft text-deep-charcoal flex items-center justify-center">
-              <Zap className="w-5 h-5 fill-soft-yellow" />
+            <span className="w-9 h-9 rounded-[12px] bg-warning-soft flex items-center justify-center">
+              <EnergyIcon className="w-5 h-5" />
             </span>
             <h2
               id="energy-config-title"

@@ -14,6 +14,8 @@ import {
 import type { AdminOverviewData } from "@/lib/types";
 import type { AdminSection } from "./AdminSidebar";
 import { resolveMascotAvatar } from "@/components/shared/ScrolioMascot";
+import { getRankConfig } from "@/lib/rank-config";
+import { RankBadge } from "@/components/rank/RankBadge";
 
 interface AdminOverviewSectionProps {
   overview: AdminOverviewData;
@@ -252,8 +254,13 @@ export function AdminOverviewSection({
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="px-2 py-0.5 rounded-full bg-light-gray text-[10px] font-bold text-deep-charcoal">
-                      {u.skill_level}
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-gray text-[10px] font-bold text-deep-charcoal">
+                      <RankBadge
+                        rank={u.skill_level}
+                        size="xs"
+                        className="w-3.5 h-3.5"
+                      />
+                      {getRankConfig(u.skill_level).name}
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${

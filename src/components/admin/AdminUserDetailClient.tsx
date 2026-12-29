@@ -14,7 +14,6 @@ import {
   Clock,
   Compass,
   Edit3,
-  Flame,
   Globe,
   Mail,
   Power,
@@ -24,9 +23,12 @@ import {
   X,
 } from "lucide-react";
 import { XpIcon } from "@/components/shared/XpIcon";
+import { StreakIcon } from "@/components/shared/StreakIcon";
 import type { AdminUserDetail, MainUserLevel, PublicUser } from "@/lib/types";
 import { isAdminRole } from "@/lib/rbac";
 import { SKILL_LEVEL_OPTIONS } from "@/lib/skill-levels";
+import { getRankConfig } from "@/lib/rank-config";
+import { RankBadge } from "@/components/rank/RankBadge";
 import { formatDurationMMSS } from "@/lib/progression";
 import {
   isOfficialMascotSvg,
@@ -400,9 +402,9 @@ export function AdminUserDetailClient({
               Rank / Level
             </span>
             <div className="flex items-center gap-2 mt-0.5">
-              <Award className="w-5 h-5 text-primary-indigo" />
+              <RankBadge rank={user.skill_level} size="xs" className="w-7 h-7" />
               <span className="font-headline font-extrabold text-lg text-deep-charcoal">
-                {user.skill_level}
+                {getRankConfig(user.skill_level).name}
               </span>
             </div>
           </div>
@@ -424,7 +426,7 @@ export function AdminUserDetailClient({
               Daily Streak
             </span>
             <div className="flex items-center gap-2 mt-0.5">
-              <Flame className="w-5 h-5 text-secondary-coral" />
+              <StreakIcon className="w-5 h-5" inactive={user.current_streak <= 0} />
               <span className="font-mono font-extrabold text-lg text-deep-charcoal tabular-nums">
                 {user.current_streak} hari
               </span>

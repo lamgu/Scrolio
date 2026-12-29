@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Zap } from "lucide-react";
+import { EnergyIcon } from "@/components/shared/EnergyIcon";
 import {
   formatCountdownHHMMSS,
   type UserEnergyState,
@@ -89,12 +89,7 @@ export function EnergyIndicator({
             : "bg-warning-soft/80 border-soft-yellow/80 hover:border-soft-yellow"
           }`}
       >
-        <Zap
-          className={`w-5 h-5 ${isEmpty
-              ? "text-secondary-coral-dark"
-              : "text-deep-charcoal fill-soft-yellow"
-            }`}
-        />
+        <EnergyIcon className="w-5 h-5" inactive={isEmpty} />
         <span className="font-mono text-xs font-bold text-deep-charcoal tabular-nums">
           {energy.currentEnergy}/{energy.maxEnergy}
         </span>
@@ -110,12 +105,7 @@ export function EnergyIndicator({
             : "bg-pure-white border-border-gray text-deep-charcoal"
           }`}
       >
-        <Zap
-          className={`w-4 h-4 shrink-0 ${isEmpty
-              ? "text-secondary-coral-dark"
-              : "text-deep-charcoal fill-soft-yellow"
-            }`}
-        />
+        <EnergyIcon className="w-4 h-4" inactive={isEmpty} />
         <span className="font-mono text-xs sm:text-sm font-extrabold tabular-nums">
           {energy.currentEnergy} / {energy.maxEnergy}
         </span>
@@ -145,12 +135,7 @@ export function EnergyIndicator({
                 : "bg-warning-soft border-soft-yellow/80"
               }`}
           >
-            <Zap
-              className={`w-5 h-5 ${isEmpty
-                  ? "text-secondary-coral-dark"
-                  : "text-deep-charcoal fill-soft-yellow"
-                }`}
-            />
+            <EnergyIcon className="w-5 h-5" inactive={isEmpty} />
           </span>
           <div>
             <span className="font-headline font-extrabold text-[11px] uppercase tracking-wider text-subtle-ink block">

@@ -25,10 +25,10 @@ export default async function AdminDashboardPage({
   // Server-side role verification (defense-in-depth alongside middleware.ts)
   const user = await getCurrentUser();
   if (!user) {
-    redirect("/admin/login");
+    redirect("/login?next=/admin");
   }
   if (!canAccessAdmin(user.role)) {
-    redirect("/admin/login?error=forbidden");
+    redirect("/");
   }
 
   const resolvedParams = await searchParams;

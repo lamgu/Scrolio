@@ -22,10 +22,10 @@ import {
   Sliders,
   Tag,
   Trash2,
-  Trophy,
   X,
-  Zap,
 } from "lucide-react";
+import { EnergyIcon } from "@/components/shared/EnergyIcon";
+import { QuestIcon } from "@/components/shared/QuestIcon";
 import type {
   AdminOverviewData,
   AdminStats,
@@ -314,7 +314,7 @@ export function AdminDashboardClient({
 
   async function handleLogout() {
     await logoutSession();
-    router.push("/admin/login");
+    router.push("/login");
     router.refresh();
   }
 
@@ -518,7 +518,7 @@ export function AdminDashboardClient({
                 onClick={() => setDailyQuestModalOpen(true)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[12px] border border-mint-accent bg-tertiary-soft/75 hover:bg-tertiary-soft text-xs font-headline font-bold text-mint-dark transition-colors"
               >
-                <Trophy className="w-3.5 h-3.5" />
+                <QuestIcon className="w-4 h-4" />
                 <span>Daily Quest</span>
               </button>
 
@@ -536,7 +536,7 @@ export function AdminDashboardClient({
                 onClick={() => setEnergyModalOpen(true)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[12px] border border-border-gray bg-warning-soft/70 hover:bg-warning-soft text-xs font-headline font-bold text-deep-charcoal transition-colors"
               >
-                <Zap className="w-3.5 h-3.5 fill-soft-yellow" />
+                <EnergyIcon className="w-4 h-4" />
                 <span>Energi</span>
               </button>
 

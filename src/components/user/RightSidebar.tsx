@@ -4,16 +4,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronUp,
-  Flame,
   PanelRightClose,
   PanelRightOpen,
-  Trophy,
 } from "lucide-react";
 import type { PublicUser } from "@/lib/types";
 import type { DailyQuestPeriodPayload } from "@/lib/daily-quests";
 import type { UserEnergyState } from "@/lib/energy";
 import type { UserStreakState } from "@/lib/streak";
 import { EnergyIndicator } from "@/components/shared/EnergyIndicator";
+import { StreakIcon } from "@/components/shared/StreakIcon";
+import { QuestIcon } from "@/components/shared/QuestIcon";
 import { DailyQuestPanel } from "@/components/quests/DailyQuestPanel";
 import { soundManager } from "@/lib/sound";
 import { useLanguage } from "@/components/shared/LanguageProvider";
@@ -207,13 +207,10 @@ export function RightSidebar({
                       className="pointer-events-none absolute inset-0 rounded-[12px] border-2 border-secondary-coral animate-streak-ring"
                     />
                   )}
-                  <Flame
-                    className={`w-5 h-5 transition-colors duration-500 ${
+                  <StreakIcon
+                    inactive={!streak.activeToday}
+                    className={`w-5 h-5 ${
                       igniting ? "animate-streak-ignite" : ""
-                    } ${
-                      streak.activeToday
-                        ? "text-secondary-coral fill-secondary-coral/40"
-                        : "text-subtle-ink"
                     }`}
                   />
                 </span>
@@ -320,14 +317,9 @@ export function RightSidebar({
                 : "bg-pure-white border-border-gray hover:border-secondary-coral"
             }`}
           >
-            <Flame
-              className={`w-5 h-5 ${
-                igniting ? "animate-streak-ignite" : ""
-              } ${
-                streak.activeToday
-                  ? "text-secondary-coral fill-secondary-coral/40"
-                  : "text-subtle-ink"
-              }`}
+            <StreakIcon
+              inactive={!streak.activeToday}
+              className={`w-5 h-5 ${igniting ? "animate-streak-ignite" : ""}`}
             />
             <span className="font-mono text-xs font-semibold text-deep-charcoal tabular-nums">
               {streak.currentStreak}d
@@ -346,7 +338,7 @@ export function RightSidebar({
                 className="absolute -top-0.5 -left-0.5 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-pure-white"
               />
             )}
-            <Trophy className="w-5 h-5 text-primary-indigo" />
+            <QuestIcon className="w-5 h-5" />
             <span className="font-mono text-xs font-semibold text-primary-indigo tabular-nums">
               {claimedQuests}/{dailyQuests.quests.length}
             </span>

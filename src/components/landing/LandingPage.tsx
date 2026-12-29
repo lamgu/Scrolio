@@ -1,10 +1,9 @@
 import { LandingNavbar } from "./LandingNavbar";
 import { HeroSection } from "./HeroSection";
-import { AboutSection } from "./AboutSection";
-import { FeaturesSection } from "./FeaturesSection";
-import { HowItWorksSection } from "./HowItWorksSection";
-import { WhyScrolioSection } from "./WhyScrolioSection";
-import { FaqSection } from "./FaqSection";
+import { ConceptSection } from "./ConceptSection";
+import { CompetenciesPinnedSection } from "./CompetenciesPinnedSection";
+import { GamificationSection } from "./GamificationSection";
+import { RankShowcaseSection } from "./RankShowcaseSection";
 import { FinalCtaSection } from "./FinalCtaSection";
 import { LandingFooter } from "./LandingFooter";
 
@@ -14,11 +13,10 @@ export function LandingPage() {
       <LandingNavbar />
       <main className="flex-1">
         <HeroSection />
-        <AboutSection />
-        <FeaturesSection />
-        <HowItWorksSection />
-        <WhyScrolioSection />
-        <FaqSection />
+        <ConceptSection />
+        <CompetenciesPinnedSection />
+        <GamificationSection />
+        <RankShowcaseSection />
         <FinalCtaSection />
       </main>
       <LandingFooter />

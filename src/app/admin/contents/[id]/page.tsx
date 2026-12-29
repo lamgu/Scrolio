@@ -18,10 +18,10 @@ export default async function AdminContentDetailPage({
 }) {
   const admin = await getCurrentUser();
   if (!admin) {
-    redirect("/admin/login");
+    redirect("/login?next=/admin");
   }
   if (!canAccessAdmin(admin.role)) {
-    redirect("/admin/login?error=forbidden");
+    redirect("/");
   }
 
   const { id } = await params;
