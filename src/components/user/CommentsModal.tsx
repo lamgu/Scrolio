@@ -175,6 +175,7 @@ export function CommentsModal({ item, onClose }: CommentsModalProps) {
 
       {/* Split Modal Container */}
       <div
+        data-tour="comments-modal"
         className="w-full h-full sm:h-[86vh] sm:max-h-[760px] sm:max-w-[1040px] sm:rounded-[16px] bg-pure-white border border-border-gray shadow-2xl overflow-hidden flex flex-col md:flex-row"
         onClick={(e) => e.stopPropagation()}
       >

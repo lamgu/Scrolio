@@ -55,7 +55,10 @@ export function RecordingPreview({
   const progressPct = Math.min(100, Math.round((mockTime / duration) * 100));
 
   return (
-    <div className="rounded-[24px] border border-border-gray bg-pure-white shadow-card p-4 sm:p-5 flex flex-col gap-5 animate-question-in">
+    <div
+      data-tour="recording-preview"
+      className="rounded-[24px] border border-border-gray bg-pure-white shadow-card p-4 sm:p-5 flex flex-col gap-5 animate-question-in"
+    >
       {/* Audio-Only Playback Preview */}
       {!recording.isMock && recording.mediaUrl ? (
         <div className="rounded-[20px] border border-border-gray bg-warm-cream p-5">
@@ -114,6 +117,7 @@ export function RecordingPreview({
 
         <button
           type="button"
+          data-tour="recording-continue-btn"
           disabled={isSubmitting}
           onClick={onContinue}
           className="inline-flex items-center gap-2 px-6 py-3 rounded-[14px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-sm border-b-4 border-primary-indigo-dark active:translate-y-0.5 transition-all disabled:opacity-65 disabled:cursor-not-allowed"

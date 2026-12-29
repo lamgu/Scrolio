@@ -56,7 +56,10 @@ export function StageUnderstanding({
   const answerKey = questionIndex === 1 ? "stage1Q1" : "stage1Q2";
 
   return (
-    <div className="rounded-[24px] border border-border-gray bg-pure-white shadow-card p-5 sm:p-7 flex flex-col gap-6 cursor-grab active:cursor-grabbing">
+    <div
+      data-tour="stage1-card"
+      className="rounded-[24px] border border-border-gray bg-pure-white shadow-card p-5 sm:p-7 flex flex-col gap-6 cursor-grab active:cursor-grabbing"
+    >
       <StageHeader
         title={STAGE_1_CONFIG.title}
         infoTooltip={tr(

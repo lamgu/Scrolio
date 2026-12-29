@@ -56,7 +56,10 @@ export function StagePerspectives({
   const answerKey = questionIndex === 1 ? "stage2Q1" : "stage2Q2";
 
   return (
-    <div className="rounded-[24px] border border-border-gray bg-pure-white shadow-card p-5 sm:p-7 flex flex-col gap-6 cursor-grab active:cursor-grabbing">
+    <div
+      data-tour="stage2-card"
+      className="rounded-[24px] border border-border-gray bg-pure-white shadow-card p-5 sm:p-7 flex flex-col gap-6 cursor-grab active:cursor-grabbing"
+    >
       <StageHeader
         title={STAGE_2_CONFIG.title}
         infoTooltip={tr(

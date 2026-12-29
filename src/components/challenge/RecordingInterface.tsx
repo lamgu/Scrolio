@@ -19,6 +19,8 @@ import type { ChallengeRecordingData } from "@/lib/challenge-config";
 interface RecordingInterfaceProps {
   onRecordingComplete: (data: ChallengeRecordingData) => void;
   onInteractionStateChange?: (interacting: boolean) => void;
+  onRecorderStateChange?: (state: RecorderState) => void;
+  onMicMenuOpenChange?: (open: boolean) => void;
 }
 
 type RecorderState = "idle" | "recording" | "paused";
@@ -99,6 +101,8 @@ function stopStreamTracks(stream: MediaStream | null) {
 export function RecordingInterface({
   onRecordingComplete,
   onInteractionStateChange,
+  onRecorderStateChange,
+  onMicMenuOpenChange,
 }: RecordingInterfaceProps) {
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>("requesting");
   const [cameraEnabled, setCameraEnabled] = useState(true);
@@ -142,7 +146,12 @@ export function RecordingInterface({
   useEffect(() => {
     statusRef.current = status;
     onInteractionStateChange?.(status === "recording");
-  }, [status, onInteractionStateChange]);
+    onRecorderStateChange?.(status);
+  }, [status, onInteractionStateChange, onRecorderStateChange]);
+
+  useEffect(() => {
+    onMicMenuOpenChange?.(micMenuOpen);
+  }, [micMenuOpen, onMicMenuOpenChange]);
 
   useEffect(() => {
     cameraEnabledRef.current = cameraEnabled;
@@ -1010,11 +1019,15 @@ export function RecordingInterface({
       )}
 
       {/* Clean Controls Bar: Single Mic Settings Icon Button + Start / Pause / Stop */}
-      <div className="relative flex items-center justify-center gap-3">
+      <div
+        data-tour="recording-controls-bar"
+        className="relative flex items-center justify-center gap-3"
+      >
         {/* Single Microphone Settings Icon Button + Popover */}
         <div ref={micMenuContainerRef} className="relative">
           <button
             type="button"
+            data-tour="recording-mic-btn"
             onClick={() => {
               void resumeAudioContext();
               setMicMenuOpen((o) => !o);
@@ -1139,6 +1152,7 @@ export function RecordingInterface({
         {status === "idle" ? (
           <button
             type="button"
+            data-tour="recording-start-btn"
             onClick={() => void handleStartRecording()}
             disabled={switchingDevice}
             className="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-full bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-base border-b-4 border-primary-indigo-dark active:translate-y-0.5 shadow-soft transition-all disabled:opacity-60"
@@ -1172,6 +1186,7 @@ export function RecordingInterface({
 
             <button
               type="button"
+              data-tour="recording-stop-btn"
               onClick={handleStop}
               aria-label="Hentikan rekaman"
               title="Hentikan rekaman"

@@ -49,7 +49,10 @@ export function QuestionCard({
       className="flex flex-col gap-5 animate-question-in"
     >
       {/* Concise Prompt + Minimal 2-Dot Indicator */}
-      <div className="flex items-start justify-between gap-4">
+      <div
+        data-tour="question-prompt"
+        className="flex items-start justify-between gap-4 rounded-[12px] p-1 -m-1 cursor-pointer"
+      >
         <label
           htmlFor={`challenge-q-${questionIndex}`}
           className="font-headline font-extrabold text-lg sm:text-xl text-deep-charcoal leading-snug block"
@@ -70,13 +73,15 @@ export function QuestionCard({
       </div>
 
       {/* Answer Input */}
-      <AnswerTextarea
-        id={`challenge-q-${questionIndex}`}
-        value={value}
-        onChange={onChange}
-        placeholder={placeholder}
-        accent={accent}
-      />
+      <div data-tour="answer-input-area">
+        <AnswerTextarea
+          id={`challenge-q-${questionIndex}`}
+          value={value}
+          onChange={onChange}
+          placeholder={placeholder}
+          accent={accent}
+        />
+      </div>
 
       {/* Inline Validation / Save Error */}
       {errorMessage && (
@@ -103,6 +108,7 @@ export function QuestionCard({
 
         <button
           type="button"
+          data-tour="question-continue-btn"
           disabled={isSubmitting}
           onClick={onContinue}
           className={`inline-flex items-center gap-2 px-5 sm:px-6 py-3 rounded-[14px] font-headline font-extrabold text-sm border-b-4 active:translate-y-0.5 transition-all disabled:opacity-65 disabled:cursor-not-allowed ${primaryBtn}`}
