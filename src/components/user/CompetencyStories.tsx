@@ -30,24 +30,24 @@ function getStoryVisual(slug: string) {
       // Tilo (48x94, eyes at y=29..43) peeking from bottom edge below top title
       return {
         cardBg: "bg-warm-cream border-soft-yellow/80 hover:border-soft-yellow",
-        mascotPositionClass: "top-[44px]",
-        imgClass: "h-[168px] w-auto max-w-none",
+        mascotPositionClass: "top-[38px] sm:top-[44px]",
+        imgClass: "h-[146px] sm:h-[168px] w-auto max-w-none",
       };
     case "analyzing-perspectives":
       // Bibi (73x47, eyes at y=15..29) peeking from bottom edge below top title
       return {
         cardBg:
           "bg-secondary-soft border-secondary-coral/35 hover:border-secondary-coral",
-        mascotPositionClass: "top-[54px]",
-        imgClass: "w-[158px] h-auto max-w-none",
+        mascotPositionClass: "top-[48px] sm:top-[54px]",
+        imgClass: "w-[138px] sm:w-[158px] h-auto max-w-none",
       };
     default:
       // Jupi (52x61, eyes at y=22..36) peeking from bottom edge below top title
       return {
         cardBg:
           "bg-primary-soft border-primary-indigo/25 hover:border-primary-indigo",
-        mascotPositionClass: "top-[46px]",
-        imgClass: "h-[136px] w-auto max-w-none",
+        mascotPositionClass: "top-[40px] sm:top-[46px]",
+        imgClass: "h-[120px] sm:h-[136px] w-auto max-w-none",
       };
   }
 }
@@ -65,15 +65,15 @@ export function CompetencyStories({ profileAvatar }: CompetencyStoriesProps) {
         aria-label="Story Navigation"
         className="w-full flex flex-col gap-1.5"
       >
-        <div className="flex sm:grid sm:grid-cols-4 gap-2.5 overflow-x-auto no-scrollbar pb-0.5 snap-x snap-mandatory">
+        <div className="flex sm:grid sm:grid-cols-4 gap-2 sm:gap-2.5 overflow-x-auto no-scrollbar pb-0.5 snap-x snap-mandatory">
           {/* First Card: Cari Kasus (opens Random Rolling Feed Roulette) */}
           <button
             type="button"
             onClick={() => setRouletteOpen(true)}
-            className="group snap-start shrink-0 w-[98px] sm:w-auto h-[132px] sm:h-[136px] rounded-[18px] border border-border-gray bg-pure-white shadow-card p-2.5 flex flex-col items-center justify-center gap-2.5 hover:border-primary-indigo/45 transition-all active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-primary-indigo"
+            className="group snap-start shrink-0 w-[90px] sm:w-auto h-[120px] sm:h-[136px] rounded-[16px] sm:rounded-[18px] border border-border-gray bg-pure-white shadow-card p-2 sm:p-2.5 flex flex-col items-center justify-center gap-2 sm:gap-2.5 hover:border-primary-indigo/45 transition-all active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-primary-indigo"
           >
             <div className="relative">
-              <div className="w-12 h-12 rounded-full border-2 border-primary-soft bg-pure-white flex items-center justify-center overflow-hidden p-1.5">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-full border-2 border-primary-soft bg-pure-white flex items-center justify-center overflow-hidden p-1.5">
                 <img
                   src={avatarSrc}
                   alt="Cari Kasus"
@@ -108,11 +108,11 @@ export function CompetencyStories({ profileAvatar }: CompetencyStoriesProps) {
               <Link
                 key={comp.slug}
                 href={`/learning-maps/${comp.slug}`}
-                className={`group relative snap-start shrink-0 w-[98px] sm:w-auto h-[132px] sm:h-[136px] rounded-[18px] border shadow-card overflow-hidden flex flex-col transition-all duration-200 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-primary-indigo ${visual.cardBg}`}
+                className={`group relative snap-start shrink-0 w-[90px] sm:w-auto h-[120px] sm:h-[136px] rounded-[16px] sm:rounded-[18px] border shadow-card overflow-hidden flex flex-col transition-all duration-200 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-primary-indigo ${visual.cardBg}`}
               >
-                {/* Top Title — subtle/faded at rest, smoothly brightens to full opacity on hover */}
-                <div className="relative z-10 w-full px-2 pt-2.5 flex items-center justify-center">
-                  <span className="font-headline font-extrabold text-[10.5px] text-deep-charcoal text-center leading-tight line-clamp-2 w-full opacity-30 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200">
+                {/* Top Title — readable on mobile touchscreens; subtle at rest & reveals on hover on desktop */}
+                <div className="relative z-10 w-full px-1.5 sm:px-2 pt-2 sm:pt-2.5 flex items-center justify-center">
+                  <span className="font-headline font-extrabold text-[10px] sm:text-[10.5px] text-deep-charcoal text-center leading-tight line-clamp-2 w-full opacity-80 lg:opacity-30 lg:group-hover:opacity-100 lg:group-focus-visible:opacity-100 transition-opacity duration-200">
                     {comp.shortName}
                   </span>
                 </div>

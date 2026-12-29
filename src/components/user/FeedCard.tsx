@@ -31,6 +31,7 @@ interface FeedCardProps {
 
 const HOLD_DELAY_MS = 220;
 const TRIGGER_DRAG_PX = 128;
+const TOUCH_TRIGGER_DRAG_PX = 96;
 const MAX_DRAG_PX = 210;
 const VIEW_DWELL_MS = 4500;
 const BRIEF_HINT_DURATION_MS = 3200;
@@ -80,7 +81,10 @@ export function FeedCard({
 
   const pressDownRef = useRef(false);
   const pressButtonRef = useRef<number | null>(null);
+  const isTouchPressRef = useRef(false);
   const startXRef = useRef(0);
+  const touchStartYRef = useRef(0);
+  const touchAxisRef = useRef<"none" | "horizontal" | "vertical">("none");
   const armedRef = useRef(false);
   const readyRef = useRef(false);
   const currentOffsetRef = useRef(0);
@@ -93,22 +97,23 @@ export function FeedCard({
   const commentCount = item.selected_comments?.length ?? 0;
 
   useEffect(() => {
-    function applyGpuTransform(offsetPx: number) {
+    function applyGpuTransform(offsetPx: number, triggerPx = TRIGGER_DRAG_PX) {
       if (slidingCardRef.current) {
-        slidingCardRef.current.style.transform = `translate3d(-${offsetPx}px, 0, 0)`;
+        slidingCardRef.current.style.transform =
+          offsetPx > 0 ? `translate3d(-${offsetPx}px, 0, 0)` : "";
       }
       if (badgeIconRef.current) {
-        const progress = Math.min(1, offsetPx / TRIGGER_DRAG_PX);
+        const progress = Math.min(1, offsetPx / triggerPx);
         badgeIconRef.current.style.transform = `scale3d(${(0.88 + progress * 0.2).toFixed(3)}, ${(0.88 + progress * 0.2).toFixed(3)}, 1)`;
       }
     }
 
-    function scheduleFrame() {
+    function scheduleFrame(triggerPx = TRIGGER_DRAG_PX) {
       if (rafIdRef.current !== null) return;
       rafIdRef.current = window.requestAnimationFrame(() => {
         rafIdRef.current = null;
         currentOffsetRef.current = targetOffsetRef.current;
-        applyGpuTransform(currentOffsetRef.current);
+        applyGpuTransform(currentOffsetRef.current, triggerPx);
       });
     }
 
@@ -120,7 +125,7 @@ export function FeedCard({
     }
 
     function handleWindowMouseMove(e: MouseEvent) {
-      if (!pressDownRef.current) return;
+      if (!pressDownRef.current || isTouchPressRef.current) return;
 
       // Positive when dragging TO THE LEFT
       const rawDeltaLeft = startXRef.current - e.clientX;
@@ -143,9 +148,9 @@ export function FeedCard({
         }
 
         targetOffsetRef.current = visualOffset;
-        scheduleFrame();
+        scheduleFrame(TRIGGER_DRAG_PX);
 
-        // Only trigger React state once when crossing the Gray -> Green threshold
+        // Only trigger React state once when crossing the Gray -> Yellow threshold
         const nextReady = visualOffset >= TRIGGER_DRAG_PX;
         if (nextReady !== readyRef.current) {
           readyRef.current = nextReady;
@@ -155,7 +160,7 @@ export function FeedCard({
     }
 
     function handleWindowMouseUp(e: MouseEvent) {
-      if (!pressDownRef.current) return;
+      if (!pressDownRef.current || isTouchPressRef.current) return;
       if (
         pressButtonRef.current !== null &&
         e.button !== pressButtonRef.current &&
@@ -185,7 +190,7 @@ export function FeedCard({
         setDragArmed(false);
         targetOffsetRef.current = MAX_DRAG_PX;
         currentOffsetRef.current = MAX_DRAG_PX;
-        applyGpuTransform(MAX_DRAG_PX);
+        applyGpuTransform(MAX_DRAG_PX, TRIGGER_DRAG_PX);
         if (isTutorialOverlayActive()) {
           emitTutorialFeedSwiped(item.id);
           triggerWaveNavigate(`/challenge/${item.id}?tutorial=1`);
@@ -197,7 +202,7 @@ export function FeedCard({
         setIsDragReady(false);
         targetOffsetRef.current = 0;
         currentOffsetRef.current = 0;
-        applyGpuTransform(0);
+        applyGpuTransform(0, TRIGGER_DRAG_PX);
       }
 
       if (wasArmed && usedButton === 2) {
@@ -205,8 +210,105 @@ export function FeedCard({
       }
     }
 
+    function handleWindowTouchMove(e: TouchEvent) {
+      if (!pressDownRef.current || !isTouchPressRef.current) return;
+      if (e.touches.length !== 1) return;
+
+      const touch = e.touches[0];
+      const rawDeltaLeft = startXRef.current - touch.clientX;
+      const absDy = Math.abs(touch.clientY - touchStartYRef.current);
+
+      if (!armedRef.current) {
+        // Prioritize native vertical feed scrolling on mobile
+        if (absDy > 8 && absDy >= Math.abs(rawDeltaLeft)) {
+          clearHoldTimer();
+          touchAxisRef.current = "vertical";
+          pressDownRef.current = false;
+          isTouchPressRef.current = false;
+          return;
+        }
+
+        // Deliberate horizontal left swipe arms immediately
+        if (rawDeltaLeft > 16 && rawDeltaLeft > absDy * 1.35) {
+          clearHoldTimer();
+          touchAxisRef.current = "horizontal";
+          armedRef.current = true;
+          setDragArmed(true);
+          setMenuOpen(false);
+        }
+      }
+
+      if (armedRef.current) {
+        if (e.cancelable) {
+          e.preventDefault();
+        }
+
+        let visualOffset = Math.max(0, rawDeltaLeft);
+        if (visualOffset > TOUCH_TRIGGER_DRAG_PX) {
+          const excess = visualOffset - TOUCH_TRIGGER_DRAG_PX;
+          visualOffset = Math.min(
+            MAX_DRAG_PX,
+            TOUCH_TRIGGER_DRAG_PX + excess * 0.42
+          );
+        }
+
+        targetOffsetRef.current = visualOffset;
+        scheduleFrame(TOUCH_TRIGGER_DRAG_PX);
+
+        const nextReady = visualOffset >= TOUCH_TRIGGER_DRAG_PX;
+        if (nextReady !== readyRef.current) {
+          readyRef.current = nextReady;
+          setIsDragReady(nextReady);
+        }
+      }
+    }
+
+    function handleWindowTouchEnd(e: TouchEvent) {
+      if (!pressDownRef.current || !isTouchPressRef.current) return;
+
+      clearHoldTimer();
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+
+      const isCancelled = e.type === "touchcancel";
+      pressDownRef.current = false;
+      isTouchPressRef.current = false;
+      touchAxisRef.current = "none";
+
+      const wasArmed = armedRef.current;
+      const reachedReady = readyRef.current;
+
+      armedRef.current = false;
+      readyRef.current = false;
+
+      if (!isCancelled && wasArmed && reachedReady) {
+        setLaunching(true);
+        setDragArmed(false);
+        targetOffsetRef.current = MAX_DRAG_PX;
+        currentOffsetRef.current = MAX_DRAG_PX;
+        applyGpuTransform(MAX_DRAG_PX, TOUCH_TRIGGER_DRAG_PX);
+        if (isTutorialOverlayActive()) {
+          emitTutorialFeedSwiped(item.id);
+          triggerWaveNavigate(`/challenge/${item.id}?tutorial=1`);
+        } else {
+          triggerWaveNavigate(`/challenge/${item.id}`);
+        }
+      } else {
+        setDragArmed(false);
+        setIsDragReady(false);
+        targetOffsetRef.current = 0;
+        currentOffsetRef.current = 0;
+        applyGpuTransform(0, TOUCH_TRIGGER_DRAG_PX);
+      }
+    }
+
     window.addEventListener("mousemove", handleWindowMouseMove, { passive: true });
     window.addEventListener("mouseup", handleWindowMouseUp);
+    window.addEventListener("touchmove", handleWindowTouchMove, { passive: false });
+    window.addEventListener("touchend", handleWindowTouchEnd);
+    window.addEventListener("touchcancel", handleWindowTouchEnd);
     return () => {
       clearHoldTimer();
       if (rafIdRef.current !== null) {
@@ -214,8 +316,51 @@ export function FeedCard({
       }
       window.removeEventListener("mousemove", handleWindowMouseMove);
       window.removeEventListener("mouseup", handleWindowMouseUp);
+      window.removeEventListener("touchmove", handleWindowTouchMove);
+      window.removeEventListener("touchend", handleWindowTouchEnd);
+      window.removeEventListener("touchcancel", handleWindowTouchEnd);
     };
   }, [item.id, triggerWaveNavigate]);
+
+  function handleCardTouchStart(e: React.TouchEvent<HTMLDivElement>) {
+    if (launching) return;
+    if (e.touches.length !== 1) return;
+
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("button, a, input, textarea")) {
+      return;
+    }
+
+    const touch = e.touches[0];
+    pressDownRef.current = true;
+    isTouchPressRef.current = true;
+    pressButtonRef.current = null;
+    startXRef.current = touch.clientX;
+    touchStartYRef.current = touch.clientY;
+    touchAxisRef.current = "none";
+    armedRef.current = false;
+    readyRef.current = false;
+    targetOffsetRef.current = 0;
+    currentOffsetRef.current = 0;
+
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+    }
+
+    holdTimerRef.current = window.setTimeout(() => {
+      if (
+        !pressDownRef.current ||
+        !isTouchPressRef.current ||
+        touchAxisRef.current === "vertical"
+      ) {
+        return;
+      }
+      touchAxisRef.current = "horizontal";
+      armedRef.current = true;
+      setDragArmed(true);
+      setMenuOpen(false);
+    }, HOLD_DELAY_MS);
+  }
 
   function handleCardMouseDown(e: React.MouseEvent<HTMLDivElement>) {
     if (launching) return;
@@ -229,6 +374,7 @@ export function FeedCard({
     }
 
     pressDownRef.current = true;
+    isTouchPressRef.current = false;
     pressButtonRef.current = e.button;
     startXRef.current = e.clientX;
     armedRef.current = false;
@@ -371,12 +517,13 @@ export function FeedCard({
       ref={cardRootRef}
       className="relative"
       onMouseDown={handleCardMouseDown}
+      onTouchStart={handleCardTouchStart}
       onContextMenu={handleCardContextMenu}
     >
       {/* Revealed Stationary Backplate on the RIGHT (Gray -> Soft Yellow as user drags card LEFT) */}
       <div
         aria-hidden="true"
-        className={`absolute inset-0 rounded-[20px] flex items-center justify-end pr-6 transition-colors duration-300 ease-out ${
+        className={`absolute inset-0 rounded-[16px] sm:rounded-[20px] flex items-center justify-end pr-4 sm:pr-6 transition-colors duration-300 ease-out ${
           isDragReady || launching
             ? "bg-soft-yellow text-deep-charcoal"
             : "bg-[#E6E7EE] text-muted-ink"
@@ -412,17 +559,14 @@ export function FeedCard({
         </div>
       </div>
 
-      {/* Sliding Whole Card Wrapper (moves freely LEFT via GPU translate3d with ZERO cropping & ZERO re-renders!) */}
+      {/* Sliding Whole Card Wrapper (promotes to GPU layer ONLY while dragging/launching -> zero scroll flicker!) */}
       <div
         ref={slidingCardRef}
-        className={`relative z-10 will-change-transform ${
-          dragArmed
-            ? "cursor-grabbing select-none"
+        className={`relative z-10 ${
+          dragArmed || launching
+            ? "will-change-transform cursor-grabbing select-none"
             : "transition-transform duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
         }`}
-        style={{
-          transform: "translate3d(0px, 0, 0)",
-        }}
       >
         {/* Steady Faint LEFT Direction Arrow beside the left edge of the card (shown during drag OR briefly after viewing + opening comments) */}
         <div
@@ -453,7 +597,7 @@ export function FeedCard({
         {/* Foreground Post Card (completely uncropped!) */}
         <article
           data-tour={index === 0 ? "challenge-cta" : undefined}
-          className="relative z-10 bg-pure-white border border-border-gray rounded-[20px] shadow-card overflow-hidden flex flex-col"
+          className="relative z-10 bg-pure-white border border-border-gray rounded-[16px] sm:rounded-[20px] shadow-card overflow-hidden flex flex-col"
         >
           {/* Transparent Drag Shield over iframe while dragArmed so mousemove never drops */}
           {(dragArmed || launching) && (
@@ -464,7 +608,7 @@ export function FeedCard({
           )}
 
           {/* Minimal Instagram-style Header */}
-          <header className="relative flex items-center justify-between gap-2 px-4 py-3">
+          <header className="relative flex items-center justify-between gap-2 px-3 py-2.5 sm:px-4 sm:py-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-9 h-9 rounded-full p-[2px] bg-primary-indigo shrink-0">
                 <div className="w-full h-full rounded-full bg-warm-cream border border-pure-white flex items-center justify-center font-headline font-extrabold text-xs text-primary-indigo">
@@ -528,7 +672,7 @@ export function FeedCard({
           />
 
           {/* Instagram-style Internal Action Icons + Title Only */}
-          <div className="px-4 pt-3 pb-4 flex flex-col gap-2">
+          <div className="px-3 pt-2.5 pb-3.5 sm:px-4 sm:pt-3 sm:pb-4 flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-4">
                 <button

@@ -122,19 +122,19 @@ export function UserProfileClient({
       {/* Hero Identity Card — Matching Admin User Detail (Minimal) */}
       <section
         data-tour="profile-card"
-        className="rounded-[24px] border border-border-gray bg-pure-white p-6 shadow-xs flex items-center gap-4 sm:gap-5"
+        className="rounded-[20px] sm:rounded-[24px] border border-border-gray bg-pure-white p-4 sm:p-6 shadow-xs flex items-center gap-3.5 sm:gap-5"
       >
         <img
           src={avatarSrc}
           alt={user.display_name}
-          className={`w-18 h-18 sm:w-20 sm:h-20 rounded-full border-2 border-primary-soft shrink-0 ${
+          className={`w-14 h-14 sm:w-20 sm:h-20 rounded-full border-2 border-primary-soft shrink-0 ${
             isMascotAvatar
-              ? "object-contain p-2.5 bg-pure-white"
+              ? "object-contain p-2 sm:p-2.5 bg-pure-white"
               : "object-cover bg-warm-cream"
           }`}
         />
         <div className="min-w-0 flex flex-col gap-0.5">
-          <h2 className="font-headline font-extrabold text-xl sm:text-2xl text-deep-charcoal truncate leading-tight">
+          <h2 className="font-headline font-extrabold text-lg sm:text-2xl text-deep-charcoal truncate leading-tight">
             {user.display_name}
           </h2>
           <p className="text-xs sm:text-sm font-medium text-muted-ink truncate">
@@ -144,7 +144,7 @@ export function UserProfileClient({
       </section>
 
       {/* 4 KPI Summary Cards — Exact Admin Detail Style */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
         <Link
           href="/level"
           className="rounded-[18px] border border-border-gray bg-pure-white hover:border-primary-indigo/40 p-4 flex flex-col gap-1.5 transition-colors"

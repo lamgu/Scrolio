@@ -18,7 +18,7 @@ export function AdminAnimationTrigger() {
         onClick={() => setOpen(true)}
         aria-label="Buka Admin Animation Test Lab"
         title="Admin Only: Test Animasi"
-        className="fixed bottom-20 lg:bottom-5 right-4 lg:right-5 z-40 inline-flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-deep-charcoal hover:bg-primary-indigo text-pure-white border border-pure-white/15 shadow-lg hover:shadow-xl transition-all active:scale-95 group"
+        className="fixed bottom-24 lg:bottom-5 right-3.5 lg:right-5 z-40 inline-flex items-center gap-1.5 lg:gap-2 px-3 py-2 lg:px-3.5 lg:py-2.5 rounded-full bg-deep-charcoal hover:bg-primary-indigo text-pure-white border border-pure-white/15 shadow-lg hover:shadow-xl transition-all active:scale-95 group"
       >
         <Wand2 className="w-4 h-4 text-soft-yellow group-hover:rotate-12 transition-transform" />
         <span className="font-headline font-extrabold text-xs tracking-tight">

@@ -64,10 +64,23 @@ export function UserShell({
   const { t } = useLanguage();
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [scrollCollapsed, setScrollCollapsed] = useState(false);
+  const [mobileNavHidden, setMobileNavHidden] = useState(false);
 
   const lastScrollYRef = useRef(0);
   const downwardAccumRef = useRef(0);
   const upwardAccumRef = useRef(0);
+  const mobileDownAccumRef = useRef(0);
+  const mobileUpAccumRef = useRef(0);
+  const mobileNavCooldownRef = useRef(0);
+
+  // Reveal floating mobile navbar whenever user navigates to a new route
+  useEffect(() => {
+    setMobileNavHidden(false);
+    setMobilePanelOpen(false);
+    mobileDownAccumRef.current = 0;
+    mobileUpAccumRef.current = 0;
+    mobileNavCooldownRef.current = 0;
+  }, [pathname]);
 
   useEffect(() => {
     lastScrollYRef.current = window.scrollY;
@@ -81,6 +94,32 @@ export function UserShell({
         const currentY = Math.max(0, window.scrollY);
         const delta = currentY - lastScrollYRef.current;
         lastScrollYRef.current = currentY;
+        const now = performance.now();
+
+        // Mobile floating navbar auto-hide / auto-show (independent of desktop sidebar, with cooldown to prevent jitter)
+        if (currentY <= 56) {
+          mobileDownAccumRef.current = 0;
+          mobileUpAccumRef.current = 0;
+          setMobileNavHidden(false);
+        } else if (now >= mobileNavCooldownRef.current) {
+          if (delta > 1) {
+            mobileUpAccumRef.current = 0;
+            mobileDownAccumRef.current += delta;
+            if (currentY > 88 && mobileDownAccumRef.current >= 56) {
+              mobileDownAccumRef.current = 0;
+              mobileNavCooldownRef.current = now + 200;
+              setMobileNavHidden(true);
+            }
+          } else if (delta < -1) {
+            mobileDownAccumRef.current = 0;
+            mobileUpAccumRef.current += Math.abs(delta);
+            if (mobileUpAccumRef.current >= 44) {
+              mobileUpAccumRef.current = 0;
+              mobileNavCooldownRef.current = now + 200;
+              setMobileNavHidden(false);
+            }
+          }
+        }
 
         // Always expand smoothly when near the top of the page
         if (currentY <= 80) {
@@ -131,7 +170,7 @@ export function UserShell({
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-pure-white">
       {/* Mobile & Tablet Top Bar */}
-      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 border-b border-border-gray bg-pure-white/95 backdrop-blur-sm">
+      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-2 px-3 sm:px-4 py-2.5 border-b border-border-gray bg-pure-white">
         <Link href="/" aria-label="Scrolio Home" className="flex items-center min-w-0 shrink-0">
           <ScrolioLogo variant="mini" className="h-8 w-8 min-[420px]:hidden" />
           <ScrolioLogo className="hidden min-[420px]:block h-7 sm:h-8 w-auto" />
@@ -272,7 +311,7 @@ export function UserShell({
       />
 
       {/* Center Main Feed — Pure White */}
-      <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-5 lg:py-6 bg-pure-white">
+      <main className="flex-1 min-w-0 overflow-x-clip lg:overflow-x-visible px-3.5 sm:px-6 lg:px-8 py-4 sm:py-5 lg:py-6 bg-pure-white">
         {children}
       </main>
 
@@ -288,11 +327,15 @@ export function UserShell({
         />
       )}
 
-      {/* Mobile Bottom Navigation */}
+      {/* Mobile Floating Pill Bottom Navigation (auto-hides smoothly on scroll down) */}
       <nav
         data-tour="mobile-nav"
         aria-label="Navigasi bawah mobile"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-border-gray bg-pure-white/95 backdrop-blur-sm px-1.5 sm:px-2 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] flex items-center justify-around gap-0.5"
+        className={`lg:hidden fixed left-1/2 -translate-x-1/2 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 w-[calc(100%-2rem)] max-w-[336px] rounded-[26px] border border-border-gray/85 bg-pure-white shadow-[0_12px_32px_rgba(41,40,61,0.14)] p-1.5 flex items-center justify-between gap-1.5 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          mobileNavHidden || mobilePanelOpen
+            ? "translate-y-[150%] opacity-0 pointer-events-none"
+            : "translate-y-0 opacity-100"
+        }`}
       >
         {MOBILE_NAV.map((item) => {
           const Icon = item.icon;
@@ -300,20 +343,26 @@ export function UserShell({
             item.href === "/"
               ? pathname === "/"
               : pathname === item.href || pathname.startsWith(`${item.href}/`);
+          const label =
+            item.href === "/profile" ? t.nav.profileShort : item.label;
 
           return (
             <Link
               key={item.href}
               href={item.href}
+              aria-label={label}
+              title={label}
               aria-current={isActive ? "page" : undefined}
-              className={`flex-1 max-w-[76px] min-h-[44px] flex flex-col items-center justify-center gap-0.5 px-1.5 py-1 rounded-[12px] text-[10px] sm:text-[11px] font-headline font-bold transition-colors ${
-                isActive ? "text-primary-indigo bg-primary-soft/70" : "text-muted-ink"
+              className={`flex-1 h-[48px] rounded-[20px] flex items-center justify-center transition-all duration-200 active:scale-95 ${
+                isActive
+                  ? "bg-primary-indigo/20 text-deep-charcoal shadow-2xs"
+                  : "bg-[#F7F7FA]/85 text-deep-charcoal/75 hover:bg-light-gray hover:text-deep-charcoal"
               }`}
             >
-              <Icon className="w-[19px] h-[19px] sm:w-5 sm:h-5" strokeWidth={isActive ? 2.4 : 2} />
-              <span className="truncate max-w-full">
-                {item.href === "/profile" ? t.nav.profileShort : item.label}
-              </span>
+              <Icon
+                className="w-[21px] h-[21px]"
+                strokeWidth={isActive ? 2.4 : 2}
+              />
             </Link>
           );
         })}

@@ -1,9 +1,30 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Instagram } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  Instagram,
+  Play,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { parseInstagramUrl } from "@/lib/instagram";
 import { JupiLoader } from "@/components/shared/JupiLoader";
+
+interface MobileMediaSlide {
+  imageUrl: string;
+  videoUrl: string | null;
+}
+
+interface MobileMediaCacheEntry {
+  ok: boolean;
+  slides: MobileMediaSlide[];
+}
+
+// Client-side memory cache so mobile feed scrolling & navigation render media instantaneously
+const clientMobileMediaCache = new Map<string, MobileMediaCacheEntry>();
 
 interface InstagramEmbedProps {
   url: string;
@@ -43,6 +64,14 @@ export function InstagramEmbed({
   const [inView, setInView] = useState<boolean>(eager);
   const [iframeLoaded, setIframeLoaded] = useState(false);
   const [containerWidth, setContainerWidth] = useState<number>(0);
+  const [viewportChecked, setViewportChecked] = useState<boolean>(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(false);
+  const [mobileMedia, setMobileMedia] = useState<MobileMediaCacheEntry | null>(
+    null
+  );
+  const [mobileMediaLoading, setMobileMediaLoading] = useState<boolean>(false);
+  const [activeSlideIdx, setActiveSlideIdx] = useState<number>(0);
+  const [videoMuted, setVideoMuted] = useState<boolean>(true);
   const [measuredTotalHeight, setMeasuredTotalHeight] = useState<number | null>(
     null
   );
@@ -54,13 +83,32 @@ export function InstagramEmbed({
   const TOP_HEADER_PX = 54;
   const BOTTOM_FOOTER_PX = parsed.type === "reel" ? 156 : 174;
 
+  // Detect mobile viewport (< 1024px) so desktop (>= lg) stays 100% untouched on official iframe embed
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) {
+      setViewportChecked(true);
+      return;
+    }
+    const mq = window.matchMedia("(max-width: 1023px)");
+    const sync = () => {
+      setIsMobileViewport(mq.matches);
+      setViewportChecked(true);
+    };
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
   useEffect(() => {
     setIframeLoaded(false);
     setMeasuredTotalHeight(null);
     setPopover(null);
+    setActiveSlideIdx(0);
+    setVideoMuted(true);
+    setMobileMedia(null);
   }, [url]);
 
-  // Track container width so narrow mobile screens scale Instagram's 400px+ embed cleanly edge-to-edge
+  // Track container width cleanly for desktop/fallback embed sizing
   useEffect(() => {
     const node = containerRef.current;
     if (!node) return;
@@ -78,8 +126,9 @@ export function InstagramEmbed({
     return () => ro.disconnect();
   }, []);
 
-  // Bidirectional IntersectionObserver: mounts near viewport and unmounts offscreen cards above/below to save memory
+  // Latch inView once near viewport (never unmount/reload on scroll -> eliminates scroll blinking!)
   useEffect(() => {
+    if (inView) return;
     const node = containerRef.current;
     if (!node || typeof IntersectionObserver === "undefined") {
       setInView(true);
@@ -88,20 +137,64 @@ export function InstagramEmbed({
 
     const observer = new IntersectionObserver(
       (entries) => {
-        const visible = Boolean(entries[0]?.isIntersecting);
-        setInView(visible);
-        if (!visible) {
-          setIframeLoaded(false);
-          setPopover(null);
+        if (entries[0]?.isIntersecting) {
+          setInView(true);
+          observer.disconnect();
         }
       },
-      // Keep ~1 post above and ~1 post below warm; unload posts scrolled further away
-      { rootMargin: "420px 0px" }
+      { rootMargin: "900px 0px" }
     );
 
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [inView]);
+
+  // Mobile-only native media loader: eliminates Chrome DevTools / mobile cross-origin OOPIF 62% shrink & scroll flicker
+  useEffect(() => {
+    if (
+      !isMobileViewport ||
+      !inView ||
+      thumbnailUrl ||
+      !parsed.valid ||
+      !parsed.canonicalUrl
+    ) {
+      return;
+    }
+
+    const cacheKey = parsed.canonicalUrl;
+    const cached = clientMobileMediaCache.get(cacheKey);
+    if (cached) {
+      setMobileMedia(cached);
+      setMobileMediaLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setMobileMediaLoading(true);
+
+    fetch(`/api/instagram-media?url=${encodeURIComponent(cacheKey)}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        const entry: MobileMediaCacheEntry = {
+          ok: Boolean(data?.ok && Array.isArray(data?.slides) && data.slides.length > 0),
+          slides: Array.isArray(data?.slides) ? data.slides : [],
+        };
+        clientMobileMediaCache.set(cacheKey, entry);
+        setMobileMedia(entry);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setMobileMedia({ ok: false, slides: [] });
+      })
+      .finally(() => {
+        if (!cancelled) setMobileMediaLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isMobileViewport, inView, thumbnailUrl, parsed.valid, parsed.canonicalUrl]);
 
   // Listen for Instagram's official MEASURE postMessage for exact uncropped media aspect ratio
   useEffect(() => {
@@ -189,15 +282,168 @@ export function InstagramEmbed({
     );
   }
 
+  // Mobile-only native full-bleed renderer (100% edge-to-edge, zero OOPIF shrink, zero scroll blink!)
+  const useMobileNativeRenderer =
+    isMobileViewport &&
+    !thumbnailUrl &&
+    (mobileMediaLoading || mobileMedia === null || mobileMedia.ok);
+
+  if (useMobileNativeRenderer) {
+    const slides = mobileMedia?.slides ?? [];
+    const currentSlide = slides[Math.min(activeSlideIdx, Math.max(0, slides.length - 1))];
+    const hasMultipleSlides = slides.length > 1;
+
+    return (
+      <div
+        ref={containerRef}
+        className="relative w-full overflow-hidden bg-pure-white select-none"
+        style={{ touchAction: "pan-y" }}
+      >
+        {!currentSlide ? (
+          <div
+            className={`w-full flex items-center justify-center bg-light-gray/70 ${
+              parsed.type === "reel" ? "aspect-[4/5]" : "aspect-square"
+            }`}
+          >
+            {inView && <JupiLoader size="sm" />}
+          </div>
+        ) : (
+          <div className="relative w-full bg-pure-white">
+            {currentSlide.videoUrl ? (
+              <div className="relative w-full bg-deep-charcoal">
+                <video
+                  key={currentSlide.videoUrl}
+                  src={currentSlide.videoUrl}
+                  poster={currentSlide.imageUrl}
+                  playsInline
+                  autoPlay
+                  loop
+                  muted={videoMuted}
+                  className="w-full max-h-[520px] object-cover block"
+                />
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setVideoMuted((m) => !m);
+                  }}
+                  aria-label={videoMuted ? "Nyalakan suara" : "Matikan suara"}
+                  className="absolute bottom-3 right-3 z-20 w-8 h-8 rounded-full bg-deep-charcoal/75 text-pure-white flex items-center justify-center backdrop-blur-xs"
+                >
+                  {videoMuted ? (
+                    <VolumeX className="w-4 h-4" />
+                  ) : (
+                    <Volume2 className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            ) : (
+              <img
+                src={currentSlide.imageUrl}
+                alt={title || "Postingan Instagram"}
+                referrerPolicy="no-referrer"
+                loading={eager ? "eager" : "lazy"}
+                decoding="async"
+                draggable={false}
+                onError={() => {
+                  // Fallback to official iframe if CDN URL fails to load
+                  const fallbackEntry = { ok: false, slides: [] };
+                  clientMobileMediaCache.set(parsed.canonicalUrl!, fallbackEntry);
+                  setMobileMedia(fallbackEntry);
+                }}
+                className={`w-full block object-cover bg-pure-white ${
+                  parsed.type === "reel"
+                    ? "aspect-[4/5] max-h-[480px]"
+                    : "h-auto max-h-[520px]"
+                }`}
+              />
+            )}
+
+            {/* Reel indicator & open-on-Instagram pill when direct video stream isn't provided */}
+            {parsed.type === "reel" && !currentSlide.videoUrl && (
+              <a
+                href={parsed.canonicalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-deep-charcoal/80 text-pure-white text-[11px] font-headline font-bold shadow-sm"
+              >
+                <Play className="w-3 h-3 fill-pure-white" />
+                <span>Tonton Reel</span>
+              </a>
+            )}
+
+            {/* Carousel Controls & Pagination */}
+            {hasMultipleSlides && (
+              <>
+                <span className="pointer-events-none absolute top-2.5 right-2.5 z-20 px-2 py-0.5 rounded-full bg-deep-charcoal/70 text-pure-white font-mono text-[10px] font-bold tabular-nums">
+                  {activeSlideIdx + 1}/{slides.length}
+                </span>
+
+                {activeSlideIdx > 0 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActiveSlideIdx((i) => Math.max(0, i - 1));
+                    }}
+                    aria-label="Slide sebelumnya"
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-pure-white/90 text-deep-charcoal shadow-md flex items-center justify-center active:scale-95 transition-transform"
+                  >
+                    <ChevronLeft className="w-4 h-4" strokeWidth={2.5} />
+                  </button>
+                )}
+
+                {activeSlideIdx < slides.length - 1 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActiveSlideIdx((i) =>
+                        Math.min(slides.length - 1, i + 1)
+                      );
+                    }}
+                    aria-label="Slide berikutnya"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-pure-white/90 text-deep-charcoal shadow-md flex items-center justify-center active:scale-95 transition-transform"
+                  >
+                    <ChevronRight className="w-4 h-4" strokeWidth={2.5} />
+                  </button>
+                )}
+
+                <div className="pointer-events-none absolute bottom-2.5 inset-x-0 z-20 flex items-center justify-center gap-1.5">
+                  {slides.map((_, idx) => (
+                    <span
+                      key={idx}
+                      className={`h-1.5 rounded-full transition-all duration-200 ${
+                        idx === activeSlideIdx
+                          ? "w-4 bg-pure-white shadow-xs"
+                          : "w-1.5 bg-pure-white/55"
+                      }`}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   const isMobileWidth = containerWidth > 0 && containerWidth < 480;
-  const MOBILE_LAYOUT_WIDTH = 980;
-  const scale = isMobileWidth ? containerWidth / MOBILE_LAYOUT_WIDTH : 1;
-  const renderWidth = isMobileWidth ? MOBILE_LAYOUT_WIDTH : containerWidth || 540;
+  // Instagram's official /embed/ natively adapts cleanly down to ~340px width.
+  // Only downscale gently on ultra-narrow screens (< 340px) so mobile posts stay sharp & full-width.
+  const MIN_IG_EMBED_WIDTH = 340;
+  const needsNarrowScale = isMobileWidth && containerWidth < MIN_IG_EMBED_WIDTH;
+  const scale = needsNarrowScale ? containerWidth / MIN_IG_EMBED_WIDTH : 1;
+  const renderWidth = needsNarrowScale
+    ? MIN_IG_EMBED_WIDTH
+    : containerWidth || 540;
 
   const fallbackTotalHeight = isMobileWidth
-    ? parsed.type === "reel"
-      ? 1420
-      : 1208
+    ? Math.round(renderWidth * (parsed.type === "reel" ? 1.45 : 1.1)) +
+      TOP_HEADER_PX +
+      BOTTOM_FOOTER_PX
     : compact
     ? 560
     : parsed.type === "reel"
@@ -205,7 +451,7 @@ export function InstagramEmbed({
     : 710;
   const activeTotalHeight = measuredTotalHeight ?? fallbackTotalHeight;
   const visibleMediaHeight = Math.max(
-    300,
+    isMobileWidth ? 260 : 300,
     activeTotalHeight - TOP_HEADER_PX - BOTTOM_FOOTER_PX
   );
   const scaledHeight = Math.round(visibleMediaHeight * scale);
@@ -213,7 +459,7 @@ export function InstagramEmbed({
   return (
     <div
       ref={containerRef}
-      className="group/media relative w-full overflow-hidden bg-light-gray select-none"
+      className="group/media relative w-full overflow-hidden bg-pure-white select-none"
       style={thumbnailUrl ? undefined : { height: `${scaledHeight}px` }}
     >
       {/* Curated Image OR Lazy Bidirectional Official Instagram Iframe */}
@@ -227,13 +473,13 @@ export function InstagramEmbed({
         />
       ) : (
         <>
-          {(!inView || containerWidth === 0 || !iframeLoaded) && (
+          {(!inView || !viewportChecked || containerWidth === 0 || !iframeLoaded) && (
             <div className="absolute inset-0 z-10 flex items-center justify-center bg-light-gray">
               {inView && <JupiLoader size="sm" />}
             </div>
           )}
 
-          {inView && containerWidth > 0 && (
+          {inView && viewportChecked && containerWidth > 0 && (
             <div
               style={{
                 width: scale < 1 ? `${renderWidth}px` : "100%",
@@ -271,11 +517,12 @@ export function InstagramEmbed({
         className="pointer-events-none absolute inset-y-0 right-0 w-16 z-20 bg-gradient-to-l from-black/45 via-black/15 to-transparent opacity-0 group-hover/media:opacity-100 transition-opacity duration-200"
       />
 
-      {/* Center Interaction Layer: right-click shows "View on Instagram" next to pointer; left/right 56px stay open for IG carousel arrows */}
+      {/* Center Interaction Layer: right-click shows "View on Instagram" next to pointer; left/right edges stay open for IG carousel arrows */}
       <div
         onContextMenu={handleMediaRightClick}
         onClick={() => popover && setPopover(null)}
-        className={`absolute z-20 left-[56px] right-[56px] top-0 ${
+        style={{ touchAction: "pan-y" }}
+        className={`absolute z-20 left-[42px] right-[42px] sm:left-[56px] sm:right-[56px] top-0 ${
           parsed.type === "reel" ? "bottom-[52px]" : "bottom-0"
         }`}
         aria-label="Klik kanan untuk opsi View on Instagram"

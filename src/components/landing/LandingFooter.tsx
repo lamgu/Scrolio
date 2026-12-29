@@ -4,9 +4,9 @@ import { ScrolioLogo } from "@/components/shared/ScrolioLogo";
 export function LandingFooter() {
   return (
     <footer className="border-t border-border-gray bg-pure-white">
-      <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 py-10 flex flex-col sm:flex-row items-center justify-between gap-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 py-6 lg:py-10 flex flex-col sm:flex-row items-center justify-between gap-3.5 sm:gap-6">
         <Link href="/" aria-label="Scrolio Home" className="inline-flex items-center">
-          <ScrolioLogo className="h-7 w-auto" />
+          <ScrolioLogo className="h-6 lg:h-7 w-auto" />
         </Link>
 
         <p className="text-xs font-medium text-muted-ink">

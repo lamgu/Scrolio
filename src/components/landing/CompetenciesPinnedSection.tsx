@@ -31,7 +31,7 @@ const COMPETENCY_SLIDES: CompetencySlide[] = [
     pillBg: "bg-soft-yellow/60 text-deep-charcoal",
     sectionBgHex: "#FFF6DB",
     dotColor: "#E0B422",
-    mascotSizeClass: "h-52 sm:h-64 lg:h-80 w-auto",
+    mascotSizeClass: "h-36 sm:h-52 lg:h-80 w-auto",
   },
   {
     step: "02",
@@ -45,7 +45,7 @@ const COMPETENCY_SLIDES: CompetencySlide[] = [
     pillBg: "bg-secondary-coral/25 text-secondary-coral-dark",
     sectionBgHex: "#FFEAE6",
     dotColor: "#FF826E",
-    mascotSizeClass: "w-52 sm:w-64 lg:w-80 h-auto",
+    mascotSizeClass: "w-36 sm:w-52 lg:w-80 h-auto",
   },
   {
     step: "03",
@@ -59,7 +59,7 @@ const COMPETENCY_SLIDES: CompetencySlide[] = [
     pillBg: "bg-primary-indigo/15 text-primary-indigo",
     sectionBgHex: "#ECEAFF",
     dotColor: "#6258D9",
-    mascotSizeClass: "h-48 sm:h-60 lg:h-72 w-auto",
+    mascotSizeClass: "h-32 sm:h-48 lg:h-72 w-auto",
   },
 ];
 
@@ -127,15 +127,15 @@ export function CompetenciesPinnedSection() {
       ref={trackRef}
       aria-label="Kompetensi Scrolio"
       style={{ backgroundColor: activeSlide.sectionBgHex }}
-      className="relative h-[280vh] sm:h-[300vh] border-b border-border-gray/70 transition-colors duration-700 ease-out"
+      className="relative h-[230vh] sm:h-[260vh] lg:h-[300vh] border-b border-border-gray/70 transition-colors duration-700 ease-out"
     >
       {/* Pinned Full-Viewport Stage */}
       <div className="sticky top-0 h-[100svh] w-full flex items-center justify-center overflow-hidden">
-        <div className="w-full max-w-6xl mx-auto px-5 sm:px-8 lg:px-12 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+        <div className="w-full max-w-6xl mx-auto px-4 sm:px-8 lg:px-12 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-12 items-center">
           {/* LEFT: Step Indicators + Display Title + Short Training Explanation */}
-          <div className="lg:col-span-6 flex flex-col items-start gap-6 order-2 lg:order-1">
+          <div className="lg:col-span-6 flex flex-col items-start gap-3.5 sm:gap-5 lg:gap-6 order-2 lg:order-1">
             {/* Step switcher pills */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 lg:gap-2">
               {COMPETENCY_SLIDES.map((slide, idx) => {
                 const isActive = idx === activeIndex;
                 return (
@@ -144,7 +144,7 @@ export function CompetenciesPinnedSection() {
                     type="button"
                     onClick={() => jumpToSlide(idx)}
                     aria-current={isActive ? "step" : undefined}
-                    className={`px-3.5 py-1.5 rounded-full font-mono text-xs font-extrabold transition-all duration-300 ${
+                    className={`px-3 py-1 lg:px-3.5 lg:py-1.5 rounded-full font-mono text-[11px] lg:text-xs font-extrabold transition-all duration-300 ${
                       isActive
                         ? `${slide.pillBg} scale-105`
                         : "bg-pure-white/75 text-muted-ink hover:bg-pure-white hover:text-deep-charcoal"
@@ -157,7 +157,7 @@ export function CompetenciesPinnedSection() {
             </div>
 
             {/* Animated Title & Short Description Stack */}
-            <div className="relative w-full min-h-[170px] sm:min-h-[205px] flex items-center">
+            <div className="relative w-full min-h-[136px] sm:min-h-[168px] lg:min-h-[205px] flex items-center">
               {COMPETENCY_SLIDES.map((slide, idx) => {
                 const isActive = idx === activeIndex;
                 const isPast = idx < activeIndex;
@@ -165,7 +165,7 @@ export function CompetenciesPinnedSection() {
                   <div
                     key={slide.step}
                     aria-hidden={!isActive}
-                    className={`absolute inset-0 flex flex-col justify-center gap-3.5 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    className={`absolute inset-0 flex flex-col justify-center gap-2 sm:gap-3 lg:gap-3.5 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                       isActive
                         ? "opacity-100 translate-y-0 pointer-events-auto"
                         : isPast
@@ -174,14 +174,14 @@ export function CompetenciesPinnedSection() {
                     }`}
                   >
                     <span
-                      className={`font-headline font-extrabold text-sm sm:text-base ${slide.accentText}`}
+                      className={`font-headline font-extrabold text-xs sm:text-sm lg:text-base ${slide.accentText}`}
                     >
                       {slide.mascotName} · {slide.keyword}
                     </span>
-                    <h2 className="font-headline font-extrabold text-3xl sm:text-5xl lg:text-[52px] text-deep-charcoal tracking-tight leading-[1.08]">
+                    <h2 className="font-headline font-extrabold text-2xl sm:text-4xl lg:text-[52px] text-deep-charcoal tracking-tight leading-[1.08]">
                       {slide.title}
                     </h2>
-                    <p className="text-sm sm:text-base lg:text-lg text-deep-charcoal/75 leading-relaxed max-w-lg">
+                    <p className="text-xs sm:text-base lg:text-lg text-deep-charcoal/75 leading-relaxed max-w-lg">
                       {slide.description}
                     </p>
                   </div>
@@ -190,7 +190,7 @@ export function CompetenciesPinnedSection() {
             </div>
 
             {/* Minimal Scroll Progress Track */}
-            <div className="w-48 h-1.5 rounded-full bg-pure-white/80 overflow-hidden">
+            <div className="w-36 lg:w-48 h-1.5 rounded-full bg-pure-white/80 overflow-hidden">
               <div
                 className="h-full rounded-full transition-[background-color] duration-500"
                 style={{
@@ -203,11 +203,11 @@ export function CompetenciesPinnedSection() {
 
           {/* RIGHT: Large Free-Floating Mascot directly on the color-shifting canvas */}
           <div className="lg:col-span-6 flex items-center justify-center order-1 lg:order-2">
-            <div className="relative w-full max-w-[320px] sm:max-w-[400px] aspect-square flex items-center justify-center">
+            <div className="relative w-full max-w-[185px] sm:max-w-[270px] lg:max-w-[400px] aspect-square flex items-center justify-center">
               {/* Soft white halo behind mascot so its shape always pops cleanly */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-6 rounded-full bg-pure-white/65 blur-2xl"
+                className="pointer-events-none absolute inset-4 lg:inset-6 rounded-full bg-pure-white/65 blur-2xl"
               />
 
               {COMPETENCY_SLIDES.map((slide, idx) => {
@@ -216,7 +216,7 @@ export function CompetenciesPinnedSection() {
                   <div
                     key={slide.step}
                     aria-hidden={!isActive}
-                    className={`absolute inset-0 flex items-center justify-center p-6 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    className={`absolute inset-0 flex items-center justify-center p-3 sm:p-4 lg:p-6 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                       isActive
                         ? "opacity-100 scale-100 translate-y-0"
                         : "opacity-0 scale-90 translate-y-6 pointer-events-none"

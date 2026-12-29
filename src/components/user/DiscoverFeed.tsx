@@ -106,7 +106,7 @@ export function DiscoverFeed({
   }, [hasMore, loadMore]);
 
   return (
-    <div className="w-full max-w-[540px] mx-auto flex flex-col gap-5 pb-20 lg:pb-12">
+    <div className="w-full max-w-[540px] mx-auto flex flex-col gap-4 sm:gap-5 pb-24 lg:pb-12">
       {/* Compact Story Row (Cari Kasus + 3 Competency Shortcuts) */}
       <CompetencyStories profileAvatar={profileAvatar} xpByMap={xpByMap} />
 
@@ -150,7 +150,7 @@ export function DiscoverFeed({
           )}
         </div>
       ) : (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-4 sm:gap-6">
           {items.map((item, idx) => (
             <div key={item.id} data-tour="discover-feed">
               <FeedCard

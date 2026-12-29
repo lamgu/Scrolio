@@ -216,7 +216,7 @@ export function LevelPageClient({ initialOverview }: LevelPageClientProps) {
       {/* Balanced 2-Column Layout: LeftSidebar (276px) + Center Rank (1fr) + Right Panel (280px) = dead-center on viewport */}
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_290px] gap-6 xl:gap-8 items-start">
         {/* CENTER COLUMN — Mathematically dead-center between LeftSidebar and Leaderboard */}
-        <div className="w-full flex flex-col items-center gap-8 pt-4 sm:pt-8 lg:pt-14 xl:pt-16">
+        <div className="w-full flex flex-col items-center gap-5 sm:gap-8 pt-2 sm:pt-8 lg:pt-14 xl:pt-16">
           {/* MAIN RANK DISPLAY — Pure open canvas, no border or box behind badge */}
           <section className="relative w-full pt-2 pb-2 flex flex-col items-center text-center">
             {/* Soft ambient glow directly behind badge */}
@@ -238,7 +238,7 @@ export function LevelPageClient({ initialOverview }: LevelPageClientProps) {
                 <RankBadge
                   rank={displayedRank}
                   size="hero"
-                  className="drop-shadow-sm"
+                  className="drop-shadow-sm !w-28 !h-28 sm:!w-40 sm:!h-40 lg:!w-44 lg:!h-44"
                 />
               </div>
 
