@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { z } from "zod";
@@ -10,7 +11,10 @@ import type {
   CriterionEvaluationItem,
 } from "./types";
 
-const AUDIO_UPLOAD_DIR = path.join(process.cwd(), "data", "uploads", "audio");
+const AUDIO_UPLOAD_DIR =
+  process.env.VERCEL === "1"
+    ? path.join(os.tmpdir(), "scrolio", "uploads", "audio")
+    : path.join(process.cwd(), "data", "uploads", "audio");
 export const MAX_AUDIO_BYTES = 12 * 1024 * 1024; // 12 MB
 export const MAX_AUDIO_DURATION_SEC = 360; // 6 minutes
 export const MAX_ANSWER_CHARS = 2500;
@@ -224,7 +228,6 @@ export function saveChallengeAudioSafely(input: {
     );
   }
 
-  fs.mkdirSync(AUDIO_UPLOAD_DIR, { recursive: true });
   const ext = normalizedMime.includes("mp4")
     ? "mp4"
     : normalizedMime.includes("mpeg")
@@ -240,12 +243,33 @@ export function saveChallengeAudioSafely(input: {
   const fileName = `${safeUser}_${safeSession}_${crypto.randomUUID().slice(0, 8)}.${ext}`;
   const filePath = path.join(AUDIO_UPLOAD_DIR, fileName);
 
-  fs.writeFileSync(filePath, input.buffer);
-  return {
-    filePath,
-    sizeBytes: input.buffer.byteLength,
-    mimeType: normalizedMime,
-  };
+  try {
+    fs.mkdirSync(AUDIO_UPLOAD_DIR, { recursive: true });
+    fs.writeFileSync(filePath, input.buffer);
+    return {
+      filePath,
+      sizeBytes: input.buffer.byteLength,
+      mimeType: normalizedMime,
+    };
+  } catch {
+    const fallbackDir = path.join(os.tmpdir(), "scrolio", "uploads", "audio");
+    const fallbackPath = path.join(fallbackDir, fileName);
+    try {
+      fs.mkdirSync(fallbackDir, { recursive: true });
+      fs.writeFileSync(fallbackPath, input.buffer);
+      return {
+        filePath: fallbackPath,
+        sizeBytes: input.buffer.byteLength,
+        mimeType: normalizedMime,
+      };
+    } catch {
+      return {
+        filePath: "in-memory",
+        sizeBytes: input.buffer.byteLength,
+        mimeType: normalizedMime,
+      };
+    }
+  }
 }
 
 function stripJsonFences(raw: string): string {

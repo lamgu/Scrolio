@@ -1,14 +1,53 @@
+import fs from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { createClient } from "@libsql/client";
 
-const DB_PATH = path.join(process.cwd(), "data", "scrolio.db");
-const db = new DatabaseSync(DB_PATH);
+function loadEnvLocal() {
+  const envPath = path.join(process.cwd(), ".env.local");
+  if (!fs.existsSync(envPath)) return;
+  const raw = fs.readFileSync(envPath, "utf8");
+  for (const line of raw.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eqIdx = trimmed.indexOf("=");
+    if (eqIdx === -1) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    const val = trimmed.slice(eqIdx + 1).trim().replace(/^["']|["']$/g, "");
+    if (!process.env[key]) {
+      process.env[key] = val;
+    }
+  }
+}
 
-const adminRow = db
-  .prepare(
-    "SELECT id FROM users WHERE role IN ('admin', 'super_admin') ORDER BY created_at ASC LIMIT 1"
-  )
-  .get();
+loadEnvLocal();
+
+const tursoUrl = process.env.TURSO_DATABASE_URL?.trim();
+const tursoToken = process.env.TURSO_AUTH_TOKEN?.trim();
+
+let tursoClient = null;
+let localDb = null;
+
+if (tursoUrl) {
+  tursoClient = createClient({
+    url: tursoUrl,
+    authToken: tursoToken || undefined,
+  });
+} else {
+  const { DatabaseSync } = await import("node:sqlite");
+  localDb = new DatabaseSync(path.join(process.cwd(), "data", "scrolio.db"));
+}
+
+const adminRow = tursoClient
+  ? (
+      await tursoClient.execute(
+        "SELECT id FROM users WHERE role IN ('admin', 'super_admin') ORDER BY created_at ASC LIMIT 1"
+      )
+    ).rows[0]
+  : localDb
+      .prepare(
+        "SELECT id FROM users WHERE role IN ('admin', 'super_admin') ORDER BY created_at ASC LIMIT 1"
+      )
+      .get();
 
 if (!adminRow) {
   console.error(
@@ -564,56 +603,103 @@ function buildAssessmentConfig(post) {
   };
 }
 
-const insertContent = db.prepare(`
+const INSERT_CONTENT_SQL = `
   INSERT INTO contents (
     id, title, instagram_url, thumbnail_url, creator_name, category_id,
     difficulty, context, selected_comments, challenge_questions, xp_reward,
     sort_order, created_by, status, created_at, updated_at
   ) VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?)
-`);
+`;
 
-const insertAssessmentConfig = db.prepare(`
+const INSERT_ASSESSMENT_SQL = `
   INSERT INTO assessment_configs (content_id, config_json, updated_by, updated_at)
   VALUES (?, ?, ?, ?)
-`);
+`;
 
 const now = Date.now();
-db.exec("BEGIN");
-try {
-  // Hapus semua konten lama, konfigurasi penilaian lama, serta draft sesi challenge yang belum selesai
-  db.exec("DELETE FROM assessment_configs");
-  db.exec("DELETE FROM contents");
-  db.exec("DELETE FROM challenge_sessions WHERE session_status = 'active'");
+
+if (tursoClient) {
+  const statements = [
+    { sql: "DELETE FROM assessment_configs", args: [] },
+    { sql: "DELETE FROM contents", args: [] },
+    {
+      sql: "DELETE FROM challenge_sessions WHERE session_status = 'active'",
+      args: [],
+    },
+  ];
 
   DUMMY_POSTS.forEach((p, idx) => {
     const createdAt = new Date(now - (idx + 1) * 3600 * 1000).toISOString();
-    insertContent.run(
-      p.id,
-      p.title,
-      p.instagram_url,
-      p.creator_name,
-      p.category_id,
-      p.difficulty,
-      p.context,
-      JSON.stringify(p.selected_comments),
-      JSON.stringify(p.challenge_questions),
-      p.xp_reward,
-      idx + 1,
-      adminId,
-      createdAt,
-      createdAt
-    );
-
+    statements.push({
+      sql: INSERT_CONTENT_SQL,
+      args: [
+        p.id,
+        p.title,
+        p.instagram_url,
+        p.creator_name,
+        p.category_id,
+        p.difficulty,
+        p.context,
+        JSON.stringify(p.selected_comments),
+        JSON.stringify(p.challenge_questions),
+        p.xp_reward,
+        idx + 1,
+        adminId,
+        createdAt,
+        createdAt,
+      ],
+    });
     const cfg = buildAssessmentConfig(p);
-    insertAssessmentConfig.run(p.id, JSON.stringify(cfg), adminId, createdAt);
+    statements.push({
+      sql: INSERT_ASSESSMENT_SQL,
+      args: [p.id, JSON.stringify(cfg), adminId, createdAt],
+    });
   });
 
-  db.exec("COMMIT");
+  await tursoClient.batch(statements, "write");
   console.log(
-    `Replaced all previous contents and seeded ${DUMMY_POSTS.length} new curated posts + AI assessment configs successfully.`
+    `[Turso] Replaced all previous contents and seeded ${DUMMY_POSTS.length} new curated posts + AI assessment configs successfully.`
   );
-} catch (err) {
-  db.exec("ROLLBACK");
-  console.error(err);
-  process.exit(1);
+} else {
+  const insertContent = localDb.prepare(INSERT_CONTENT_SQL);
+  const insertAssessmentConfig = localDb.prepare(INSERT_ASSESSMENT_SQL);
+
+  localDb.exec("BEGIN");
+  try {
+    localDb.exec("DELETE FROM assessment_configs");
+    localDb.exec("DELETE FROM contents");
+    localDb.exec("DELETE FROM challenge_sessions WHERE session_status = 'active'");
+
+    DUMMY_POSTS.forEach((p, idx) => {
+      const createdAt = new Date(now - (idx + 1) * 3600 * 1000).toISOString();
+      insertContent.run(
+        p.id,
+        p.title,
+        p.instagram_url,
+        p.creator_name,
+        p.category_id,
+        p.difficulty,
+        p.context,
+        JSON.stringify(p.selected_comments),
+        JSON.stringify(p.challenge_questions),
+        p.xp_reward,
+        idx + 1,
+        adminId,
+        createdAt,
+        createdAt
+      );
+
+      const cfg = buildAssessmentConfig(p);
+      insertAssessmentConfig.run(p.id, JSON.stringify(cfg), adminId, createdAt);
+    });
+
+    localDb.exec("COMMIT");
+    console.log(
+      `[Local SQLite] Replaced all previous contents and seeded ${DUMMY_POSTS.length} new curated posts + AI assessment configs successfully.`
+    );
+  } catch (err) {
+    localDb.exec("ROLLBACK");
+    console.error(err);
+    process.exit(1);
+  }
 }
