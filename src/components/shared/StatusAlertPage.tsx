@@ -187,7 +187,7 @@ export function StatusAlertPage({
 
         <div className="scrolio-mascot-anim scrolio-bibi-idle">
           <img
-            src="/images/Bibi_404.svg"
+            src="/images/bibi-404.svg"
             alt=""
             width={143}
             height={92}

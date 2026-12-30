@@ -17,7 +17,7 @@ export function FinalCtaSection() {
         <div className="lg:col-span-6 flex items-center justify-center lg:justify-start">
           <div className="w-full max-w-[220px] sm:max-w-[320px] lg:max-w-[420px] aspect-square rounded-[24px] lg:rounded-[32px] overflow-hidden shadow-card">
             <img
-              src="/images/Background_Newyear.svg"
+              src="/images/background-newyear.svg"
               alt="Have you ever heard New Year New Me — Scrolio"
               width={393}
               height={393}

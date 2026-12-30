@@ -97,7 +97,7 @@ export function JupiLoader({
       >
         {hasError ? (
           <img
-            src="/images/Jupi.svg"
+            src="/images/jupi.svg"
             alt="Jupi memuat"
             draggable={false}
             className="w-[70%] h-[70%] object-contain animate-bounce"
@@ -107,7 +107,6 @@ export function JupiLoader({
             lottieRef={lottieRef}
             src={animationData}
             loop
-            autoplay
             subscriptions={subscriptions}
             rendererSettings={rendererSettings}
             className="w-full h-full bg-transparent"

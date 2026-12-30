@@ -1,16 +1,19 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { getUserStreakState } from "@/lib/db";
-import { buildGuestStreakState } from "@/lib/streak";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
     const user = await getCurrentUser();
-    const streak = user
-      ? await getUserStreakState(user.id)
-      : buildGuestStreakState();
+    if (!user) {
+      return NextResponse.json(
+        { error: "Autentikasi diperlukan." },
+        { status: 401 }
+      );
+    }
+    const streak = await getUserStreakState(user.id);
 
     return NextResponse.json(streak, {
       status: 200,

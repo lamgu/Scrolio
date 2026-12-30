@@ -65,7 +65,7 @@ export function UserProfileClient({
     {
       id: "understanding-problems",
       title: "Understanding Problems",
-      mascotSrc: "/images/Tilo.svg",
+      mascotSrc: "/images/tilo.svg",
       mascotClass: "h-9 w-auto",
       cardClass:
         "border-soft-yellow/80 bg-warm-cream hover:border-soft-yellow",
@@ -74,7 +74,7 @@ export function UserProfileClient({
     {
       id: "analyzing-perspectives",
       title: "Analyzing Perspectives",
-      mascotSrc: "/images/Bibi.svg",
+      mascotSrc: "/images/bibi.svg",
       mascotClass: "w-9 h-auto",
       cardClass:
         "border-secondary-coral/35 bg-secondary-soft/60 hover:border-secondary-coral/60",
@@ -83,7 +83,7 @@ export function UserProfileClient({
     {
       id: "speaking",
       title: "Speaking",
-      mascotSrc: "/images/Jupi.svg",
+      mascotSrc: "/images/jupi.svg",
       mascotClass: "h-8 w-auto",
       cardClass:
         "border-primary-indigo/25 bg-primary-soft/60 hover:border-primary-indigo/50",

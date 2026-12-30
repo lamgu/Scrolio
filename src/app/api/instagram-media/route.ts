@@ -23,10 +23,9 @@ const MOBILE_EMBED_UA =
 
 function decodeInstagramUrl(raw: string): string {
   return raw
-    .replace(/\\\\\\\//g, "/")
-    .replace(/\\\//g, "/")
-    .replace(/\\\\u0026/g, "&")
-    .replace(/\\u0026/g, "&")
+    .replace(/\\+\//g, "/")
+    .replace(/\\+u0026/gi, "&")
+    .replace(/\\+u0025/gi, "%")
     .replace(/&amp;/g, "&")
     .replace(/\\+$/g, "")
     .trim();
@@ -47,11 +46,99 @@ function isAllowedInstagramCdnUrl(urlStr: string): boolean {
   }
 }
 
+/**
+ * Linear O(N) extractor for Instagram's embedded `"contextJSON":"..."` payload.
+ * Returns exact `gql_data.shortcode_media` (including per-slide video_url for Reels & Carousels).
+ */
+function extractShortcodeMediaFromContextJson(
+  html: string
+): Record<string, unknown> | null {
+  const keyMatch = /["']contextJSON["']\s*:\s*"/.exec(html);
+  if (!keyMatch) return null;
+
+  const strStart = keyMatch.index + keyMatch[0].length - 1; // points at opening "
+  let i = strStart + 1;
+  let escaped = false;
+  let strEnd = -1;
+
+  while (i < html.length) {
+    const ch = html[i];
+    if (escaped) {
+      escaped = false;
+    } else if (ch === "\\") {
+      escaped = true;
+    } else if (ch === '"') {
+      strEnd = i + 1;
+      break;
+    }
+    i++;
+  }
+
+  if (strEnd === -1) return null;
+
+  try {
+    const jsonString = JSON.parse(html.slice(strStart, strEnd)) as string;
+    const contextObj = JSON.parse(jsonString) as {
+      gql_data?: { shortcode_media?: Record<string, unknown> };
+    };
+    return contextObj?.gql_data?.shortcode_media ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function extractSlidesFromEmbedHtml(html: string): InstagramMediaSlide[] {
   const slides: InstagramMediaSlide[] = [];
   const seenImages = new Set<string>();
 
-  // 1. Extract sidecar / carousel slides if present (display_url + optional nearby video_url)
+  // 1. Primary: Exact structured extraction from Instagram's contextJSON.gql_data.shortcode_media
+  const shortcodeMedia = extractShortcodeMediaFromContextJson(html);
+  if (shortcodeMedia) {
+    const sidecar = shortcodeMedia.edge_sidecar_to_children as
+      | { edges?: Array<{ node?: Record<string, unknown> }> }
+      | undefined;
+
+    if (Array.isArray(sidecar?.edges) && sidecar.edges.length > 0) {
+      for (const edge of sidecar.edges) {
+        const node = edge?.node;
+        if (!node) continue;
+        const imgRaw = typeof node.display_url === "string" ? node.display_url : "";
+        const vidRaw = typeof node.video_url === "string" ? node.video_url : "";
+        const img = imgRaw ? decodeInstagramUrl(imgRaw) : "";
+        const vid = vidRaw ? decodeInstagramUrl(vidRaw) : "";
+
+        if (img && isAllowedInstagramCdnUrl(img) && !seenImages.has(img)) {
+          seenImages.add(img);
+          slides.push({
+            imageUrl: img,
+            videoUrl: vid && isAllowedInstagramCdnUrl(vid) ? vid : null,
+          });
+        }
+      }
+      if (slides.length > 0) return slides.slice(0, 10);
+    }
+
+    const singleImgRaw =
+      typeof shortcodeMedia.display_url === "string"
+        ? shortcodeMedia.display_url
+        : "";
+    const singleVidRaw =
+      typeof shortcodeMedia.video_url === "string"
+        ? shortcodeMedia.video_url
+        : "";
+    const singleImg = singleImgRaw ? decodeInstagramUrl(singleImgRaw) : "";
+    const singleVid = singleVidRaw ? decodeInstagramUrl(singleVidRaw) : "";
+
+    if (singleImg && isAllowedInstagramCdnUrl(singleImg)) {
+      slides.push({
+        imageUrl: singleImg,
+        videoUrl: singleVid && isAllowedInstagramCdnUrl(singleVid) ? singleVid : null,
+      });
+      return slides;
+    }
+  }
+
+  // 2. Fallback regex extraction if contextJSON structure changes
   const displayRegex = /display_url(?:\\)?"\s*:\s*(?:\\)?"(https:[^",}]+)/g;
   const videoRegex = /video_url(?:\\)?"\s*:\s*(?:\\)?"(https:[^",}]+)/g;
 
@@ -70,18 +157,18 @@ function extractSlidesFromEmbedHtml(html: string): InstagramMediaSlide[] {
     if (!isAllowedInstagramCdnUrl(decoded) || seenImages.has(decoded)) continue;
     seenImages.add(decoded);
 
-    // Pair with a video_url appearing shortly after this display_url in the same media node
-    const nearbyVideo = videoMatches.find(
-      (v) => v.index > dm!.index && v.index - dm!.index < 2400
-    );
-
     slides.push({
       imageUrl: decoded,
-      videoUrl: nearbyVideo?.url ?? null,
+      videoUrl: null,
     });
   }
 
-  // 2. Fallback to the primary EmbeddedMediaImage element in the embed HTML
+  // If single-slide media has an extracted video_url, attach it cleanly
+  if (slides.length === 1 && videoMatches.length > 0 && !slides[0].videoUrl) {
+    slides[0].videoUrl = videoMatches[0].url;
+  }
+
+  // 3. Final fallback to the primary EmbeddedMediaImage element in the embed HTML
   if (slides.length === 0) {
     const mainMatch = html.match(
       /class="EmbeddedMediaImage"[^>]*src="([^"]+)"/

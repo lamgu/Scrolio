@@ -458,7 +458,7 @@ export function AdminUserDetailClient({
               <div className="rounded-[14px] border border-soft-yellow/80 bg-warm-cream px-4 py-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <img
-                    src="/images/Tilo.svg"
+                    src="/images/tilo.svg"
                     alt="Tilo"
                     className="h-9 w-auto object-contain shrink-0"
                   />
@@ -477,7 +477,7 @@ export function AdminUserDetailClient({
               <div className="rounded-[14px] border border-secondary-coral/35 bg-secondary-soft/60 px-4 py-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <img
-                    src="/images/Bibi.svg"
+                    src="/images/bibi.svg"
                     alt="Bibi"
                     className="w-9 h-auto object-contain shrink-0"
                   />
@@ -496,7 +496,7 @@ export function AdminUserDetailClient({
               <div className="rounded-[14px] border border-primary-indigo/25 bg-primary-soft/60 px-4 py-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <img
-                    src="/images/Jupi.svg"
+                    src="/images/jupi.svg"
                     alt="Jupi"
                     className="h-8 w-auto object-contain shrink-0"
                   />

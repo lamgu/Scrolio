@@ -45,7 +45,7 @@ export function AuthCard({
           <div className="w-full bg-[#FFAEA1] lg:bg-transparent flex items-center justify-center overflow-hidden">
             <div className="w-full max-w-[440px] lg:max-w-[min(100%,calc(100vh-4.5rem))] aspect-square lg:rounded-[32px] overflow-hidden flex items-center justify-center">
               <img
-                src="/images/Background_Newyear.svg"
+                src="/images/background-newyear.svg"
                 alt="Have you ever heard New Year New Me — Scrolio"
                 width={393}
                 height={393}

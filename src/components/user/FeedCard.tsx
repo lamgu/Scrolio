@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import type { ContentItem } from "@/lib/types";
 import { InstagramEmbed } from "@/components/shared/InstagramEmbed";
-import { ShinyStrokeGlow } from "@/components/ui/shiny-stroke-glow";
+import { ShinyStrokeGlow } from "@/components/shared/ShinyStrokeGlow";
 import { useWaveTransition } from "@/components/shared/WaveTransitionProvider";
 import { useLanguage } from "@/components/shared/LanguageProvider";
 import {

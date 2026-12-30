@@ -5,7 +5,7 @@ interface EnergyIconProps {
 }
 
 /**
- * Official Scrolio Energy icon (`/images/Icon_Energy.svg`, 81x98).
+ * Official Scrolio Energy icon (`/images/icon-energy.svg`, 81x98).
  */
 export function EnergyIcon({
   className = "w-5 h-5",
@@ -14,7 +14,7 @@ export function EnergyIcon({
 }: EnergyIconProps) {
   return (
     <img
-      src="/images/Icon_Energy.svg"
+      src="/images/icon-energy.svg"
       alt={alt}
       width={81}
       height={98}

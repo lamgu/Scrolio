@@ -5,7 +5,7 @@ interface StreakIconProps {
 }
 
 /**
- * Official Scrolio Daily Streak icon (`/images/Icon_Streak.svg`, 95x140).
+ * Official Scrolio Daily Streak icon (`/images/icon-streak.svg`, 95x140).
  */
 export function StreakIcon({
   className = "w-5 h-5",
@@ -14,7 +14,7 @@ export function StreakIcon({
 }: StreakIconProps) {
   return (
     <img
-      src="/images/Icon_Streak.svg"
+      src="/images/icon-streak.svg"
       alt={alt}
       width={95}
       height={140}

@@ -15,7 +15,7 @@ const GUEST_USER: PublicUser = {
   username: "tamu",
   display_name: "Tamu",
   email: "",
-  avatar_url: "/images/Jupi.svg",
+  avatar_url: "/images/jupi.svg",
   role: "user",
   skill_level: "Beginner",
   total_xp: 0,

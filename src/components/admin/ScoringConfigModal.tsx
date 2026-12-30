@@ -48,21 +48,21 @@ const CATEGORY_META: Record<
 > = {
   "understanding-problems": {
     shortLabel: "Understanding Problems",
-    mascot: "/images/Tilo.svg",
+    mascot: "/images/tilo.svg",
     tintBg: "bg-warm-cream/80",
     borderAccent: "border-soft-yellow",
     pillBg: "bg-warning-soft text-deep-charcoal",
   },
   "analyzing-perspectives": {
     shortLabel: "Analyzing Perspectives",
-    mascot: "/images/Bibi.svg",
+    mascot: "/images/bibi.svg",
     tintBg: "bg-secondary-soft/45",
     borderAccent: "border-secondary-coral/50",
     pillBg: "bg-secondary-soft text-secondary-coral-dark",
   },
   speaking: {
     shortLabel: "Speaking",
-    mascot: "/images/Jupi.svg",
+    mascot: "/images/jupi.svg",
     tintBg: "bg-primary-soft/50",
     borderAccent: "border-primary-indigo/40",
     pillBg: "bg-primary-soft text-primary-indigo",

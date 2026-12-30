@@ -1,5 +1,10 @@
 import crypto from "node:crypto";
-import { getDb, listUserChallengeHistory, updateUserProfile } from "./db";
+import {
+  getDb,
+  listUserChallengeHistory,
+  normalizeAvatarUrl,
+  updateUserProfile,
+} from "./db";
 import { isAdminRole, isSuperAdminRole, normalizeUserRole } from "./rbac";
 import type {
   AdminActivityItem,
@@ -36,7 +41,7 @@ function mapAdminUserRow(row: Record<string, unknown>): AdminUserListItem {
     username: String(row.username),
     display_name: String(row.display_name),
     email: String(row.email),
-    avatar_url: String(row.avatar_url || "/images/Jupi.svg"),
+    avatar_url: normalizeAvatarUrl(row.avatar_url),
     role: normalizeUserRole(row.role),
     skill_level: (row.progress_level
       ? String(row.progress_level)
@@ -792,7 +797,7 @@ export async function listAdminActivities(filter: {
       user_id: String(r.user_id),
       user_name: String(r.user_name || "Pengguna"),
       user_email: String(r.user_email || ""),
-      user_avatar: String(r.user_avatar || "/images/Jupi.svg"),
+      user_avatar: normalizeAvatarUrl(r.user_avatar),
       activity_type: String(
         r.activity_type
       ) as AdminActivityItem["activity_type"],

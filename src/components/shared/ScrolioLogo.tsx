@@ -6,8 +6,8 @@ interface ScrolioLogoProps {
 
 /**
  * Official Scrolio SVG logos:
- * - `full`: Horizontal wordmark (`/images/Logo_Scrolio..svg`, 290x81)
- * - `mini`: Compact mark (`/images/Logo_Scrolio._Minimaze.svg`, 138x151)
+ * - `full`: Horizontal wordmark (`/images/logo-scrolio.svg`, 290x81)
+ * - `mini`: Compact mark (`/images/logo-scrolio-mini.svg`, 138x151)
  *
  * Best rendered on white or light backgrounds for crisp contrast.
  */
@@ -22,8 +22,8 @@ export function ScrolioLogo({
     <img
       src={
         isMini
-          ? "/images/Logo_Scrolio._Minimaze.svg"
-          : "/images/Logo_Scrolio..svg"
+          ? "/images/logo-scrolio-mini.svg"
+          : "/images/logo-scrolio.svg"
       }
       alt={alt}
       width={isMini ? 138 : 290}

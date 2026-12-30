@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Mail, RefreshCw } from "lucide-react";
-import { AuthCard } from "@/components/shared/AuthCard";
+import { AuthCard } from "@/components/shared/auth/AuthCard";
 import { AuthAlert } from "@/components/shared/auth/AuthAlert";
 import { AuthButton } from "@/components/shared/auth/AuthButton";
 import { AuthField } from "@/components/shared/auth/AuthField";

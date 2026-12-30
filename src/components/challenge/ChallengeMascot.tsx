@@ -27,17 +27,17 @@ const MASCOT_META: Record<
 > = {
   jupi: {
     label: "Jupi",
-    fallbackSrc: "/images/Jupi.svg",
+    fallbackSrc: "/images/jupi.svg",
     viewBoxSize: "86 80 340 340",
   },
   tilo: {
     label: "Tilo",
-    fallbackSrc: "/images/Tilo.svg",
+    fallbackSrc: "/images/tilo.svg",
     viewBoxSize: "56 26 400 400",
   },
   bibi: {
     label: "Bibi",
-    fallbackSrc: "/images/Bibi.svg",
+    fallbackSrc: "/images/bibi.svg",
     viewBoxSize: "86 112 340 340",
   },
 };
@@ -340,7 +340,6 @@ export function ChallengeMascot({
           lottieRef={lottieRef}
           src={rendered.data}
           loop={shouldLoop}
-          autoplay
           subscriptions={subscriptions}
           rendererSettings={rendererSettings}
           className="w-full h-full bg-transparent"

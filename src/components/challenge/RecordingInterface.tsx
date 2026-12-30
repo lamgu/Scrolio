@@ -989,7 +989,7 @@ export function RecordingInterface({
           <div className="flex flex-col items-center gap-3 px-4 text-center">
             <div className="w-24 h-24 rounded-full bg-pure-white p-4 border-2 border-secondary-soft flex items-center justify-center shadow-sm">
               <img
-                src="/images/Bibi.svg"
+                src="/images/bibi.svg"
                 alt="Bibi — Speaking"
                 width={64}
                 height={42}

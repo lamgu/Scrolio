@@ -49,7 +49,7 @@ export default function GlobalErrorPage({
             className="pointer-events-none absolute bottom-0 left-[58%] -translate-x-1/2 translate-y-[35%] z-0 select-none"
           >
             <img
-              src="/images/Bibi_404.svg"
+              src="/images/bibi-404.svg"
               alt=""
               width={143}
               height={92}

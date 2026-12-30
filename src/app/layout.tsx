@@ -13,12 +13,12 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       {
-        url: "/images/Logo_Scrolio._Minimaze.svg",
+        url: "/images/logo-scrolio-mini.svg",
         type: "image/svg+xml",
       },
     ],
-    shortcut: "/images/Logo_Scrolio._Minimaze.svg",
-    apple: "/images/Logo_Scrolio._Minimaze.svg",
+    shortcut: "/images/logo-scrolio-mini.svg",
+    apple: "/images/logo-scrolio-mini.svg",
   },
 };
 

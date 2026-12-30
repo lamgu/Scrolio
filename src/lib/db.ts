@@ -612,7 +612,7 @@ async function runMigrations(db: AsyncDatabase) {
           display_name TEXT NOT NULL,
           email TEXT NOT NULL UNIQUE,
           password_hash TEXT NOT NULL,
-          avatar_url TEXT NOT NULL DEFAULT '/images/Jupi.svg',
+          avatar_url TEXT NOT NULL DEFAULT '/images/jupi.svg',
           role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin', 'super_admin')),
           skill_level TEXT NOT NULL DEFAULT 'Beginner' CHECK (skill_level IN ('Beginner', 'Intermediate', 'Advanced')),
           total_xp INTEGER NOT NULL DEFAULT 0,
@@ -652,7 +652,7 @@ async function initSchema(db: AsyncDatabase) {
       display_name TEXT NOT NULL,
       email TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
-      avatar_url TEXT NOT NULL DEFAULT '/images/Jupi.svg',
+      avatar_url TEXT NOT NULL DEFAULT '/images/jupi.svg',
       role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin', 'super_admin')),
       skill_level TEXT NOT NULL DEFAULT 'Beginner' CHECK (skill_level IN ('Beginner', 'Intermediate', 'Advanced')),
       total_xp INTEGER NOT NULL DEFAULT 0,
@@ -1048,6 +1048,21 @@ function safeParseJson<T>(raw: unknown, fallback: T): T {
   }
 }
 
+export function normalizeAvatarUrl(raw: unknown): string {
+  const val = typeof raw === "string" ? raw.trim() : "";
+  if (!val) return "/images/jupi.svg";
+  if (val === "/images/Jupi.svg" || val === "/images/scrolio-mascot.png" || val === "/images/mascot-speaking.jpg") {
+    return "/images/jupi.svg";
+  }
+  if (val === "/images/Tilo.svg" || val === "/images/mascot-understanding.jpg") {
+    return "/images/tilo.svg";
+  }
+  if (val === "/images/Bibi.svg" || val === "/images/mascot-perspectives.jpg") {
+    return "/images/bibi.svg";
+  }
+  return val;
+}
+
 function mapUserRow(row: Record<string, unknown>): PublicUser {
   const progressLevel = row.progress_level ? String(row.progress_level) : null;
   const xpSum =
@@ -1062,7 +1077,7 @@ function mapUserRow(row: Record<string, unknown>): PublicUser {
     username: String(row.username),
     display_name: String(row.display_name),
     email: String(row.email),
-    avatar_url: String(row.avatar_url || "/images/Jupi.svg"),
+    avatar_url: normalizeAvatarUrl(row.avatar_url),
     role: normalizeUserRole(row.role),
     skill_level: (progressLevel || String(row.skill_level || "Beginner")) as MainUserLevel,
     total_xp: xpSum,
@@ -1250,7 +1265,7 @@ export async function createUser(input: {
     displayName,
     normalizedEmail,
     input.password_hash,
-    "/images/Jupi.svg",
+    "/images/jupi.svg",
     input.gender ?? null,
     input.birth_year ?? null,
     input.email_verified ? 1 : 0
@@ -1502,7 +1517,7 @@ export async function findOrCreateOAuthUser(input: {
   const avatarUrl =
     input.avatar_url && /^https?:\/\//i.test(input.avatar_url)
       ? input.avatar_url.trim()
-      : "/images/Jupi.svg";
+      : "/images/jupi.svg";
   // 3-part sentinel guarantees verifyPassword() always returns false for OAuth-only accounts
   const oauthPasswordSentinel = `!oauth:${input.provider}:disabled`;
 
@@ -4032,7 +4047,7 @@ export async function getRankLeaderboard(
       userId: String(row.id),
       username: String(row.username || ""),
       displayName: String(row.display_name || row.username || "Learner"),
-      avatarUrl: String(row.avatar_url || "/images/Jupi.svg"),
+      avatarUrl: normalizeAvatarUrl(row.avatar_url),
       rankId: rankCfg.id,
       rankLevel: rankCfg.level,
       totalExp,

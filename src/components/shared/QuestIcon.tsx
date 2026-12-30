@@ -4,7 +4,7 @@ interface QuestIconProps {
 }
 
 /**
- * Official Scrolio Daily Quest icon (`/images/Icon_Quest.svg`, 95x95).
+ * Official Scrolio Daily Quest icon (`/images/icon-quest.svg`, 95x95).
  */
 export function QuestIcon({
   className = "w-5 h-5",
@@ -12,7 +12,7 @@ export function QuestIcon({
 }: QuestIconProps) {
   return (
     <img
-      src="/images/Icon_Quest.svg"
+      src="/images/icon-quest.svg"
       alt={alt}
       width={95}
       height={95}

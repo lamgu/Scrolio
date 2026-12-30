@@ -13,7 +13,7 @@ export function ConceptSection() {
               className="pointer-events-none absolute inset-6 rounded-full bg-primary-indigo/15 blur-2xl"
             />
             <img
-              src="/images/Icon_Handphone.svg"
+              src="/images/icon-handphone.svg"
               alt="Kurasi Scroll Media Sosial — Scrolio"
               width={118}
               height={170}

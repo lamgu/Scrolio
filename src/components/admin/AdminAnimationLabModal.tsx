@@ -655,14 +655,6 @@ export function AdminAnimationLabModal({
                       />
                     </div>
 
-                    {rankUpgraded && flipStage !== "flip-out" && (
-                      <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute -top-2 -right-2 w-8 h-8 rounded-full bg-soft-yellow border-2 border-deep-charcoal text-deep-charcoal flex items-center justify-center animate-celebrate-bounce"
-                      >
-                        <Sparkles className="w-4 h-4" />
-                      </span>
-                    )}
                   </div>
 
                   <div className="relative z-10 mt-5 flex flex-col items-center gap-1.5">

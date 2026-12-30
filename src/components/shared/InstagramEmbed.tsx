@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
-  ExternalLink,
   Instagram,
+  Pause,
   Play,
   Volume2,
   VolumeX,
@@ -35,19 +35,12 @@ interface InstagramEmbedProps {
   suppressContextMenu?: boolean;
 }
 
-interface FloatingPopoverPos {
-  x: number;
-  y: number;
-}
-
 /**
  * Clean media-only Instagram Embed with:
  * - Accurate footer trim so "View more on Instagram" & native IG icons never peek through
- * - Bidirectional IntersectionObserver: mounts iframe near viewport & unmounts far-offscreen
- *   top/bottom iframes (preserving exact height) to keep scrolling fast and lightweight
- * - Subtle dark left/right hover gradients so Instagram carousel arrows stand out clearly
- * - Center click shield: left-clicking the media opens a floating "View on Instagram" button
- *   next to the pointer instead of abruptly navigating to Instagram
+ * - Latched IntersectionObserver (no unmount/reload flicker during scroll)
+ * - Full native video Play/Pause/Mute interactivity on both Desktop (official IG iframe)
+ *   and Mobile (native full-bleed player with explicit Play/Pause + auto-pause offscreen)
  */
 export function InstagramEmbed({
   url,
@@ -55,11 +48,11 @@ export function InstagramEmbed({
   title,
   compact = false,
   eager = false,
-  suppressContextMenu = false,
 }: InstagramEmbedProps) {
   const parsed = parseInstagramUrl(url);
   const containerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   const [inView, setInView] = useState<boolean>(eager);
   const [iframeLoaded, setIframeLoaded] = useState(false);
@@ -71,11 +64,12 @@ export function InstagramEmbed({
   );
   const [mobileMediaLoading, setMobileMediaLoading] = useState<boolean>(false);
   const [activeSlideIdx, setActiveSlideIdx] = useState<number>(0);
-  const [videoMuted, setVideoMuted] = useState<boolean>(true);
+  const [videoMuted, setVideoMuted] = useState<boolean>(false);
+  const [videoPlaying, setVideoPlaying] = useState<boolean>(false);
+  const [failedVideoUrls, setFailedVideoUrls] = useState<Record<string, boolean>>({});
   const [measuredTotalHeight, setMeasuredTotalHeight] = useState<number | null>(
     null
   );
-  const [popover, setPopover] = useState<FloatingPopoverPos | null>(null);
 
   // Official Instagram uncaptioned `/embed/` chrome dimensions:
   // Top IG creator header = 54px.
@@ -102,11 +96,54 @@ export function InstagramEmbed({
   useEffect(() => {
     setIframeLoaded(false);
     setMeasuredTotalHeight(null);
-    setPopover(null);
     setActiveSlideIdx(0);
-    setVideoMuted(true);
+    setVideoMuted(false);
+    setVideoPlaying(false);
+    setFailedVideoUrls({});
     setMobileMedia(null);
   }, [url]);
+
+  // Reset playback state when switching carousel slides on mobile
+  useEffect(() => {
+    setVideoPlaying(false);
+  }, [activeSlideIdx]);
+
+  // Automatically pause mobile video when scrolled out of view so it never keeps playing offscreen
+  useEffect(() => {
+    if (!isMobileViewport) return;
+    const node = containerRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting && videoRef.current && !videoRef.current.paused) {
+          videoRef.current.pause();
+        }
+      },
+      { threshold: 0.15 }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [isMobileViewport]);
+
+  function handleToggleMobileVideo(e: React.MouseEvent) {
+    e.stopPropagation();
+    const vid = videoRef.current;
+    if (!vid) return;
+    if (vid.paused || vid.ended) {
+      const p = vid.play();
+      if (p && typeof p.catch === "function") {
+        p.catch(() => {
+          // If browser blocks unmuted play, retry muted so user can still watch immediately
+          vid.muted = true;
+          setVideoMuted(true);
+          vid.play().catch(() => {});
+        });
+      }
+    } else {
+      vid.pause();
+    }
+  }
 
   // Track container width cleanly for desktop/fallback embed sizing
   useEffect(() => {
@@ -230,49 +267,6 @@ export function InstagramEmbed({
     return () => window.removeEventListener("message", handleMessage);
   }, [inView, thumbnailUrl]);
 
-  // Dismiss floating "View on Instagram" popover on Escape or outside click
-  useEffect(() => {
-    if (!popover) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setPopover(null);
-    }
-    function onDocClick(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setPopover(null);
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    document.addEventListener("mousedown", onDocClick);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.removeEventListener("mousedown", onDocClick);
-    };
-  }, [popover]);
-
-  function handleMediaRightClick(e: React.MouseEvent<HTMLDivElement>) {
-    e.preventDefault();
-    if (suppressContextMenu) return;
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-
-    const rawX = e.clientX - rect.left;
-    const rawY = e.clientY - rect.top;
-
-    // Clamp popover position nicely inside the media frame so it never clips outside
-    const POPOVER_W = 178;
-    const POPOVER_H = 40;
-    const clampedX = Math.min(
-      Math.max(12, rawX + 10),
-      Math.max(12, rect.width - POPOVER_W - 12)
-    );
-    const clampedY = Math.min(
-      Math.max(12, rawY - POPOVER_H / 2),
-      Math.max(12, rect.height - POPOVER_H - 12)
-    );
-
-    setPopover({ x: clampedX, y: clampedY });
-  }
-
   if (!parsed.valid || !parsed.embedIframeUrl || !parsed.canonicalUrl) {
     return (
       <div className="w-full aspect-square bg-light-gray flex flex-col items-center justify-center gap-2 text-subtle-ink">
@@ -309,26 +303,76 @@ export function InstagramEmbed({
           </div>
         ) : (
           <div className="relative w-full bg-pure-white">
-            {currentSlide.videoUrl ? (
+            {currentSlide.videoUrl && !failedVideoUrls[currentSlide.videoUrl] ? (
               <div className="relative w-full bg-deep-charcoal">
                 <video
+                  ref={videoRef}
                   key={currentSlide.videoUrl}
                   src={currentSlide.videoUrl}
                   poster={currentSlide.imageUrl}
                   playsInline
-                  autoPlay
                   loop
+                  preload="metadata"
                   muted={videoMuted}
+                  onPlay={() => setVideoPlaying(true)}
+                  onPause={() => setVideoPlaying(false)}
+                  onEnded={() => setVideoPlaying(false)}
+                  onError={() => {
+                    if (currentSlide.videoUrl) {
+                      setFailedVideoUrls((prev) => ({
+                        ...prev,
+                        [currentSlide.videoUrl!]: true,
+                      }));
+                    }
+                  }}
                   className="w-full max-h-[520px] object-cover block"
                 />
+
+                {/* Tap-to-Play / Pause Button covering center of video (safe from FeedCard swipe because it's a button!) */}
+                <button
+                  type="button"
+                  onClick={handleToggleMobileVideo}
+                  aria-label={videoPlaying ? "Jeda video" : "Putar video"}
+                  className="absolute inset-0 z-10 flex items-center justify-center bg-transparent focus:outline-none"
+                >
+                  <span
+                    className={`w-14 h-14 rounded-full bg-deep-charcoal/70 text-pure-white border border-pure-white/25 backdrop-blur-xs flex items-center justify-center shadow-lg transition-all duration-200 ${
+                      videoPlaying
+                        ? "opacity-0 scale-90 pointer-events-none"
+                        : "opacity-100 scale-100"
+                    }`}
+                  >
+                    <Play className="w-6 h-6 fill-pure-white ml-0.5" />
+                  </span>
+                </button>
+
+                {/* Bottom-Left Explicit Play / Pause Pill */}
+                <button
+                  type="button"
+                  onClick={handleToggleMobileVideo}
+                  aria-label={videoPlaying ? "Jeda video" : "Putar video"}
+                  className="absolute bottom-3 left-3 z-20 w-8 h-8 rounded-full bg-deep-charcoal/75 text-pure-white flex items-center justify-center backdrop-blur-xs active:scale-95 transition-transform"
+                >
+                  {videoPlaying ? (
+                    <Pause className="w-4 h-4 fill-pure-white" />
+                  ) : (
+                    <Play className="w-4 h-4 fill-pure-white ml-0.5" />
+                  )}
+                </button>
+
+                {/* Bottom-Right Mute / Unmute Toggle */}
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setVideoMuted((m) => !m);
+                    const nextMuted = !videoMuted;
+                    setVideoMuted(nextMuted);
+                    if (videoRef.current) {
+                      videoRef.current.muted = nextMuted;
+                    }
                   }}
                   aria-label={videoMuted ? "Nyalakan suara" : "Matikan suara"}
-                  className="absolute bottom-3 right-3 z-20 w-8 h-8 rounded-full bg-deep-charcoal/75 text-pure-white flex items-center justify-center backdrop-blur-xs"
+                  className="absolute bottom-3 right-3 z-20 w-8 h-8 rounded-full bg-deep-charcoal/75 text-pure-white flex items-center justify-center backdrop-blur-xs active:scale-95 transition-transform"
                 >
                   {videoMuted ? (
                     <VolumeX className="w-4 h-4" />
@@ -359,8 +403,9 @@ export function InstagramEmbed({
               />
             )}
 
-            {/* Reel indicator & open-on-Instagram pill when direct video stream isn't provided */}
-            {parsed.type === "reel" && !currentSlide.videoUrl && (
+            {/* Reel indicator & open-on-Instagram pill when direct video stream isn't provided or failed */}
+            {parsed.type === "reel" &&
+              (!currentSlide.videoUrl || failedVideoUrls[currentSlide.videoUrl]) && (
               <a
                 href={parsed.canonicalUrl}
                 target="_blank"
@@ -507,7 +552,7 @@ export function InstagramEmbed({
         </>
       )}
 
-      {/* Thin Dark Left & Right Edge Gradients on Hover (makes carousel slide buttons stand out, pointer-events-none so arrows stay clickable!) */}
+      {/* Thin Dark Left & Right Edge Gradients on Hover (makes carousel slide buttons stand out, pointer-events-none so arrows & center video Play/Pause stay 100% clickable!) */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-y-0 left-0 w-16 z-20 bg-gradient-to-r from-black/45 via-black/15 to-transparent opacity-0 group-hover/media:opacity-100 transition-opacity duration-200"
@@ -516,38 +561,6 @@ export function InstagramEmbed({
         aria-hidden="true"
         className="pointer-events-none absolute inset-y-0 right-0 w-16 z-20 bg-gradient-to-l from-black/45 via-black/15 to-transparent opacity-0 group-hover/media:opacity-100 transition-opacity duration-200"
       />
-
-      {/* Center Interaction Layer: right-click shows "View on Instagram" next to pointer; left/right edges stay open for IG carousel arrows */}
-      <div
-        onContextMenu={handleMediaRightClick}
-        onClick={() => popover && setPopover(null)}
-        style={{ touchAction: "pan-y" }}
-        className={`absolute z-20 left-[42px] right-[42px] sm:left-[56px] sm:right-[56px] top-0 ${
-          parsed.type === "reel" ? "bottom-[52px]" : "bottom-0"
-        }`}
-        aria-label="Klik kanan untuk opsi View on Instagram"
-      />
-
-      {/* Floating "View on Instagram" Button next to Pointer */}
-      {popover && (
-        <div
-          className="absolute z-30 transition-all duration-150"
-          style={{ left: `${popover.x}px`, top: `${popover.y}px` }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <a
-            href={parsed.canonicalUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => setPopover(null)}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-deep-charcoal/95 hover:bg-primary-indigo text-pure-white text-xs font-headline font-bold shadow-lg border border-pure-white/15 whitespace-nowrap transition-colors"
-          >
-            <Instagram className="w-3.5 h-3.5 shrink-0" />
-            <span>View on Instagram</span>
-            <ExternalLink className="w-3 h-3 opacity-80 shrink-0" />
-          </a>
-        </div>
-      )}
     </div>
   );
 }

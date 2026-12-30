@@ -855,7 +855,7 @@ export function ChallengeCompleted({
                     <div className="w-full grid grid-cols-3 gap-2">
                       <div className="rounded-[14px] bg-warm-cream border border-soft-yellow/70 p-2.5 flex flex-col items-center gap-1">
                         <img
-                          src="/images/Tilo.svg"
+                          src="/images/tilo.svg"
                           alt="Tilo"
                           className="w-8 h-8 object-contain"
                         />
@@ -869,7 +869,7 @@ export function ChallengeCompleted({
 
                       <div className="rounded-[14px] bg-secondary-soft/50 border border-secondary-coral/40 p-2.5 flex flex-col items-center gap-1">
                         <img
-                          src="/images/Bibi.svg"
+                          src="/images/bibi.svg"
                           alt="Bibi"
                           className="w-8 h-8 object-contain"
                         />
@@ -883,7 +883,7 @@ export function ChallengeCompleted({
 
                       <div className="rounded-[14px] bg-primary-soft/60 border border-primary-indigo/30 p-2.5 flex flex-col items-center gap-1">
                         <img
-                          src="/images/Jupi.svg"
+                          src="/images/jupi.svg"
                           alt="Jupi"
                           className="w-8 h-8 object-contain"
                         />

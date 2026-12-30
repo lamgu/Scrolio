@@ -14,7 +14,6 @@ import {
   Loader2,
   Lock,
   Route,
-  Sparkles,
   Trophy,
   Users,
 } from "lucide-react";
@@ -50,21 +49,21 @@ const MAP_STAT_CONFIG: {
   {
     id: "understanding-problems",
     label: "Understanding Problems",
-    mascotSrc: "/images/Tilo.svg",
+    mascotSrc: "/images/tilo.svg",
     mascotBg: "bg-warm-cream border-soft-yellow/70",
     barClass: "bg-soft-yellow",
   },
   {
     id: "analyzing-perspectives",
     label: "Analyzing Perspectives",
-    mascotSrc: "/images/Bibi.svg",
+    mascotSrc: "/images/bibi.svg",
     mascotBg: "bg-secondary-soft/50 border-secondary-coral/40",
     barClass: "bg-secondary-coral",
   },
   {
     id: "speaking",
     label: "Speaking",
-    mascotSrc: "/images/Jupi.svg",
+    mascotSrc: "/images/jupi.svg",
     mascotBg: "bg-primary-soft/60 border-primary-indigo/30",
     barClass: "bg-primary-indigo",
   },
@@ -242,14 +241,6 @@ export function LevelPageClient({ initialOverview }: LevelPageClientProps) {
                 />
               </div>
 
-              {justUpgradedTo && flipStage !== "flip-out" && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -top-2 -right-2 w-8 h-8 rounded-full bg-soft-yellow border-2 border-deep-charcoal text-deep-charcoal flex items-center justify-center animate-celebrate-bounce"
-                >
-                  <Sparkles className="w-4 h-4" />
-                </span>
-              )}
             </div>
 
             {/* Rank Name & Level */}

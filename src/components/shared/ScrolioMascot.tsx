@@ -17,7 +17,7 @@ export const OFFICIAL_MASCOTS: Record<MascotKey, MascotMeta> = {
   tilo: {
     key: "tilo",
     name: "Tilo",
-    src: "/images/Tilo.svg",
+    src: "/images/tilo.svg",
     competency: "Understanding Problems",
     keyword: "Understand",
     primaryHex: "#F5D66E",
@@ -29,7 +29,7 @@ export const OFFICIAL_MASCOTS: Record<MascotKey, MascotMeta> = {
   bibi: {
     key: "bibi",
     name: "Bibi",
-    src: "/images/Bibi.svg",
+    src: "/images/bibi.svg",
     competency: "Analyzing Perspectives",
     keyword: "Analyze",
     primaryHex: "#FF826E",
@@ -41,7 +41,7 @@ export const OFFICIAL_MASCOTS: Record<MascotKey, MascotMeta> = {
   jupi: {
     key: "jupi",
     name: "Jupi",
-    src: "/images/Jupi.svg",
+    src: "/images/jupi.svg",
     competency: "Speaking",
     keyword: "Express",
     primaryHex: "#6258D9",
@@ -53,10 +53,13 @@ export const OFFICIAL_MASCOTS: Record<MascotKey, MascotMeta> = {
 };
 
 const LEGACY_MASCOT_MAP: Record<string, string> = {
-  "/images/scrolio-mascot.png": "/images/Jupi.svg",
-  "/images/mascot-understanding.jpg": "/images/Tilo.svg",
-  "/images/mascot-perspectives.jpg": "/images/Bibi.svg",
-  "/images/mascot-speaking.jpg": "/images/Jupi.svg",
+  "/images/scrolio-mascot.png": "/images/jupi.svg",
+  "/images/mascot-understanding.jpg": "/images/tilo.svg",
+  "/images/mascot-perspectives.jpg": "/images/bibi.svg",
+  "/images/mascot-speaking.jpg": "/images/jupi.svg",
+  "/images/Jupi.svg": "/images/jupi.svg",
+  "/images/Tilo.svg": "/images/tilo.svg",
+  "/images/Bibi.svg": "/images/bibi.svg",
 };
 
 /**
@@ -70,10 +73,11 @@ export function resolveMascotAvatar(avatarUrl?: string | null): string {
 
 export function isOfficialMascotSvg(src?: string | null): boolean {
   if (!src) return false;
+  const lower = src.toLowerCase();
   return (
-    src.endsWith("/Jupi.svg") ||
-    src.endsWith("/Tilo.svg") ||
-    src.endsWith("/Bibi.svg")
+    lower.endsWith("/jupi.svg") ||
+    lower.endsWith("/tilo.svg") ||
+    lower.endsWith("/bibi.svg")
   );
 }
 

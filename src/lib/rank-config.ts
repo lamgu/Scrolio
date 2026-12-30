@@ -8,7 +8,7 @@ export interface RankTierConfig {
   level: 1 | 2 | 3 | 4 | 5;
   name: string;
   minXpPerMap: number;
-  /** Official Rank SVG medal asset path (e.g., "/images/Rank/Rookie.svg"). */
+  /** Official Rank SVG medal asset path (e.g., "/images/rank/rookie.svg"). */
   badgeAssetUrl: string;
   theme: {
     pillBg: string;
@@ -31,7 +31,7 @@ export const RANK_TIERS: RankTierConfig[] = [
     level: 1,
     name: "Rookie",
     minXpPerMap: 0,
-    badgeAssetUrl: "/images/Rank/Rookie.svg",
+    badgeAssetUrl: "/images/rank/rookie.svg",
     theme: {
       pillBg: "bg-tertiary-soft",
       pillText: "text-mint-dark",
@@ -46,7 +46,7 @@ export const RANK_TIERS: RankTierConfig[] = [
     level: 2,
     name: "Explorer",
     minXpPerMap: 300,
-    badgeAssetUrl: "/images/Rank/Explorer.svg",
+    badgeAssetUrl: "/images/rank/explorer.svg",
     theme: {
       pillBg: "bg-warning-soft",
       pillText: "text-deep-charcoal",
@@ -61,7 +61,7 @@ export const RANK_TIERS: RankTierConfig[] = [
     level: 3,
     name: "Thinking",
     minXpPerMap: 600,
-    badgeAssetUrl: "/images/Rank/Thinking.svg",
+    badgeAssetUrl: "/images/rank/thinking.svg",
     theme: {
       pillBg: "bg-primary-soft",
       pillText: "text-primary-indigo",
@@ -76,7 +76,7 @@ export const RANK_TIERS: RankTierConfig[] = [
     level: 4,
     name: "Analyst",
     minXpPerMap: 1000,
-    badgeAssetUrl: "/images/Rank/Analyst.svg",
+    badgeAssetUrl: "/images/rank/analyst.svg",
     theme: {
       pillBg: "bg-secondary-soft",
       pillText: "text-secondary-coral-dark",
@@ -91,7 +91,7 @@ export const RANK_TIERS: RankTierConfig[] = [
     level: 5,
     name: "Luminary",
     minXpPerMap: 1500,
-    badgeAssetUrl: "/images/Rank/Luminary.svg",
+    badgeAssetUrl: "/images/rank/luminary.svg",
     theme: {
       pillBg: "bg-deep-charcoal",
       pillText: "text-soft-yellow",

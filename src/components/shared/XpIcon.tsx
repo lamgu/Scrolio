@@ -4,12 +4,12 @@ interface XpIconProps {
 }
 
 /**
- * Official Scrolio XP badge icon (`/images/XP_Logo.svg`, 95x95).
+ * Official Scrolio XP badge icon (`/images/icon-xp.svg`, 95x95).
  */
 export function XpIcon({ className = "w-4 h-4", alt = "XP" }: XpIconProps) {
   return (
     <img
-      src="/images/XP_Logo.svg"
+      src="/images/icon-xp.svg"
       alt={alt}
       width={95}
       height={95}

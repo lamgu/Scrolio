@@ -33,7 +33,7 @@ export function HeroSection() {
         className="pointer-events-none absolute right-0 bottom-0 z-0 w-[210px] sm:w-[320px] md:w-[400px] lg:w-[500px] xl:w-[560px] max-w-[65vw] lg:max-w-[78vw] select-none"
       >
         <img
-          src="/images/Background_Home.png"
+          src="/images/background-home.png"
           alt=""
           width={766}
           height={854}

@@ -75,7 +75,7 @@ const COMPETENCY_META: Record<
     name: "Understanding Problems",
     keyword: "Understand",
     mascotName: "Tilo",
-    mascotSrc: "/images/Tilo.svg",
+    mascotSrc: "/images/tilo.svg",
     shortDesc: "Tangkap inti masalah, penyebab, dan dampaknya.",
     detailDesc:
       "Melatih kepekaan membedah isu di balik konten viral: menemukan persoalan utama, akar penyebab, pihak terdampak, dan relevansinya.",
@@ -90,7 +90,7 @@ const COMPETENCY_META: Record<
     name: "Analyzing Perspectives",
     keyword: "Analyze",
     mascotName: "Bibi",
-    mascotSrc: "/images/Bibi.svg",
+    mascotSrc: "/images/bibi.svg",
     shortDesc: "Lihat berbagai sudut pandang dan susun argumen.",
     detailDesc:
       "Melatih berpikir seimbang dengan melihat sudut pandang berbeda, menguji bukti, dan menyusun kesimpulan yang dapat dipertanggungjawabkan.",
@@ -105,7 +105,7 @@ const COMPETENCY_META: Record<
     name: "Speaking",
     keyword: "Express",
     mascotName: "Jupi",
-    mascotSrc: "/images/Jupi.svg",
+    mascotSrc: "/images/jupi.svg",
     shortDesc: "Sampaikan gagasanmu secara terstruktur dan jelas.",
     detailDesc:
       "Melatih keberanian berbicara secara runtut, jelas, dan selaras dengan hasil pemahaman serta analisismu dari tahap sebelumnya.",
@@ -274,7 +274,7 @@ function StepVisualIllustration({ step }: { step: number }) {
             </span>
           </div>
           <div className="h-24 rounded-[12px] bg-warm-cream border border-border-gray/80 flex items-center justify-center gap-3 px-3">
-            <img src="/images/Tilo.svg" alt="Tilo" className="w-10 h-10 object-contain" />
+            <img src="/images/tilo.svg" alt="Tilo" className="w-10 h-10 object-contain" />
             <div className="text-left">
               <p className="font-headline font-bold text-xs text-deep-charcoal">
                 Konten + Komentar Pilihan
@@ -319,7 +319,7 @@ function StepVisualIllustration({ step }: { step: number }) {
       return (
         <div className="rounded-[18px] border border-soft-yellow bg-warm-cream/70 p-3.5 shadow-xs flex flex-col gap-2.5">
           <div className="flex items-center gap-2.5">
-            <img src="/images/Tilo.svg" alt="Tilo" className="w-9 h-9 object-contain" />
+            <img src="/images/tilo.svg" alt="Tilo" className="w-9 h-9 object-contain" />
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wide text-muted-ink">
                 Stage 1
@@ -342,7 +342,7 @@ function StepVisualIllustration({ step }: { step: number }) {
       return (
         <div className="rounded-[18px] border border-secondary-coral/50 bg-secondary-soft/45 p-3.5 shadow-xs flex flex-col gap-2.5">
           <div className="flex items-center gap-2.5">
-            <img src="/images/Bibi.svg" alt="Bibi" className="w-9 h-9 object-contain" />
+            <img src="/images/bibi.svg" alt="Bibi" className="w-9 h-9 object-contain" />
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wide text-secondary-coral-dark">
                 Stage 2
@@ -370,7 +370,7 @@ function StepVisualIllustration({ step }: { step: number }) {
         <div className="rounded-[18px] border border-primary-indigo/35 bg-primary-soft/45 p-3.5 shadow-xs flex flex-col gap-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <img src="/images/Jupi.svg" alt="Jupi" className="w-9 h-9 object-contain" />
+              <img src="/images/jupi.svg" alt="Jupi" className="w-9 h-9 object-contain" />
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wide text-primary-indigo">
                   Stage 3

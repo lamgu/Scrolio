@@ -52,9 +52,13 @@ export function DiscoverFeed({
     try {
       const res = await fetch("/api/energy", { cache: "no-store" });
       if (!res.ok) return;
-      const data = (await res.json()) as UserEnergyState;
-      if (typeof data?.currentEnergy === "number") {
-        setEnergy(data);
+      const data = (await res.json()) as {
+        energy?: UserEnergyState;
+        currentEnergy?: number;
+      };
+      const nextEnergy = data?.energy ?? (typeof data?.currentEnergy === "number" ? (data as unknown as UserEnergyState) : null);
+      if (nextEnergy && typeof nextEnergy.currentEnergy === "number") {
+        setEnergy(nextEnergy);
       }
     } catch {
       // Ignore transient network errors
