@@ -1,39 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { Inter, Nunito, Onest, Red_Hat_Mono } from "next/font/google";
 import { WaveTransitionProvider } from "@/components/shared/WaveTransitionProvider";
 import { LanguageProvider } from "@/components/shared/LanguageProvider";
 import { GlobalTutorialProvider } from "@/components/shared/GlobalTutorialProvider";
 import { getServerLanguage } from "@/lib/i18n-server";
 import "./globals.css";
-
-const nunito = Nunito({
-  subsets: ["latin"],
-  weight: ["700", "800"],
-  variable: "--font-nunito",
-  display: "swap",
-});
-
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-inter",
-  display: "swap",
-});
-
-const onest = Onest({
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
-  variable: "--font-onest",
-  display: "swap",
-});
-
-const redHatMono = Red_Hat_Mono({
-  subsets: ["latin"],
-  weight: ["500", "600"],
-  variable: "--font-red-hat-mono",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "Scrolio — Don't Just Scroll. Think.",
@@ -59,10 +30,19 @@ export default async function RootLayout({
   const initialLang = await getServerLanguage();
 
   return (
-    <html
-      lang={initialLang}
-      className={`${nunito.variable} ${inter.variable} ${onest.variable} ${redHatMono.variable}`}
-    >
+    <html lang={initialLang}>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800&family=Onest:wght@500;600;700;800&family=Red+Hat+Mono:wght@500;600&display=swap"
+        />
+      </head>
       <body className="bg-pure-white text-deep-charcoal font-body antialiased selection:bg-primary-soft selection:text-primary-indigo">
         <LanguageProvider initialLang={initialLang}>
           <WaveTransitionProvider>{children}</WaveTransitionProvider>
