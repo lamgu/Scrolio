@@ -117,6 +117,8 @@ export async function authenticateWithGoogleCode(
   });
 
   if (!tokenRes.ok) {
+    const errText = await tokenRes.text().catch(() => "");
+    console.error("[Google OAuth] token exchange failed:", tokenRes.status, errText);
     return {
       ok: false,
       status: 401,

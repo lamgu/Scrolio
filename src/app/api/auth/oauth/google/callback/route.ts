@@ -46,6 +46,7 @@ export async function GET(request: NextRequest) {
     const result = await authenticateWithGoogleCode(code, redirectUri);
 
     if (!result.ok) {
+      console.error("[Google OAuth Callback] result failed:", result.status, result.error);
       const errorCode =
         result.status === 403 ? "oauth_unverified" : "oauth_failed";
       return redirectWithClearedState(
@@ -64,7 +65,8 @@ export async function GET(request: NextRequest) {
       ? getSafeRedirectPath(stateCheck.next, "/")
       : "/onboarding";
     return redirectWithClearedState(new URL(safeNext, request.url));
-  } catch {
+  } catch (err) {
+    console.error("[Google OAuth Callback] unexpected error:", err);
     return redirectWithClearedState(
       new URL("/login?error=oauth_failed", request.url)
     );
