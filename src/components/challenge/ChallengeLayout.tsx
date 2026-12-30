@@ -114,7 +114,7 @@ export function ChallengeLayout({
   );
 
   return (
-    <div className="min-h-screen bg-pure-white flex flex-col">
+    <div className="min-h-screen overflow-x-clip bg-pure-white flex flex-col">
       {/* Minimal Clean Top Bar */}
       <header className="sticky top-0 z-30 bg-pure-white/95 backdrop-blur-sm border-b border-border-gray">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-2">

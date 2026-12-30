@@ -612,7 +612,7 @@ async function runMigrations(db: AsyncDatabase) {
           display_name TEXT NOT NULL,
           email TEXT NOT NULL UNIQUE,
           password_hash TEXT NOT NULL,
-          avatar_url TEXT NOT NULL DEFAULT '/images/scrolio-mascot.png',
+          avatar_url TEXT NOT NULL DEFAULT '/images/Jupi.svg',
           role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin', 'super_admin')),
           skill_level TEXT NOT NULL DEFAULT 'Beginner' CHECK (skill_level IN ('Beginner', 'Intermediate', 'Advanced')),
           total_xp INTEGER NOT NULL DEFAULT 0,
@@ -652,7 +652,7 @@ async function initSchema(db: AsyncDatabase) {
       display_name TEXT NOT NULL,
       email TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
-      avatar_url TEXT NOT NULL DEFAULT '/images/scrolio-mascot.png',
+      avatar_url TEXT NOT NULL DEFAULT '/images/Jupi.svg',
       role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin', 'super_admin')),
       skill_level TEXT NOT NULL DEFAULT 'Beginner' CHECK (skill_level IN ('Beginner', 'Intermediate', 'Advanced')),
       total_xp INTEGER NOT NULL DEFAULT 0,
@@ -1502,7 +1502,7 @@ export async function findOrCreateOAuthUser(input: {
   const avatarUrl =
     input.avatar_url && /^https?:\/\//i.test(input.avatar_url)
       ? input.avatar_url.trim()
-      : "/images/scrolio-mascot.png";
+      : "/images/Jupi.svg";
   // 3-part sentinel guarantees verifyPassword() always returns false for OAuth-only accounts
   const oauthPasswordSentinel = `!oauth:${input.provider}:disabled`;
 
@@ -2073,6 +2073,7 @@ export interface CompleteChallengeInput {
 
 export interface ChallengeCompletionResult {
   alreadyAwarded: boolean;
+  isRetry?: boolean;
   historyId: string;
   challengeId: string;
   stageDurations: {
@@ -2465,6 +2466,11 @@ export async function completeChallengeAndAwardXp(
 
       return {
         alreadyAwarded: true,
+        isRetry:
+          earned["understanding-problems"] +
+            earned["analyzing-perspectives"] +
+            earned.speaking ===
+          0,
         historyId: String(existingRow.id),
         challengeId: String(existingRow.challenge_id),
         stageDurations: {
@@ -2502,7 +2508,17 @@ export async function completeChallengeAndAwardXp(
       };
     }
 
-    // 2. Load current user_progress inside lock
+    // 2. Check if user has ALREADY completed this challenge before -> Retry Mode (AI Score only, 0 EXP!)
+    const priorCompleted = await db
+      .prepare(
+        `SELECT id FROM challenge_history
+         WHERE user_id = ? AND challenge_id = ? AND status = 'completed'
+         LIMIT 1`
+      )
+      .get(input.userId, input.challengeId) as { id?: string } | undefined;
+    const isRetryNoXp = Boolean(priorCompleted);
+
+    // 3. Load current user_progress inside lock
     const progRow = await db
       .prepare("SELECT * FROM user_progress WHERE user_id = ? LIMIT 1")
       .get(input.userId) as Record<string, unknown>;
@@ -2514,7 +2530,7 @@ export async function completeChallengeAndAwardXp(
       speaking: Number(progRow.xp_speaking || 0),
     };
 
-    // 3. Evaluate scores & independent XP rewards (XP Reward = Learning Map Score)
+    // 4. Evaluate scores & independent XP rewards (Strictly 0 XP on Retry — AI scoring & feedback only!)
     const evalResult = challengeEvaluationService.evaluate({
       userLevel: levelBefore,
       selectedLevel: input.selectedLevel,
@@ -2524,20 +2540,26 @@ export async function completeChallengeAndAwardXp(
       aiAssessment: input.aiAssessment,
     });
 
+    const awardedXp: Record<LearningMapId, number> = isRetryNoXp
+      ? {
+          "understanding-problems": 0,
+          "analyzing-perspectives": 0,
+          speaking: 0,
+        }
+      : evalResult.xpRewards;
+
     const xpAfter: Record<LearningMapId, number> = {
       "understanding-problems":
-        xpBefore["understanding-problems"] +
-        evalResult.xpRewards["understanding-problems"],
+        xpBefore["understanding-problems"] + awardedXp["understanding-problems"],
       "analyzing-perspectives":
-        xpBefore["analyzing-perspectives"] +
-        evalResult.xpRewards["analyzing-perspectives"],
-      speaking: xpBefore.speaking + evalResult.xpRewards.speaking,
+        xpBefore["analyzing-perspectives"] + awardedXp["analyzing-perspectives"],
+      speaking: xpBefore.speaking + awardedXp.speaking,
     };
 
     const now = input.completedAtOverride || new Date().toISOString();
     const historyId = `hist_${crypto.randomUUID().slice(0, 12)}`;
 
-    // 4. Insert challenge_history first so recent 3-challenge average includes this completion
+    // 5. Insert challenge_history with real AI scores (and 0 XP when retrying)
     await db.prepare(
       `INSERT INTO challenge_history (
         id, user_id, challenge_id, node_scope, attempt_token, status, selected_level,
@@ -2559,33 +2581,36 @@ export async function completeChallengeAndAwardXp(
       evalResult.scores["understanding-problems"],
       evalResult.scores["analyzing-perspectives"],
       evalResult.scores.speaking,
-      evalResult.xpRewards["understanding-problems"],
-      evalResult.xpRewards["analyzing-perspectives"],
-      evalResult.xpRewards.speaking,
+      awardedXp["understanding-problems"],
+      awardedXp["analyzing-perspectives"],
+      awardedXp.speaking,
       evalResult.evaluationSource,
       levelBefore,
       levelBefore,
       now
     );
 
-    // 5. Insert traceable XP transactions (strictly 1 per Learning Map, source = 'challenge_completion')
-    const insertTx = db.prepare(
-      `INSERT INTO xp_transactions (
-        id, user_id, challenge_history_id, challenge_id, map_id,
-        xp_earned, source, reference_id, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, 'challenge_completion', ?, ?)`
-    );
-    for (const mapId of LEARNING_MAP_IDS) {
-      await insertTx.run(
-        `tx_${crypto.randomUUID().slice(0, 12)}`,
-        input.userId,
-        historyId,
-        input.challengeId,
-        mapId,
-        evalResult.xpRewards[mapId],
-        historyId,
-        now
+    // 6. Insert traceable XP transactions ONLY when XP > 0 (never on Retry)
+    if (!isRetryNoXp) {
+      const insertTx = db.prepare(
+        `INSERT INTO xp_transactions (
+          id, user_id, challenge_history_id, challenge_id, map_id,
+          xp_earned, source, reference_id, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'challenge_completion', ?, ?)`
       );
+      for (const mapId of LEARNING_MAP_IDS) {
+        if (awardedXp[mapId] <= 0) continue;
+        await insertTx.run(
+          `tx_${crypto.randomUUID().slice(0, 12)}`,
+          input.userId,
+          historyId,
+          input.challengeId,
+          mapId,
+          awardedXp[mapId],
+          historyId,
+          now
+        );
+      }
     }
 
     // 6. Check 5-level Rank readiness — NEVER auto-upgrade Rank!
@@ -2684,29 +2709,33 @@ export async function completeChallengeAndAwardXp(
       );
     }
 
-    // 9. Advance Daily Quests atomically using server completion timestamp
-    //    (marks quest completed & ready to claim via the Claim EXP button!)
-    await advanceDailyQuestsForChallengeCompletionTx(db, {
-      userId: input.userId,
-      challengeId: input.challengeId,
-      historyId,
-      xpEarnedByMap: evalResult.xpRewards,
-      completedAtIso: now,
-    });
+    // 9. Advance Daily Quests atomically using server completion timestamp (only for first-time XP completions)
+    if (!isRetryNoXp) {
+      await advanceDailyQuestsForChallengeCompletionTx(db, {
+        userId: input.userId,
+        challengeId: input.challengeId,
+        historyId,
+        xpEarnedByMap: awardedXp,
+        completedAtIso: now,
+      });
+    }
 
-    // 10. Update Daily Streak atomically (ignites streak automatically on first completed feed of a new day!)
-    const streakUpdate = await recordStreakActivityTx(db, {
-      userId: input.userId,
-      challengeId: input.challengeId,
-      historyId,
-      completedAtIso: now,
-    });
+    // 10. Update Daily Streak atomically (only for first-time XP completions)
+    const streakUpdate = isRetryNoXp
+      ? undefined
+      : await recordStreakActivityTx(db, {
+          userId: input.userId,
+          challengeId: input.challengeId,
+          historyId,
+          completedAtIso: now,
+        });
 
     await db.exec("COMMIT");
 
     const snapshot = await getUserProgressSnapshot(input.userId);
     return {
       alreadyAwarded: false,
+      isRetry: isRetryNoXp,
       historyId,
       challengeId: input.challengeId,
       stageDurations: {
@@ -2715,7 +2744,7 @@ export async function completeChallengeAndAwardXp(
         stage3Sec: Math.max(1, Math.round(input.stageDurations.stage3Sec)),
       },
       scores: evalResult.scores,
-      xpEarned: evalResult.xpRewards,
+      xpEarned: awardedXp,
       xpBefore,
       xpAfter,
       levelBefore,
@@ -3099,6 +3128,196 @@ function mapChallengeSessionRow(
   };
 }
 
+const CHALLENGE_TOTAL_MINUTES_BY_LEVEL: Record<string, number> = {
+  Beginner: 5,
+  Developing: 7,
+  Intermediate: 10,
+  Advanced: 12,
+  Expert: 15,
+};
+
+function computeSessionRemainingSeconds(
+  startedAtIso: string,
+  selectedLevel: string
+): { totalDurationSec: number; expiresAtIso: string; remainingSeconds: number } {
+  const totalMinutes = CHALLENGE_TOTAL_MINUTES_BY_LEVEL[selectedLevel] ?? 10;
+  const totalDurationSec = totalMinutes * 60;
+  const parsedStart = Date.parse(startedAtIso);
+  const startMs = Number.isNaN(parsedStart) ? Date.now() : parsedStart;
+  const expiresAtMs = startMs + totalDurationSec * 1000;
+  const remainingSeconds = Math.max(
+    0,
+    Math.floor((expiresAtMs - Date.now()) / 1000)
+  );
+  return {
+    totalDurationSec,
+    expiresAtIso: new Date(expiresAtMs).toISOString(),
+    remainingSeconds,
+  };
+}
+
+export interface PreviousChallengeCompletionSummary {
+  attemptCount: number;
+  completedAt: string;
+  xpEarned: {
+    understanding: number;
+    analyzing: number;
+    speaking: number;
+    total: number;
+  };
+  latestScores: {
+    understanding: number;
+    analyzing: number;
+    speaking: number;
+    overall: number;
+  };
+}
+
+export interface ActiveChallengeHomeSummary {
+  sessionId: string;
+  challengeId: string;
+  title: string;
+  creatorName: string;
+  selectedLevel: MainUserLevel;
+  stageProgress: 1 | 2 | 3;
+  totalDurationSec: number;
+  startedAt: string;
+  expiresAt: string;
+  remainingSeconds: number;
+}
+
+export async function getUserLatestCompletedChallengeSummary(
+  userId: string,
+  challengeId: string
+): Promise<PreviousChallengeCompletionSummary | null> {
+  const db = await getDb();
+  const rows = (await db
+    .prepare(
+      `SELECT id, score_understanding, score_analyzing, score_speaking,
+              xp_understanding, xp_analyzing, xp_speaking, completed_at
+       FROM challenge_history
+       WHERE user_id = ? AND challenge_id = ? AND status = 'completed'
+       ORDER BY completed_at DESC`
+    )
+    .all(userId, challengeId)) as Record<string, unknown>[];
+
+  if (!rows || rows.length === 0) return null;
+
+  const latest = rows[0];
+  // Use the XP-awarding row (first/highest XP completion) so the user sees the real EXP they earned
+  const xpRow =
+    rows.find(
+      (r) =>
+        Number(r.xp_understanding || 0) +
+          Number(r.xp_analyzing || 0) +
+          Number(r.xp_speaking || 0) >
+        0
+    ) ?? latest;
+
+  const xpUnderstanding = Number(xpRow.xp_understanding || 0);
+  const xpAnalyzing = Number(xpRow.xp_analyzing || 0);
+  const xpSpeaking = Number(xpRow.xp_speaking || 0);
+
+  const scoreUnderstanding = Number(latest.score_understanding || 0);
+  const scoreAnalyzing = Number(latest.score_analyzing || 0);
+  const scoreSpeaking = Number(latest.score_speaking || 0);
+  const overall = Math.round(
+    (scoreUnderstanding + scoreAnalyzing + scoreSpeaking) / 3
+  );
+
+  return {
+    attemptCount: rows.length,
+    completedAt: String(latest.completed_at || ""),
+    xpEarned: {
+      understanding: xpUnderstanding,
+      analyzing: xpAnalyzing,
+      speaking: xpSpeaking,
+      total: xpUnderstanding + xpAnalyzing + xpSpeaking,
+    },
+    latestScores: {
+      understanding: scoreUnderstanding,
+      analyzing: scoreAnalyzing,
+      speaking: scoreSpeaking,
+      overall,
+    },
+  };
+}
+
+export async function getLatestActiveChallengeForHome(
+  userId: string
+): Promise<ActiveChallengeHomeSummary | null> {
+  const db = await getDb();
+  const rows = (await db
+    .prepare(
+      `SELECT cs.id, cs.challenge_id, cs.selected_level, cs.stage_progress,
+              cs.started_at, cs.updated_at,
+              c.title, c.creator_name
+       FROM challenge_sessions cs
+       INNER JOIN contents c ON c.id = cs.challenge_id
+       WHERE cs.user_id = ?
+         AND cs.session_status = 'active'
+         AND c.status = 'published'
+       ORDER BY cs.updated_at DESC
+       LIMIT 5`
+    )
+    .all(userId)) as Record<string, unknown>[];
+
+  const nowIso = new Date().toISOString();
+
+  for (const row of rows) {
+    const level = String(row.selected_level || "Intermediate") as MainUserLevel;
+    const startedAt = String(row.started_at || nowIso);
+    const timing = computeSessionRemainingSeconds(startedAt, level);
+
+    if (timing.remainingSeconds <= 0) {
+      // Auto-close expired challenge sessions so stale pop-ups never appear
+      await db
+        .prepare(
+          `UPDATE challenge_sessions
+           SET session_status = 'abandoned', updated_at = ?
+           WHERE id = ? AND user_id = ? AND session_status = 'active'`
+        )
+        .run(nowIso, String(row.id), userId);
+      continue;
+    }
+
+    const rawStage = Number(row.stage_progress || 1);
+    const stageProgress: 1 | 2 | 3 =
+      rawStage === 3 ? 3 : rawStage === 2 ? 2 : 1;
+
+    return {
+      sessionId: String(row.id),
+      challengeId: String(row.challenge_id),
+      title: String(row.title || "Tantangan Scrolio"),
+      creatorName: String(row.creator_name || "@scrolio"),
+      selectedLevel: level,
+      stageProgress,
+      totalDurationSec: timing.totalDurationSec,
+      startedAt,
+      expiresAt: timing.expiresAtIso,
+      remainingSeconds: timing.remainingSeconds,
+    };
+  }
+
+  return null;
+}
+
+export async function abandonChallengeSession(
+  sessionId: string,
+  userId: string
+): Promise<boolean> {
+  const db = await getDb();
+  const nowIso = new Date().toISOString();
+  const res = await db
+    .prepare(
+      `UPDATE challenge_sessions
+       SET session_status = 'abandoned', updated_at = ?
+       WHERE id = ? AND user_id = ? AND session_status = 'active'`
+    )
+    .run(nowIso, sessionId, userId);
+  return Number(res.changes || 0) > 0;
+}
+
 export async function getActiveChallengeSession(
   userId: string,
   challengeId: string,
@@ -3115,7 +3334,25 @@ export async function getActiveChallengeSession(
     )
     .get(userId, challengeId, nodeScope) as Record<string, unknown> | undefined;
 
-  return row ? mapChallengeSessionRow(row) : null;
+  if (!row) return null;
+
+  const session = mapChallengeSessionRow(row);
+  const timing = computeSessionRemainingSeconds(
+    session.started_at,
+    session.selected_level
+  );
+  if (timing.remainingSeconds <= 0) {
+    await db
+      .prepare(
+        `UPDATE challenge_sessions
+         SET session_status = 'abandoned', updated_at = ?
+         WHERE id = ? AND user_id = ? AND session_status = 'active'`
+      )
+      .run(new Date().toISOString(), session.id, userId);
+    return null;
+  }
+
+  return session;
 }
 
 export async function getChallengeSessionById(
@@ -3172,13 +3409,28 @@ export async function startOrResumeChallengeSession(input: {
       | undefined;
 
     if (existing) {
-      await db.exec("COMMIT");
-      return {
-        ok: true,
-        resumed: true,
-        session: mapChallengeSessionRow(existing),
-        energy: energyBefore,
-      };
+      const mappedExisting = mapChallengeSessionRow(existing);
+      const timing = computeSessionRemainingSeconds(
+        mappedExisting.started_at,
+        mappedExisting.selected_level
+      );
+      if (timing.remainingSeconds > 0) {
+        await db.exec("COMMIT");
+        return {
+          ok: true,
+          resumed: true,
+          session: mappedExisting,
+          energy: energyBefore,
+        };
+      }
+      // Expired active session -> mark abandoned and create a fresh session below
+      await db
+        .prepare(
+          `UPDATE challenge_sessions
+           SET session_status = 'abandoned', updated_at = ?
+           WHERE id = ? AND user_id = ? AND session_status = 'active'`
+        )
+        .run(nowIso, mappedExisting.id, input.userId);
     }
 
     // 3. Validate sufficient energy before creating a new session
@@ -3780,7 +4032,7 @@ export async function getRankLeaderboard(
       userId: String(row.id),
       username: String(row.username || ""),
       displayName: String(row.display_name || row.username || "Learner"),
-      avatarUrl: String(row.avatar_url || "/images/scrolio-mascot.png"),
+      avatarUrl: String(row.avatar_url || "/images/Jupi.svg"),
       rankId: rankCfg.id,
       rankLevel: rankCfg.level,
       totalExp,

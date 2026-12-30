@@ -6,7 +6,6 @@ import {
   completeChallengeAndAwardXp,
   getContentAssessmentConfig,
   getContentById,
-  getDefaultDemoUser,
   getPublishedScoringConfig,
   getSessionAssessmentResults,
   getUserEnergyState,
@@ -62,7 +61,7 @@ const evalMetaSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const user = (await getCurrentUser()) || await getDefaultDemoUser();
+  const user = await getCurrentUser();
   if (!user) {
     return NextResponse.json(
       { error: "Autentikasi diperlukan." },

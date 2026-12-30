@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  getDefaultDemoUser,
   getPublishedScoringConfig,
   getRankOverviewForUser,
 } from "@/lib/db";
@@ -11,7 +10,7 @@ import { HowToPlayClient } from "@/components/guide/HowToPlayClient";
 export const dynamic = "force-dynamic";
 
 export default async function HowToPlayPage() {
-  const user = (await getCurrentUser()) || await getDefaultDemoUser();
+  const user = await getCurrentUser();
   if (!user) {
     redirect("/login?next=/how-to-play");
   }

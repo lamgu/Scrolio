@@ -753,7 +753,7 @@ export function ChallengeCompleted({
           <div className="flex items-center gap-2.5">
             <XpIcon className="w-9 h-9" />
             <h1 className="font-headline font-extrabold text-2xl sm:text-3xl text-deep-charcoal tracking-tight">
-              XP Rewards
+              {result.isRetry ? "Penilaian AI" : "XP Rewards"}
             </h1>
 
             <div
@@ -774,7 +774,9 @@ export function ChallengeCompleted({
                   role="tooltip"
                   className="absolute left-0 top-9 z-40 w-64 rounded-[14px] bg-deep-charcoal text-pure-white px-3.5 py-2.5 text-xs leading-relaxed shadow-lg"
                 >
-                  {result.isAiEvaluated
+                  {result.isRetry
+                    ? "Mode Retry tidak menambah EXP karena tantangan ini sudah pernah diselesaikan. Kamu tetap mendapatkan skor dan evaluasi AI lengkap."
+                    : result.isAiEvaluated
                     ? "XP dihitung langsung dari skor evaluasi AI pada masing-masing Learning Map."
                     : "XP sementara dihitung dari kelengkapan penyelesaian challenge. Evaluasi AI akan terhubung pada fase berikutnya."}
                 </div>
@@ -782,12 +784,29 @@ export function ChallengeCompleted({
             </div>
           </div>
 
-          {result.alreadyAwarded && (
-            <span className="px-2.5 py-1 rounded-full bg-warm-cream border border-border-gray text-[11px] font-bold text-muted-ink">
-              Tercatat
+          {result.isRetry ? (
+            <span className="px-2.5 py-1 rounded-full bg-warning-soft border border-soft-yellow text-[11px] font-headline font-bold text-deep-charcoal">
+              Retry · +0 XP
             </span>
+          ) : (
+            result.alreadyAwarded && (
+              <span className="px-2.5 py-1 rounded-full bg-warm-cream border border-border-gray text-[11px] font-bold text-muted-ink">
+                Tercatat
+              </span>
+            )
           )}
         </div>
+
+        {result.isRetry && (
+          <div className="rounded-[16px] border border-soft-yellow bg-warning-soft/65 px-4 py-3 flex items-start gap-2.5 text-xs text-deep-charcoal leading-relaxed">
+            <Info className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              Tantangan ini sudah pernah kamu selesaikan sebelumnya, jadi sesi
+              ulang hanya memberikan <strong>penilaian &amp; feedback AI</strong>{" "}
+              tanpa tambahan EXP.
+            </span>
+          </div>
+        )}
 
         {/* Sequential XP Reward Cards (appear strictly one after another) */}
         <div className="flex flex-col gap-3">

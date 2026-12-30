@@ -14,6 +14,7 @@ import {
 } from "@/lib/progression";
 import { getServerLanguage } from "@/lib/i18n-server";
 import { getLocaleCode, pickText, UI_TEXT } from "@/lib/i18n";
+import { getRankConfig } from "@/lib/rank-config";
 import { AnimatedMascotTrio } from "@/components/shared/AnimatedMascot";
 
 export const dynamic = "force-dynamic";
@@ -47,7 +48,7 @@ export default async function ActivityPage() {
         </h1>
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-soft text-primary-indigo font-headline font-bold text-xs">
           <Award className="w-3.5 h-3.5" />
-          {snapshot.currentLevel}
+          {getRankConfig(snapshot.currentLevel).name}
         </span>
       </div>
 
@@ -117,7 +118,8 @@ export default async function ActivityPage() {
                     {entry.leveled_up && (
                       <span className="px-2.5 py-0.5 rounded-full bg-mint-accent text-mint-dark text-xs font-bold inline-flex items-center gap-1">
                         <Award className="w-3 h-3" />
-                        {entry.level_before} → {entry.level_after}
+                        {getRankConfig(entry.level_before).name} →{" "}
+                        {getRankConfig(entry.level_after).name}
                       </span>
                     )}
                   </div>

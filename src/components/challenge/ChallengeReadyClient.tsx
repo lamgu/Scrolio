@@ -6,23 +6,28 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
+  CheckCircle2,
   ChevronDown,
   Clock,
   CornerDownLeft,
+  Info,
   Play,
   RefreshCw,
   RotateCcw,
-  Sparkles,
 } from "lucide-react";
 import { JupiLoader } from "@/components/shared/JupiLoader";
 import { EnergyIcon } from "@/components/shared/EnergyIcon";
+import { XpIcon } from "@/components/shared/XpIcon";
 import { useLanguage } from "@/components/shared/LanguageProvider";
 import type {
   ChallengeSessionRecord,
   CompetencyAssessmentResult,
   ContentItem,
 } from "@/lib/types";
-import type { ChallengeCompletionResult } from "@/lib/db";
+import type {
+  ChallengeCompletionResult,
+  PreviousChallengeCompletionSummary,
+} from "@/lib/db";
 import type { ContentAssessmentConfig } from "@/lib/assessment-config";
 import type { UserEnergyState } from "@/lib/energy";
 import type { LearningMapId } from "@/lib/progression";
@@ -58,6 +63,8 @@ interface ChallengeReadyClientProps {
   initialLevel?: ChallengeUserLevel;
   initialEnergy: UserEnergyState;
   initialSession?: ChallengeSessionRecord | null;
+  previousCompletion?: PreviousChallengeCompletionSummary | null;
+  autoResume?: boolean;
   assessmentConfig: ContentAssessmentConfig;
   mapId?: LearningMapId;
   nodeId?: string;
@@ -130,11 +137,28 @@ function createIdempotencyKey(sessionId: string): string {
   return `eval_${sessionId}_${rand}`;
 }
 
+function computeRemainingSecondsFromSession(
+  session: ChallengeSessionRecord | null,
+  fallbackLevel: ChallengeUserLevel
+): number {
+  const level =
+    (session?.selected_level as ChallengeUserLevel) || fallbackLevel;
+  const totalSec =
+    (CHALLENGE_DURATION_BY_LEVEL[level]?.total ??
+      CHALLENGE_DURATION_BY_LEVEL[DEFAULT_CHALLENGE_LEVEL].total) * 60;
+  if (!session?.started_at) return totalSec;
+  const startMs = Date.parse(session.started_at);
+  if (Number.isNaN(startMs)) return totalSec;
+  return Math.max(0, Math.floor((startMs + totalSec * 1000 - Date.now()) / 1000));
+}
+
 export function ChallengeReadyClient({
   content,
   initialLevel = DEFAULT_CHALLENGE_LEVEL,
   initialEnergy,
   initialSession = null,
+  previousCompletion = null,
+  autoResume = false,
   assessmentConfig,
   mapId,
   nodeId,
@@ -158,8 +182,16 @@ export function ChallengeReadyClient({
   const [isResumableSession, setIsResumableSession] = useState<boolean>(
     Boolean(initialSession)
   );
+  const [retryConfirmed, setRetryConfirmed] = useState<boolean>(false);
 
-  const [phase, setPhase] = useState<ChallengePhase>("ready");
+  const initialAutoStage: ChallengePhase = (() => {
+    if (!autoResume || !initialSession) return "ready";
+    const validatedMax = computeValidatedMaxStep(initialSession.answers);
+    const desired = Math.min(initialSession.stage_progress || 1, validatedMax);
+    return desired === 3 ? "stage3" : desired === 2 ? "stage2" : "stage1";
+  })();
+
+  const [phase, setPhase] = useState<ChallengePhase>(initialAutoStage);
   const [maxReachedStep, setMaxReachedStep] = useState<0 | 1 | 2 | 3>(
     initialSession ? computeValidatedMaxStep(initialSession.answers) : 0
   );
@@ -167,8 +199,9 @@ export function ChallengeReadyClient({
   const [stage1Question, setStage1Question] = useState<1 | 2>(1);
   const [stage2Question, setStage2Question] = useState<1 | 2>(1);
 
-  const durations = CHALLENGE_DURATION_BY_LEVEL[selectedLevel];
-  const [secondsLeft, setSecondsLeft] = useState<number>(durations.total * 60);
+  const [secondsLeft, setSecondsLeft] = useState<number>(() =>
+    computeRemainingSecondsFromSession(initialSession, selectedLevel)
+  );
 
   const [answers, setAnswers] = useState<ChallengeAnswers>(
     initialSession?.answers || {
@@ -420,6 +453,59 @@ export function ChallengeReadyClient({
     return () => window.clearInterval(id);
   }, [isInActiveStages, secondsLeft]);
 
+  // Keepalive auto-save draft when user accidentally navigates away during an active challenge
+  useEffect(() => {
+    if (tutorialMode || !isInActiveStages || !sessionId) return;
+    const activeStageNum: 1 | 2 | 3 =
+      phase === "stage3" ? 3 : phase === "stage2" ? 2 : 1;
+
+    function flushKeepaliveDraft() {
+      if (!sessionId) return;
+      const payload = JSON.stringify({
+        sessionId,
+        stageProgress: activeStageNum,
+        stageDurations: {
+          stage1Sec: Math.round(stageElapsedMsRef.current.stage1 / 1000),
+          stage2Sec: Math.round(stageElapsedMsRef.current.stage2 / 1000),
+          stage3Sec: Math.round(stageElapsedMsRef.current.stage3 / 1000),
+        },
+        answers,
+      });
+      fetch("/api/challenges/session/draft", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+        keepalive: true,
+      }).catch(() => {});
+    }
+
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flushKeepaliveDraft();
+    };
+    window.addEventListener("pagehide", flushKeepaliveDraft);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flushKeepaliveDraft);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [tutorialMode, isInActiveStages, sessionId, phase, answers]);
+
+  // Start stage clock immediately if auto-resumed from the Home pop-up
+  useEffect(() => {
+    if (
+      autoResume &&
+      (initialAutoStage === "stage1" ||
+        initialAutoStage === "stage2" ||
+        initialAutoStage === "stage3") &&
+      !activeStageTrackerRef.current
+    ) {
+      activeStageTrackerRef.current = {
+        stage: initialAutoStage,
+        startedAt: Date.now(),
+      };
+    }
+  }, [autoResume, initialAutoStage]);
+
   // Cleanup timers & recording object URL
   useEffect(() => {
     return () => {
@@ -605,7 +691,9 @@ export function ChallengeReadyClient({
           setAnswers(resolvedAnswers);
         }
 
-        setSecondsLeft(CHALLENGE_DURATION_BY_LEVEL[selectedLevel].total * 60);
+        setSecondsLeft(
+          computeRemainingSecondsFromSession(activeSession, selectedLevel)
+        );
         setStage1Question(1);
         setStage2Question(1);
         // Play soft Challenge Start chime ONLY when a fresh challenge session actually begins
@@ -675,9 +763,15 @@ export function ChallengeReadyClient({
     setPhase("ready");
   }
 
-  // Keyboard shortcut: press Enter on Ready screen to start
+  const showAlreadyCompletedGate =
+    !tutorialMode &&
+    Boolean(previousCompletion) &&
+    !isResumableSession &&
+    !retryConfirmed;
+
+  // Keyboard shortcut: press Enter on Ready screen to start (disabled while viewing the Previous Completion warning gate)
   useEffect(() => {
-    if (phase !== "ready" || outOfEnergyOpen) return;
+    if (phase !== "ready" || outOfEnergyOpen || showAlreadyCompletedGate) return;
 
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== "Enter") return;
@@ -697,7 +791,7 @@ export function ChallengeReadyClient({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [phase, outOfEnergyOpen, handleStart]);
+  }, [phase, outOfEnergyOpen, showAlreadyCompletedGate, handleStart]);
 
   function handleAnswerChange(key: keyof ChallengeAnswers, value: string) {
     setAnswers((prev) => ({ ...prev, [key]: value }));
@@ -1231,9 +1325,135 @@ export function ChallengeReadyClient({
   }
 
   // ============================================================================
+  // PREVIOUSLY COMPLETED CHALLENGE GATE (Shows earned EXP + AI scores + No-EXP Retry warning)
+  // ============================================================================
+  if (phase === "ready" && showAlreadyCompletedGate && previousCompletion) {
+    return (
+      <div className="min-h-screen bg-pure-white flex flex-col justify-between px-5 sm:px-8 py-6 sm:py-8">
+        <div className="w-full max-w-3xl mx-auto flex items-center justify-between gap-3">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-border-gray bg-pure-white hover:bg-warm-cream text-sm font-headline font-bold text-deep-charcoal shadow-card transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4 text-primary-indigo" />
+            <span>Discover</span>
+          </Link>
+
+          <EnergyIndicator
+            initialEnergy={energy}
+            variant="pill"
+            onEnergyUpdated={setEnergy}
+          />
+        </div>
+
+        <main className="w-full max-w-md mx-auto my-auto py-6 flex flex-col items-center">
+          <div className="w-full rounded-[24px] border border-border-gray bg-pure-white shadow-soft p-5 sm:p-6 flex flex-col gap-4">
+            {/* Compact Status Header */}
+            <div className="flex flex-col items-center text-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-tertiary-soft text-mint-dark font-headline font-bold text-xs">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>{tr("Sudah Selesai", "Completed")}</span>
+              </span>
+              <h1 className="font-headline font-extrabold text-base sm:text-lg text-deep-charcoal tracking-tight leading-snug line-clamp-2">
+                {content.title}
+              </h1>
+            </div>
+
+            {/* Summary: EXP & AI Score */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="rounded-[18px] border border-primary-indigo/20 bg-primary-soft/45 py-3.5 px-3 flex flex-col items-center text-center gap-1">
+                <span className="text-[10.5px] font-headline font-bold text-primary-indigo uppercase tracking-wider">
+                  EXP
+                </span>
+                <div className="inline-flex items-center gap-1.5">
+                  <XpIcon className="w-5 h-5" />
+                  <span className="font-mono font-extrabold text-2xl text-deep-charcoal tabular-nums">
+                    +{previousCompletion.xpEarned.total}
+                  </span>
+                </div>
+              </div>
+
+              <div className="rounded-[18px] border border-border-gray bg-warm-cream/75 py-3.5 px-3 flex flex-col items-center text-center gap-1">
+                <span className="text-[10.5px] font-headline font-bold text-muted-ink uppercase tracking-wider">
+                  {tr("Nilai AI", "AI Score")}
+                </span>
+                <span className="font-mono font-extrabold text-2xl text-deep-charcoal tabular-nums">
+                  {previousCompletion.latestScores.overall}
+                  <span className="text-xs font-bold text-muted-ink">/100</span>
+                </span>
+              </div>
+            </div>
+
+            {/* Compact 3-Competency Scores */}
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-[14px] border border-soft-yellow/70 bg-warm-cream/60 py-2.5 px-2 text-center">
+                <p className="text-[10px] font-headline font-bold text-muted-ink truncate">
+                  Understanding
+                </p>
+                <p className="font-mono font-extrabold text-base text-deep-charcoal mt-0.5 tabular-nums">
+                  {previousCompletion.latestScores.understanding}
+                </p>
+              </div>
+              <div className="rounded-[14px] border border-secondary-coral/35 bg-secondary-soft/40 py-2.5 px-2 text-center">
+                <p className="text-[10px] font-headline font-bold text-muted-ink truncate">
+                  Analyzing
+                </p>
+                <p className="font-mono font-extrabold text-base text-deep-charcoal mt-0.5 tabular-nums">
+                  {previousCompletion.latestScores.analyzing}
+                </p>
+              </div>
+              <div className="rounded-[14px] border border-primary-indigo/25 bg-primary-soft/40 py-2.5 px-2 text-center">
+                <p className="text-[10px] font-headline font-bold text-muted-ink truncate">
+                  Speaking
+                </p>
+                <p className="font-mono font-extrabold text-base text-deep-charcoal mt-0.5 tabular-nums">
+                  {previousCompletion.latestScores.speaking}
+                </p>
+              </div>
+            </div>
+
+            {/* Compact One-Line No-EXP Indicator (No paragraph description) */}
+            <div className="rounded-[14px] border border-soft-yellow bg-warning-soft/70 px-3.5 py-2.5 flex items-center justify-center gap-2 text-xs font-headline font-bold text-deep-charcoal">
+              <Info className="w-4 h-4 shrink-0" />
+              <span>
+                {tr("Retry tidak menambah EXP (+0 XP)", "Retry gives no extra EXP (+0 XP)")}
+              </span>
+            </div>
+
+            {/* Actions */}
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  soundManager.play("buttonTap");
+                  setRetryConfirmed(true);
+                }}
+                className="flex-1 py-3.5 px-5 rounded-[16px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-sm border-b-4 border-primary-indigo-dark active:translate-y-0.5 shadow-soft inline-flex items-center justify-center gap-2 transition-all"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>{tr("Retry", "Retry")}</span>
+              </button>
+
+              <Link
+                href="/"
+                className="py-3.5 px-5 rounded-[16px] border border-border-gray bg-pure-white hover:bg-warm-cream text-deep-charcoal font-headline font-bold text-sm inline-flex items-center justify-center transition-colors"
+              >
+                {tr("Kembali", "Back")}
+              </Link>
+            </div>
+          </div>
+        </main>
+
+        <div className="h-4" aria-hidden="true" />
+      </div>
+    );
+  }
+
+  // ============================================================================
   // READY SCREEN ("ready" & "starting" Beat 1 fill animation)
   // ============================================================================
   const isStarting = phase === "starting";
+  const isRetrySession = !tutorialMode && Boolean(previousCompletion);
 
   return (
     <div className="min-h-screen bg-pure-white flex flex-col justify-between px-5 sm:px-8 py-6 sm:py-8">
@@ -1270,6 +1490,17 @@ export function ChallengeReadyClient({
               "Are you ready to start the challenge?"
             )}
           </h1>
+          {isRetrySession && (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-warning-soft border border-soft-yellow font-headline font-bold text-xs text-deep-charcoal">
+              <Info className="w-3.5 h-3.5" />
+              <span>
+                {tr(
+                  "Mode Retry · Penilaian AI Saja (+0 XP)",
+                  "Retry Mode · AI Score Only (+0 XP)"
+                )}
+              </span>
+            </span>
+          )}
         </div>
 
         {/* 3 Connected Circles (ONLY on Ready screen, with zoomed peek-a-boo mascot eyes) */}

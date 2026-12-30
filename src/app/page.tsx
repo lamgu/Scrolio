@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
 import { getCurrentUser } from "@/lib/auth";
-import { getUserProgressSnapshot, listContents } from "@/lib/db";
+import {
+  getLatestActiveChallengeForHome,
+  getUserProgressSnapshot,
+  listContents,
+} from "@/lib/db";
 import { canAccessAdmin } from "@/lib/rbac";
 import { UserShellServer } from "@/components/user/UserShellServer";
 import { DiscoverFeed } from "@/components/user/DiscoverFeed";
+import { ResumeChallengeModal } from "@/components/user/ResumeChallengeModal";
 import { resolveMascotAvatar } from "@/components/shared/ScrolioMascot";
 import { LandingPage } from "@/components/landing/LandingPage";
 
@@ -22,13 +27,16 @@ export default async function RootPage() {
     return <LandingPage />;
   }
 
-  const snapshot = await getUserProgressSnapshot(sessionUser.id);
-  const { items, total } = await listContents({
-    status: "published",
-    adminAuthoredOnly: true,
-    limit: 3,
-    offset: 0,
-  });
+  const [snapshot, { items, total }, activeChallenge] = await Promise.all([
+    getUserProgressSnapshot(sessionUser.id),
+    listContents({
+      status: "published",
+      adminAuthoredOnly: true,
+      limit: 3,
+      offset: 0,
+    }),
+    getLatestActiveChallengeForHome(sessionUser.id),
+  ]);
 
   return (
     <UserShellServer sessionUser={sessionUser}>
@@ -39,6 +47,7 @@ export default async function RootPage() {
         xpByMap={snapshot.xpByMap}
         canAccessAdminDashboard={canAccessAdmin(sessionUser.role)}
       />
+      <ResumeChallengeModal initialActiveChallenge={activeChallenge} />
     </UserShellServer>
   );
 }

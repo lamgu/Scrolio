@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  getDefaultDemoUser,
   getUserEnergyState,
   listUserEnergyTransactions,
 } from "@/lib/db";
@@ -10,10 +9,10 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const user = (await getCurrentUser()) || await getDefaultDemoUser();
+    const user = await getCurrentUser();
     if (!user) {
       return NextResponse.json(
-        { error: "Akun pengguna tidak ditemukan." },
+        { error: "Autentikasi diperlukan." },
         { status: 401 }
       );
     }

@@ -6,10 +6,8 @@ import { usePathname } from "next/navigation";
 import {
   Award,
   BookOpen,
-  Clock,
   Compass,
   Map,
-  Settings,
   ShieldCheck,
   User,
   X,
@@ -44,7 +42,6 @@ const MOBILE_NAV = [
   { href: "/", label: "Discover", icon: Compass },
   { href: "/learning-maps", label: "Maps", icon: Map },
   { href: "/level", label: "Rank", icon: Award },
-  { href: "/activity", label: "Activity", icon: Clock },
   { href: "/profile", label: "Profil", icon: User },
 ];
 
@@ -331,7 +328,7 @@ export function UserShell({
       <nav
         data-tour="mobile-nav"
         aria-label="Navigasi bawah mobile"
-        className={`lg:hidden fixed left-1/2 -translate-x-1/2 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 w-[calc(100%-2rem)] max-w-[336px] rounded-[26px] border border-border-gray/85 bg-pure-white shadow-[0_12px_32px_rgba(41,40,61,0.14)] p-1.5 flex items-center justify-between gap-1.5 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`lg:hidden fixed left-1/2 -translate-x-1/2 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 w-[calc(100%-2rem)] max-w-[296px] rounded-[26px] border border-border-gray/85 bg-pure-white shadow-[0_12px_32px_rgba(41,40,61,0.14)] p-1.5 flex items-center justify-between gap-1.5 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           mobileNavHidden || mobilePanelOpen
             ? "translate-y-[150%] opacity-0 pointer-events-none"
             : "translate-y-0 opacity-100"

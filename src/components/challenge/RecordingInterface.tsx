@@ -81,6 +81,16 @@ function describeMediaError(err: unknown, target: "camera" | "mic"): string {
     : "Mikrofon belum aktif. Klik segarkan atau pilih perangkat lain.";
 }
 
+function getIdealVideoDimensions(): {
+  width: ConstrainULong;
+  height: ConstrainULong;
+} {
+  if (typeof window !== "undefined" && window.innerWidth < 640) {
+    return { width: { ideal: 720 }, height: { ideal: 960 } };
+  }
+  return { width: { ideal: 1280 }, height: { ideal: 720 } };
+}
+
 function stopStreamTracks(stream: MediaStream | null) {
   if (!stream) return;
   stream.getTracks().forEach((track) => {
@@ -381,8 +391,7 @@ export function RecordingInterface({
       };
 
       const videoConstraint: MediaTrackConstraints = {
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
+        ...getIdealVideoDimensions(),
         ...(opts?.videoDeviceId
           ? { deviceId: { ideal: opts.videoDeviceId } }
           : { facingMode: "user" }),
@@ -598,8 +607,8 @@ export function RecordingInterface({
     try {
       const newVideoStream = await navigator.mediaDevices.getUserMedia({
         video: selectedVideoId
-          ? { deviceId: { ideal: selectedVideoId } }
-          : { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+          ? { deviceId: { ideal: selectedVideoId }, ...getIdealVideoDimensions() }
+          : { facingMode: "user", ...getIdealVideoDimensions() },
       });
       const videoTracks = newVideoStream.getVideoTracks();
       const existingAudioTracks = streamRef.current
@@ -921,7 +930,7 @@ export function RecordingInterface({
       className="rounded-[24px] border border-border-gray bg-pure-white shadow-card p-4 sm:p-5 flex flex-col gap-4"
     >
       {/* Live Camera Preview Viewport (Preview ONLY — video is never saved) */}
-      <div className="relative w-full aspect-video rounded-[20px] overflow-hidden bg-deep-charcoal flex items-center justify-center">
+      <div className="relative w-full max-w-[360px] mx-auto aspect-[3/4] max-h-[58svh] sm:max-w-none sm:max-h-none sm:aspect-video rounded-[20px] overflow-hidden bg-deep-charcoal flex items-center justify-center">
         <video
           ref={videoRef}
           autoPlay
@@ -1052,7 +1061,7 @@ export function RecordingInterface({
 
           {/* Popover Mic Settings Panel (opens when Mic icon is clicked) */}
           {micMenuOpen && (
-            <div className="absolute bottom-14 left-0 sm:left-1/2 sm:-translate-x-1/2 z-40 w-72 rounded-[18px] border border-border-gray bg-pure-white shadow-xl p-3.5 flex flex-col gap-3 animate-reward-pop">
+            <div className="absolute bottom-14 -left-4 sm:left-1/2 sm:-translate-x-1/2 z-40 w-[min(18rem,calc(100vw-3rem))] sm:w-72 rounded-[18px] border border-border-gray bg-pure-white shadow-xl p-3.5 flex flex-col gap-3 animate-reward-pop">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-headline font-extrabold text-xs text-deep-charcoal">
                   Pengaturan Mikrofon

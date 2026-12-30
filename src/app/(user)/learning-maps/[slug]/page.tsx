@@ -1,6 +1,6 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { getDefaultDemoUser, getUserProgressSnapshot } from "@/lib/db";
+import { getUserProgressSnapshot } from "@/lib/db";
 import { LEARNING_MAP_IDS, type LearningMapId } from "@/lib/progression";
 import { LearningMapsWorkspace } from "@/components/learning-maps/LearningMapsWorkspace";
 
@@ -18,8 +18,11 @@ export default async function LearningMapDetailPage({
   }
 
   const activeMapId = slug as LearningMapId;
-  const user = (await getCurrentUser()) || await getDefaultDemoUser();
-  const snapshot = await getUserProgressSnapshot(user?.id || "usr_maya_01");
+  const user = await getCurrentUser();
+  if (!user) {
+    redirect(`/login?next=${encodeURIComponent(`/learning-maps/${slug}`)}`);
+  }
+  const snapshot = await getUserProgressSnapshot(user.id);
 
   return (
     <LearningMapsWorkspace activeMapId={activeMapId} snapshot={snapshot} />

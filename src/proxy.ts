@@ -3,9 +3,9 @@ import { canAccessAdmin } from "./lib/rbac";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "./lib/session-token";
 
 const PRIVATE_USER_PREFIXES = [
+  "/learning-maps",
   "/level",
   "/how-to-play",
-  "/quests",
   "/activity",
   "/profile",
   "/settings",
@@ -14,10 +14,12 @@ const PRIVATE_USER_PREFIXES = [
 ];
 
 function matchesPrefix(pathname: string, prefixes: string[]): boolean {
-  return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+  return prefixes.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
 }
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Allow auth endpoints and login/register pages
@@ -69,9 +71,9 @@ export const config = {
   matcher: [
     "/admin/:path*",
     "/api/admin/:path*",
+    "/learning-maps/:path*",
     "/level/:path*",
     "/how-to-play/:path*",
-    "/quests/:path*",
     "/activity/:path*",
     "/profile/:path*",
     "/settings/:path*",

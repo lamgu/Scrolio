@@ -8,18 +8,8 @@ export interface RankTierConfig {
   level: 1 | 2 | 3 | 4 | 5;
   name: string;
   minXpPerMap: number;
-  /**
-   * Optional official badge asset path (e.g., "/badges/beginner.svg").
-   * Keep null to render the built-in placeholder vector badge; swap this field
-   * later in one place when official badge assets are ready.
-   */
-  badgeAssetUrl: string | null;
-  placeholderVariant:
-    | "beginner"
-    | "developing"
-    | "intermediate"
-    | "advanced"
-    | "expert";
+  /** Official Rank SVG medal asset path (e.g., "/images/Rank/Rookie.svg"). */
+  badgeAssetUrl: string;
   theme: {
     pillBg: string;
     pillText: string;
@@ -42,7 +32,6 @@ export const RANK_TIERS: RankTierConfig[] = [
     name: "Rookie",
     minXpPerMap: 0,
     badgeAssetUrl: "/images/Rank/Rookie.svg",
-    placeholderVariant: "beginner",
     theme: {
       pillBg: "bg-tertiary-soft",
       pillText: "text-mint-dark",
@@ -58,7 +47,6 @@ export const RANK_TIERS: RankTierConfig[] = [
     name: "Explorer",
     minXpPerMap: 300,
     badgeAssetUrl: "/images/Rank/Explorer.svg",
-    placeholderVariant: "developing",
     theme: {
       pillBg: "bg-warning-soft",
       pillText: "text-deep-charcoal",
@@ -74,7 +62,6 @@ export const RANK_TIERS: RankTierConfig[] = [
     name: "Thinking",
     minXpPerMap: 600,
     badgeAssetUrl: "/images/Rank/Thinking.svg",
-    placeholderVariant: "intermediate",
     theme: {
       pillBg: "bg-primary-soft",
       pillText: "text-primary-indigo",
@@ -90,7 +77,6 @@ export const RANK_TIERS: RankTierConfig[] = [
     name: "Analyst",
     minXpPerMap: 1000,
     badgeAssetUrl: "/images/Rank/Analyst.svg",
-    placeholderVariant: "advanced",
     theme: {
       pillBg: "bg-secondary-soft",
       pillText: "text-secondary-coral-dark",
@@ -106,7 +92,6 @@ export const RANK_TIERS: RankTierConfig[] = [
     name: "Luminary",
     minXpPerMap: 1500,
     badgeAssetUrl: "/images/Rank/Luminary.svg",
-    placeholderVariant: "expert",
     theme: {
       pillBg: "bg-deep-charcoal",
       pillText: "text-soft-yellow",

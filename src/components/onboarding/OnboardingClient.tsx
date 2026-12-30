@@ -287,26 +287,26 @@ export function OnboardingClient({
   return (
     <div
       style={{ fontFamily: "var(--font-onest), sans-serif" }}
-      className="min-h-screen bg-pure-white flex flex-col justify-between px-4 py-4 sm:px-8 sm:py-6"
+      className="h-[100dvh] overflow-hidden sm:h-auto sm:min-h-screen sm:overflow-visible bg-pure-white flex flex-col justify-between px-4 py-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-8 sm:py-6"
     >
       {/* Header: Circular Back Button + 5 Segmented Progress Bars */}
-      <header className="w-full max-w-3xl mx-auto flex items-center gap-4">
+      <header className="w-full max-w-3xl mx-auto flex items-center gap-3 sm:gap-4 shrink-0">
         <button
           type="button"
           onClick={handleBackClick}
           disabled={stepIndex === 0 || isBusy}
           aria-label={t.onboarding.backAria}
-          className={`w-10 h-10 rounded-full border border-border-gray bg-pure-white hover:bg-light-gray flex items-center justify-center text-deep-charcoal transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6258D9]/35 ${
+          className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-border-gray bg-pure-white hover:bg-light-gray flex items-center justify-center text-deep-charcoal transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6258D9]/35 ${
             stepIndex === 0
               ? "opacity-0 pointer-events-none"
               : "opacity-100 disabled:opacity-40"
           }`}
         >
-          <ArrowLeft className="w-5 h-5" />
+          <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5" />
         </button>
 
         <div
-          className="flex-1 flex items-center gap-2"
+          className="flex-1 flex items-center gap-1.5 sm:gap-2"
           aria-label="Onboarding progress"
         >
           {Array.from({ length: TOTAL_STEPS }).map((_, idx) => {
@@ -315,7 +315,7 @@ export function OnboardingClient({
             return (
               <div
                 key={idx}
-                className={`h-2.5 flex-1 rounded-full transition-colors duration-300 ${
+                className={`h-2 sm:h-2.5 flex-1 rounded-full transition-colors duration-300 ${
                   isActive
                     ? "bg-[#6258D9]"
                     : isDone
@@ -329,16 +329,21 @@ export function OnboardingClient({
       </header>
 
       {/* Main Content: Larger Mascot (Idle/Success) + Clean Title + Compact Cards */}
-      <main className="w-full max-w-2xl mx-auto my-auto py-3 sm:py-4 flex flex-col items-center gap-5">
-        <div className="flex flex-col items-center gap-1">
+      <main className="w-full max-w-2xl mx-auto flex-1 min-h-0 sm:flex-none sm:my-auto py-1.5 sm:py-4 flex flex-col items-center justify-center gap-3 sm:gap-5">
+        <div className="flex flex-col items-center gap-0.5 sm:gap-1 shrink-0">
           <ChallengeMascot
             key={`onboarding-mascot-${stepIndex}-${activeMascot}`}
             mascot={activeMascot}
             animationState={mascotState}
             size="xl"
+            className={
+              stepIndex === 4
+                ? "max-sm:!w-20 max-sm:!h-20"
+                : "max-sm:!w-24 max-sm:!h-24"
+            }
             onSuccessComplete={handleMascotSuccessComplete}
           />
-          <h1 className="text-xl sm:text-2xl font-extrabold text-deep-charcoal text-center tracking-tight">
+          <h1 className="text-lg sm:text-2xl font-extrabold text-deep-charcoal text-center tracking-tight leading-snug">
             {stepTitle}
           </h1>
         </div>
@@ -434,14 +439,14 @@ export function OnboardingClient({
                   aria-pressed={isSelected}
                   disabled={isBusy}
                   onClick={() => toggleSocial(option.value)}
-                  className={`group rounded-[16px] border-2 px-3 py-4 flex flex-col items-center justify-center gap-2 text-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6258D9]/40 disabled:opacity-60 ${
+                  className={`group rounded-[14px] sm:rounded-[16px] border-2 px-3 py-3 sm:py-4 flex flex-col items-center justify-center gap-1.5 sm:gap-2 text-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6258D9]/40 disabled:opacity-60 ${
                     isSelected
                       ? "border-[#6258D9] bg-[#6258D9]/[0.06] scale-[1.02] shadow-soft"
                       : "border-[#EAEAF0] bg-pure-white hover:border-[#6258D9]/40 hover:bg-light-gray/40"
                   }`}
                 >
                   <span
-                    className={`w-9 h-9 rounded-[11px] flex items-center justify-center transition-colors ${
+                    className={`w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] sm:rounded-[11px] flex items-center justify-center transition-colors ${
                       isSelected
                         ? "bg-[#6258D9]/12 text-[#6258D9]"
                         : "bg-light-gray text-deep-charcoal/80 group-hover:text-[#6258D9]"
@@ -489,14 +494,14 @@ export function OnboardingClient({
                     setError(null);
                     setSelectedDuration(option.value);
                   }}
-                  className={`group rounded-[16px] border-2 px-3 py-4 flex flex-col items-center justify-center gap-2 text-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6258D9]/40 disabled:opacity-60 ${
+                  className={`group rounded-[14px] sm:rounded-[16px] border-2 px-3 py-3 sm:py-4 flex flex-col items-center justify-center gap-1.5 sm:gap-2 text-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6258D9]/40 disabled:opacity-60 ${
                     isSelected
                       ? "border-[#6258D9] bg-[#6258D9]/[0.06] scale-[1.02] shadow-soft"
                       : "border-[#EAEAF0] bg-pure-white hover:border-[#6258D9]/40 hover:bg-light-gray/40"
                   }`}
                 >
                   <span
-                    className={`w-9 h-9 rounded-[11px] flex items-center justify-center transition-colors ${
+                    className={`w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] sm:rounded-[11px] flex items-center justify-center transition-colors ${
                       isSelected
                         ? "bg-[#6258D9]/12 text-[#6258D9]"
                         : "bg-light-gray text-deep-charcoal/80 group-hover:text-[#6258D9]"
@@ -522,7 +527,7 @@ export function OnboardingClient({
           <div
             role="radiogroup"
             aria-label={t.onboarding.discoveryTitle}
-            className="w-full grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3"
+            className="w-full grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3"
           >
             {DISCOVERY_SOURCE_OPTIONS.map((option) => {
               const Icon = SOURCE_ICONS[option.value];
@@ -541,23 +546,23 @@ export function OnboardingClient({
                     setError(null);
                     setDiscoverySource(option.value);
                   }}
-                  className={`group rounded-[16px] border-2 px-3 py-3.5 sm:py-4 flex flex-col items-center justify-center gap-2 text-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6258D9]/40 disabled:opacity-60 ${
+                  className={`group rounded-[13px] sm:rounded-[16px] border-2 px-2.5 py-2 sm:px-3 sm:py-4 flex flex-row sm:flex-col items-center justify-start sm:justify-center gap-2 text-left sm:text-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6258D9]/40 disabled:opacity-60 ${
                     isSelected
-                      ? "border-[#6258D9] bg-[#6258D9]/[0.06] scale-[1.02] shadow-soft"
+                      ? "border-[#6258D9] bg-[#6258D9]/[0.06] scale-[1.01] sm:scale-[1.02] shadow-soft"
                       : "border-[#EAEAF0] bg-pure-white hover:border-[#6258D9]/40 hover:bg-light-gray/40"
                   }`}
                 >
                   <span
-                    className={`w-9 h-9 rounded-[11px] flex items-center justify-center transition-colors ${
+                    className={`w-7 h-7 sm:w-9 sm:h-9 rounded-[9px] sm:rounded-[11px] flex items-center justify-center shrink-0 transition-colors ${
                       isSelected
                         ? "bg-[#6258D9]/12 text-[#6258D9]"
                         : "bg-light-gray text-deep-charcoal/80 group-hover:text-[#6258D9]"
                     }`}
                   >
-                    <Icon className="w-4 h-4" strokeWidth={2.1} />
+                    <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={2.1} />
                   </span>
                   <span
-                    className={`text-xs sm:text-[13px] font-semibold leading-snug ${
+                    className={`text-[11px] sm:text-[13px] font-semibold leading-tight sm:leading-snug ${
                       isSelected ? "text-[#6258D9]" : "text-deep-charcoal"
                     }`}
                   >
@@ -570,8 +575,8 @@ export function OnboardingClient({
         )}
       </main>
 
-      {/* Bottom Action: Centered Continue Pill Button */}
-      <footer className="w-full max-w-3xl mx-auto pt-2 flex justify-center">
+      {/* Bottom Action: Centered Continue Pill Button (always visible without scrolling on mobile) */}
+      <footer className="w-full max-w-3xl mx-auto pt-2 shrink-0 flex justify-center">
         <button
           type="button"
           disabled={!canContinue || isBusy}

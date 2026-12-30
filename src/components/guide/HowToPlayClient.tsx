@@ -8,18 +8,24 @@ import {
   Award,
   BookOpen,
   Brain,
+  Camera,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   Compass,
   Lightbulb,
   Map,
   Mic,
+  RotateCcw,
   Scale,
   Sliders,
   Sparkles,
 } from "lucide-react";
 import { EnergyIcon } from "@/components/shared/EnergyIcon";
+import { QuestIcon } from "@/components/shared/QuestIcon";
+import { StreakIcon } from "@/components/shared/StreakIcon";
+import { XpIcon } from "@/components/shared/XpIcon";
 import type { LearningMapId } from "@/lib/progression";
 import {
   SCORING_CATEGORY_ORDER,
@@ -178,11 +184,11 @@ const CHALLENGE_STEPS: ChallengeStepItem[] = [
   {
     step: 5,
     title: "Speak Your Thoughts",
-    shortDesc: "Sampaikan hasil pemikiranmu melalui presentasi suara/video.",
+    shortDesc: "Presentasikan pemikiranmu lewat rekaman suara & preview kamera.",
     detail:
-      "Di Stage 3, pilih perangkat mikrofon, aktifkan rekaman, dan presentasikan pemahaman, analisis, serta kesimpulanmu seperti sedang berbicara kepada orang lain.",
+      "Di Stage 3, kamera hanya berfungsi sebagai live preview (tidak pernah direkam/disimpan) dan dapat dimatikan kapan saja lewat tombol kamera di pojok kiri atas. Di mobile, tampilan kamera otomatis vertikal. Klik ikon mikrofon untuk memilih perangkat input lalu mulai merekam suaramu.",
     tips: [
-      "Pastikan level indikator mikrofon bergerak saat berbicara.",
+      "Kamera bersifat opsional (live preview saja) — hanya suara yang direkam untuk penilaian AI.",
       "Jaga agar isi presentasimu selaras dengan jawaban tertulis Stage 1 & 2.",
     ],
     accentBg: "bg-primary-soft",
@@ -193,10 +199,10 @@ const CHALLENGE_STEPS: ChallengeStepItem[] = [
     title: "Get Insights & EXP",
     shortDesc: "AI menilai jawabanmu, memberi feedback & menambahkan EXP.",
     detail:
-      "Setelah selesai, AI mengevaluasi ketiga kompetensi berdasarkan rubrik aktif, menampilkan feedback terstruktur, lalu menambahkan EXP ke masing-masing Learning Map.",
+      "Setelah selesai, AI mengevaluasi ketiga kompetensi berdasarkan rubrik aktif, menampilkan feedback terstruktur, lalu menambahkan EXP ke masing-masing Learning Map (serta menyalakan Daily Streak pada hari baru).",
     tips: [
-      "Setiap Learning Map menerima EXP secara terpisah.",
-      "Jika ketiga Map sudah mencapai target, kamu dapat meningkatkan Rank!",
+      "Setiap Learning Map menerima EXP secara terpisah (EXP diberikan pada penyelesaian pertama).",
+      "Jika ketiga Map sudah mencapai target, kamu dapat meningkatkan Rank di halaman Rank!",
     ],
     accentBg: "bg-tertiary-soft",
     accentText: "text-mint-dark",
@@ -690,6 +696,65 @@ export function HowToPlayClient({
             <StepVisualIllustration step={activeStepData.step} />
           </div>
         </div>
+
+        {/* Essential Challenge Rules (Retry, Resume Timer, Energy, Camera Privacy) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="rounded-[18px] border border-border-gray bg-pure-white p-4 flex items-start gap-3">
+            <span className="w-9 h-9 rounded-[12px] bg-warning-soft text-deep-charcoal flex items-center justify-center shrink-0">
+              <RotateCcw className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="font-headline font-extrabold text-xs text-deep-charcoal">
+                Aturan Retry (Penilaian Saja · +0 XP)
+              </p>
+              <p className="text-xs text-muted-ink mt-1 leading-relaxed">
+                Jika membuka kembali tantangan yang sudah pernah selesai, kamu akan melihat ringkasan EXP &amp; skor sebelumnya. Kamu tetap bisa memilih <strong>Retry</strong> untuk latihan dan mendapatkan evaluasi AI baru tanpa tambahan EXP.
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-[18px] border border-border-gray bg-pure-white p-4 flex items-start gap-3">
+            <span className="w-9 h-9 rounded-[12px] bg-primary-soft text-primary-indigo flex items-center justify-center shrink-0">
+              <Clock className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="font-headline font-extrabold text-xs text-deep-charcoal">
+                Lanjutkan Tantangan &amp; Timer Real-Time
+              </p>
+              <p className="text-xs text-muted-ink mt-1 leading-relaxed">
+                Keluar sebelum selesai? Saat kembali ke Home/Discover, pop-up <strong>Lanjutkan Tantangan</strong> muncul dengan sisa waktu yang mengikuti timer asli sesi. Jika waktu habis, sesi otomatis berakhir.
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-[18px] border border-border-gray bg-pure-white p-4 flex items-start gap-3">
+            <span className="w-9 h-9 rounded-[12px] bg-tertiary-soft text-mint-dark flex items-center justify-center shrink-0">
+              <EnergyIcon className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="font-headline font-extrabold text-xs text-deep-charcoal">
+                Sistem Energi (Maks. 5 Energi)
+              </p>
+              <p className="text-xs text-muted-ink mt-1 leading-relaxed">
+                Setiap tantangan baru memakai <strong>1 Energi</strong> dan mencakup Stage 1–3. Energi pulih otomatis berbasis waktu server tanpa perlu refresh manual.
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-[18px] border border-border-gray bg-pure-white p-4 flex items-start gap-3">
+            <span className="w-9 h-9 rounded-[12px] bg-secondary-soft text-secondary-coral-dark flex items-center justify-center shrink-0">
+              <Camera className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="font-headline font-extrabold text-xs text-deep-charcoal">
+                Privasi Kamera &amp; Geser Kartu
+              </p>
+              <p className="text-xs text-muted-ink mt-1 leading-relaxed">
+                Video kamera di Stage 3 hanya <em>live preview</em> (tidak direkam/disimpan) dan bisa dimatikan kapan saja. Selama Stage 1–3, geser tumpukan kartu untuk mengecek ulang postingan.
+              </p>
+            </div>
+          </div>
+        </div>
       </section>
 
       {/* ==================================================================== */}
@@ -1119,6 +1184,47 @@ export function HowToPlayClient({
             </span>
           </div>
         </div>
+
+        {/* Daily Quest (XP for All) & Daily Streak Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="rounded-[20px] border border-primary-indigo/25 bg-primary-soft/30 p-4 flex items-start gap-3.5">
+            <span className="w-10 h-10 rounded-[14px] bg-pure-white border border-border-gray flex items-center justify-center shrink-0">
+              <QuestIcon className="w-5 h-5" />
+            </span>
+            <div className="min-w-0 flex flex-col gap-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-headline font-extrabold text-sm text-deep-charcoal">
+                  Daily Quest — XP for All
+                </p>
+                <span className="px-2 py-0.5 rounded-full bg-pure-white border border-border-gray font-mono text-[10px] font-bold text-primary-indigo">
+                  Reset 00.00 WIB
+                </span>
+              </div>
+              <p className="text-xs text-deep-charcoal/85 leading-relaxed">
+                Selesaikan misi harian (menyelesaikan beberapa feed berbeda &amp; misi target EXP acak di salah satu Map). Saat siap diklaim, muncul <strong>titik merah</strong> di ikon Quest — klik <strong>Claim EXP</strong> untuk langsung memberi reward ke <strong>ketiga Learning Maps sekaligus</strong>.
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-[20px] border border-secondary-coral/35 bg-warm-cream/75 p-4 flex items-start gap-3.5">
+            <span className="w-10 h-10 rounded-[14px] bg-pure-white border border-border-gray flex items-center justify-center shrink-0">
+              <StreakIcon className="w-5 h-5" />
+            </span>
+            <div className="min-w-0 flex flex-col gap-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-headline font-extrabold text-sm text-deep-charcoal">
+                  Daily Streak &amp; Bar EXP Profil
+                </p>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-pure-white border border-border-gray font-mono text-[10px] font-bold text-deep-charcoal">
+                  <XpIcon className="w-3 h-3" /> Real-Time
+                </span>
+              </div>
+              <p className="text-xs text-deep-charcoal/85 leading-relaxed">
+                Selesaikan minimal 1 Challenge setiap hari untuk menyalakan <strong>Daily Streak</strong> di hari baru. Progres total EXP dan badge Rank aktifmu juga selalu tampil ringkas di kartu profil sidebar.
+              </p>
+            </div>
+          </div>
+        </div>
       </section>
 
       {/* ==================================================================== */}
@@ -1199,7 +1305,7 @@ export function HowToPlayClient({
                   03
                 </span>
                 <p className="font-semibold text-deep-charcoal mt-1">
-                  Tekan <strong>&ldquo;Naik Rank&rdquo;</strong> di halaman Level untuk membuka Rank baru.
+                  Tekan <strong>&ldquo;Naik Rank&rdquo;</strong> di halaman Rank untuk membuka Rank baru.
                 </p>
               </div>
             </div>
@@ -1213,7 +1319,7 @@ export function HowToPlayClient({
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-[12px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-bold text-xs border-b-2 border-primary-indigo-dark transition-colors"
               >
                 <Award className="w-4 h-4" />
-                <span>Lihat Halaman Level</span>
+                <span>Lihat Halaman Rank</span>
               </Link>
               <Link
                 href="/learning-maps"

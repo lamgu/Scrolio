@@ -17,6 +17,7 @@ type DeckFace = "question" | "post";
 type SwapPhase = "idle" | "peeling" | "settling";
 
 const DRAG_THRESHOLD_PX = 95;
+const TOUCH_DRAG_THRESHOLD_PX = 60;
 const MAX_DRAG_PX = 180;
 
 /**
@@ -40,6 +41,7 @@ export function CardDeckSwitcher({
   const backCardRef = useRef<HTMLDivElement>(null);
 
   const dragActiveRef = useRef(false);
+  const isTouchDragRef = useRef(false);
   const startXRef = useRef(0);
   const startYRef = useRef(0);
   const lockedAxisRef = useRef<"x" | "y" | null>(null);
@@ -99,15 +101,15 @@ export function CardDeckSwitcher({
     [swapPhase, clearTimers]
   );
 
-  // Direct GPU drag handling (zero React re-renders during pointer move)
+  // Direct GPU drag handling for both Desktop mouse (pointer) & Mobile touch (dedicated touchmove with passive:false)
   useEffect(() => {
-    function applyDragTransforms(dx: number) {
+    function applyDragTransforms(dx: number, thresholdPx = DRAG_THRESHOLD_PX) {
       if (frontCardRef.current) {
         const rot = (dx / MAX_DRAG_PX) * 3.5;
         frontCardRef.current.style.transform = `translate3d(${dx}px, ${Math.abs(dx) * -0.04}px, 0) rotate(${rot.toFixed(2)}deg)`;
       }
       if (backCardRef.current) {
-        const progress = Math.min(1, Math.abs(dx) / DRAG_THRESHOLD_PX);
+        const progress = Math.min(1, Math.abs(dx) / thresholdPx);
         const y = 16 - progress * 10;
         const scale = 0.955 + progress * 0.035;
         backCardRef.current.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
@@ -123,8 +125,8 @@ export function CardDeckSwitcher({
       }
     }
 
-    function handleMove(e: PointerEvent) {
-      if (!dragActiveRef.current) return;
+    function handlePointerMove(e: PointerEvent) {
+      if (!dragActiveRef.current || isTouchDragRef.current) return;
 
       const dx = e.clientX - startXRef.current;
       const dy = e.clientY - startYRef.current;
@@ -149,14 +151,14 @@ export function CardDeckSwitcher({
         if (rafRef.current === null) {
           rafRef.current = window.requestAnimationFrame(() => {
             rafRef.current = null;
-            applyDragTransforms(dragXRef.current);
+            applyDragTransforms(dragXRef.current, DRAG_THRESHOLD_PX);
           });
         }
       }
     }
 
-    function handleUp() {
-      if (!dragActiveRef.current) return;
+    function handlePointerUp() {
+      if (!dragActiveRef.current || isTouchDragRef.current) return;
       dragActiveRef.current = false;
 
       if (rafRef.current !== null) {
@@ -178,17 +180,91 @@ export function CardDeckSwitcher({
       }
     }
 
-    window.addEventListener("pointermove", handleMove, { passive: true });
-    window.addEventListener("pointerup", handleUp);
-    window.addEventListener("pointercancel", handleUp);
+    function handleTouchMove(e: TouchEvent) {
+      if (!dragActiveRef.current || !isTouchDragRef.current) return;
+      if (e.touches.length !== 1) return;
+
+      const touch = e.touches[0];
+      const dx = touch.clientX - startXRef.current;
+      const dy = touch.clientY - startYRef.current;
+
+      if (!lockedAxisRef.current) {
+        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+          lockedAxisRef.current = "x";
+          setIsDragging(true);
+        } else if (Math.abs(dy) > 10) {
+          lockedAxisRef.current = "y";
+          dragActiveRef.current = false;
+          isTouchDragRef.current = false;
+          return;
+        } else {
+          return;
+        }
+      }
+
+      if (lockedAxisRef.current === "x") {
+        if (e.cancelable) {
+          e.preventDefault();
+        }
+        const clamped = Math.max(-MAX_DRAG_PX, Math.min(MAX_DRAG_PX, dx));
+        dragXRef.current = clamped;
+
+        if (rafRef.current === null) {
+          rafRef.current = window.requestAnimationFrame(() => {
+            rafRef.current = null;
+            applyDragTransforms(dragXRef.current, TOUCH_DRAG_THRESHOLD_PX);
+          });
+        }
+      }
+    }
+
+    function handleTouchEnd(e: TouchEvent) {
+      if (!dragActiveRef.current || !isTouchDragRef.current) return;
+      dragActiveRef.current = false;
+      isTouchDragRef.current = false;
+
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+
+      const wasHorizontal = lockedAxisRef.current === "x";
+      const finalDx = dragXRef.current;
+      const isCancelled = e.type === "touchcancel";
+
+      lockedAxisRef.current = null;
+      dragXRef.current = 0;
+      setIsDragging(false);
+
+      clearInlineTransforms();
+
+      if (
+        !isCancelled &&
+        wasHorizontal &&
+        Math.abs(finalDx) >= TOUCH_DRAG_THRESHOLD_PX
+      ) {
+        triggerDeckSwap(finalDx < 0 ? -1 : 1);
+      }
+    }
+
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    window.addEventListener("pointerup", handlePointerUp);
+    window.addEventListener("pointercancel", handlePointerUp);
+    window.addEventListener("touchmove", handleTouchMove, { passive: false });
+    window.addEventListener("touchend", handleTouchEnd);
+    window.addEventListener("touchcancel", handleTouchEnd);
     return () => {
-      window.removeEventListener("pointermove", handleMove);
-      window.removeEventListener("pointerup", handleUp);
-      window.removeEventListener("pointercancel", handleUp);
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("pointercancel", handlePointerUp);
+      window.removeEventListener("touchmove", handleTouchMove);
+      window.removeEventListener("touchend", handleTouchEnd);
+      window.removeEventListener("touchcancel", handleTouchEnd);
     };
   }, [triggerDeckSwap]);
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.pointerType === "touch") return; // Handled cleanly by dedicated touchstart/touchmove
     if (swapPhase !== "idle") return;
     if (e.button !== 0 && e.button !== 2) return;
 
@@ -199,8 +275,28 @@ export function CardDeckSwitcher({
     }
 
     dragActiveRef.current = true;
+    isTouchDragRef.current = false;
     startXRef.current = e.clientX;
     startYRef.current = e.clientY;
+    lockedAxisRef.current = null;
+    dragXRef.current = 0;
+  }
+
+  function handleTouchStart(e: React.TouchEvent<HTMLDivElement>) {
+    if (swapPhase !== "idle") return;
+    if (e.touches.length !== 1) return;
+
+    // Never hijack typing inside textarea or tapping interactive controls
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("textarea, input, select, button, a")) {
+      return;
+    }
+
+    const touch = e.touches[0];
+    dragActiveRef.current = true;
+    isTouchDragRef.current = true;
+    startXRef.current = touch.clientX;
+    startYRef.current = touch.clientY;
     lockedAxisRef.current = null;
     dragXRef.current = 0;
   }
@@ -236,7 +332,7 @@ export function CardDeckSwitcher({
   return (
     <div
       data-tour="card-deck-switcher"
-      className="relative w-full max-w-[760px] mx-auto pb-8"
+      className="relative w-full max-w-[760px] mx-auto mt-6 sm:mt-0 pb-8"
     >
       {/* Faint Swap / Flip Icon Button beside the card (desktop right edge + subtle mobile top-right) */}
       <button
@@ -258,7 +354,9 @@ export function CardDeckSwitcher({
       {/* 2-Card Physical Stack */}
       <div
         className="relative"
+        style={{ touchAction: "pan-y" }}
         onPointerDown={handlePointerDown}
+        onTouchStart={handleTouchStart}
         onContextMenu={(e) => {
           if (isDragging) e.preventDefault();
         }}

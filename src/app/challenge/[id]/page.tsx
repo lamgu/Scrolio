@@ -5,6 +5,7 @@ import {
   getContentAssessmentConfig,
   getContentById,
   getUserEnergyState,
+  getUserLatestCompletedChallengeSummary,
   getUserProgressSnapshot,
 } from "@/lib/db";
 import {
@@ -29,7 +30,12 @@ export default async function ChallengePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ map?: string; node?: string; tutorial?: string }>;
+  searchParams: Promise<{
+    map?: string;
+    node?: string;
+    tutorial?: string;
+    resume?: string;
+  }>;
 }) {
   const { id } = await params;
   const query = await searchParams;
@@ -61,7 +67,11 @@ export default async function ChallengePage({
   const activeSession = tutorialMode
     ? null
     : await getActiveChallengeSession(userId, content.id, nodeId);
+  const previousCompletion = tutorialMode
+    ? null
+    : await getUserLatestCompletedChallengeSummary(userId, content.id);
   const assessmentConfig = await getContentAssessmentConfig(content.id);
+  const autoResume = query.resume === "1" && Boolean(activeSession);
 
   return (
     <ChallengeReadyClient
@@ -69,6 +79,8 @@ export default async function ChallengePage({
       initialLevel={initialLevel}
       initialEnergy={initialEnergy}
       initialSession={activeSession}
+      previousCompletion={previousCompletion}
+      autoResume={autoResume}
       assessmentConfig={assessmentConfig}
       mapId={mapId}
       nodeId={nodeId}

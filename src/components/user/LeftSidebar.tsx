@@ -6,7 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Award,
   BookOpen,
-  Clock,
   Compass,
   LogIn,
   LogOut,
@@ -47,7 +46,6 @@ const NAV_ITEMS: {
   { href: "/learning-maps", label: "Learning Maps", icon: Map },
   { href: "/level", label: "Rank", icon: Award },
   { href: "/how-to-play", label: "How to Play", icon: BookOpen },
-  { href: "/activity", label: "Activity", icon: Clock },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
