@@ -31,7 +31,6 @@ import type {
   Category,
   ContentItem,
   ContentStatus,
-  DifficultyLevel,
   SelectedComment,
 } from "@/lib/types";
 import {
@@ -92,18 +91,12 @@ export function AdminContentDetailClient({
   );
   const [creatorName, setCreatorName] = useState(initialItem.creator_name);
   const [categoryId, setCategoryId] = useState(initialItem.category_id);
-  const [difficulty, setDifficulty] = useState<DifficultyLevel>(
-    initialItem.difficulty
-  );
   const [context, setContext] = useState(initialItem.context);
   const [xpReward, setXpReward] = useState<number>(initialItem.xp_reward);
   const [sortOrder, setSortOrder] = useState<number>(initialItem.sort_order);
   const [status, setStatus] = useState<ContentStatus>(initialItem.status);
   const [comments, setComments] = useState<SelectedComment[]>(
     initialItem.selected_comments || []
-  );
-  const [questions, setQuestions] = useState<string[]>(
-    initialItem.challenge_questions || []
   );
   const [assessmentConfig, setAssessmentConfig] =
     useState<ContentAssessmentConfig>(initialAssessmentConfig);
@@ -122,10 +115,7 @@ export function AdminContentDetailClient({
   const initials = handle.slice(0, 2).toUpperCase();
 
   function addComment() {
-    setComments((prev) => [
-      ...prev,
-      { author: "", text: "", perspective: "" },
-    ]);
+    setComments((prev) => [...prev, { author: "", text: "" }]);
   }
 
   function updateComment(
@@ -140,18 +130,6 @@ export function AdminContentDetailClient({
 
   function removeComment(idx: number) {
     setComments((prev) => prev.filter((_, i) => i !== idx));
-  }
-
-  function addQuestion() {
-    setQuestions((prev) => [...prev, ""]);
-  }
-
-  function updateQuestion(idx: number, val: string) {
-    setQuestions((prev) => prev.map((q, i) => (i === idx ? val : q)));
-  }
-
-  function removeQuestion(idx: number) {
-    setQuestions((prev) => prev.filter((_, i) => i !== idx));
   }
 
   async function handleSaveAll(e?: React.FormEvent) {
@@ -198,11 +176,8 @@ export function AdminContentDetailClient({
         .map((c) => ({
           author: c.author.trim(),
           text: c.text.trim(),
-          perspective: c.perspective?.trim() || undefined,
         }))
         .filter((c) => c.author.length > 0 && c.text.length > 0);
-
-      const cleanedQuestions = questions.map((q) => q.trim()).filter(Boolean);
 
       const res = await fetch(`/api/admin/contents/${item.id}`, {
         method: "PATCH",
@@ -213,13 +188,13 @@ export function AdminContentDetailClient({
           thumbnail_url: thumbnailUrl.trim(),
           creator_name: creatorName.trim(),
           category_id: categoryId,
-          difficulty,
+          difficulty: item.difficulty || "Beginner",
           context: context.trim(),
           xp_reward: Number(xpReward) || 100,
           sort_order: Math.max(1, Number(sortOrder) || 1),
           status,
           selected_comments: cleanedComments,
-          challenge_questions: cleanedQuestions,
+          challenge_questions: item.challenge_questions || [],
         }),
       });
 
@@ -251,7 +226,6 @@ export function AdminContentDetailClient({
       if (data.item) {
         setItem(data.item);
         setComments(data.item.selected_comments || []);
-        setQuestions(data.item.challenge_questions || []);
       }
       if (assessData.config) {
         setAssessmentConfig(assessData.config);
@@ -461,13 +435,13 @@ export function AdminContentDetailClient({
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
           <div className="rounded-[18px] border border-border-gray bg-pure-white p-4 flex flex-col gap-1">
             <span className="text-[11px] font-headline font-bold uppercase tracking-wider text-muted-ink">
-              Kategori &amp; Level
+              Kategori &amp; XP
             </span>
             <p className="font-headline font-extrabold text-sm text-deep-charcoal truncate mt-0.5">
               {activeCategoryName}
             </p>
             <span className="text-[11px] text-muted-ink">
-              {difficulty} • +{xpReward} XP
+              +{xpReward} XP
             </span>
           </div>
 
@@ -630,8 +604,8 @@ export function AdminContentDetailClient({
                     </div>
                   </div>
 
-                  {/* Category, Difficulty, Sort Order, XP, Status */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {/* Category & Sort Order */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     <div className="flex flex-col gap-1.5 col-span-2 sm:col-span-2">
                       <label
                         htmlFor="detail-category"
@@ -653,28 +627,7 @@ export function AdminContentDetailClient({
                       </select>
                     </div>
 
-                    <div className="flex flex-col gap-1.5">
-                      <label
-                        htmlFor="detail-difficulty"
-                        className="text-xs font-headline font-bold text-deep-charcoal"
-                      >
-                        Level
-                      </label>
-                      <select
-                        id="detail-difficulty"
-                        value={difficulty}
-                        onChange={(e) =>
-                          setDifficulty(e.target.value as DifficultyLevel)
-                        }
-                        className="w-full px-3 py-2.5 rounded-[12px] border border-border-gray bg-pure-white text-xs font-semibold text-deep-charcoal"
-                      >
-                        <option value="Beginner">Beginner</option>
-                        <option value="Intermediate">Intermediate</option>
-                        <option value="Advanced">Advanced</option>
-                      </select>
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
+                    <div className="flex flex-col gap-1.5 col-span-2 sm:col-span-1">
                       <label
                         htmlFor="detail-order"
                         className="text-xs font-headline font-bold text-deep-charcoal"
@@ -790,19 +743,6 @@ export function AdminContentDetailClient({
                                 placeholder="Nama komentator (mis. nadia.rahma)"
                                 className="flex-1 px-3 py-1.5 rounded-[10px] border border-border-gray bg-pure-white text-xs"
                               />
-                              <input
-                                type="text"
-                                value={c.perspective || ""}
-                                onChange={(e) =>
-                                  updateComment(
-                                    idx,
-                                    "perspective",
-                                    e.target.value
-                                  )
-                                }
-                                placeholder="Perspektif (opsional)"
-                                className="w-32 sm:w-36 px-3 py-1.5 rounded-[10px] border border-border-gray bg-pure-white text-xs"
-                              />
                               <button
                                 type="button"
                                 onClick={() => removeComment(idx)}
@@ -821,49 +761,6 @@ export function AdminContentDetailClient({
                               placeholder="Isi komentar pilihan..."
                               className="w-full px-3 py-2 rounded-[10px] border border-border-gray bg-pure-white text-xs leading-relaxed"
                             />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Challenge Questions */}
-                  <div className="flex flex-col gap-3 pt-3 border-t border-border-gray">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-headline font-extrabold text-deep-charcoal">
-                        Pertanyaan Pemantik ({questions.length})
-                      </span>
-                      <button
-                        type="button"
-                        onClick={addQuestion}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[10px] bg-light-gray hover:bg-warm-cream text-deep-charcoal text-xs font-headline font-bold transition-colors"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Tambah Pertanyaan</span>
-                      </button>
-                    </div>
-
-                    {questions.length > 0 && (
-                      <div className="flex flex-col gap-2">
-                        {questions.map((q, idx) => (
-                          <div key={idx} className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              value={q}
-                              onChange={(e) =>
-                                updateQuestion(idx, e.target.value)
-                              }
-                              placeholder={`Pertanyaan ${idx + 1}...`}
-                              className="flex-1 px-3 py-2 rounded-[10px] border border-border-gray bg-pure-white text-xs"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => removeQuestion(idx)}
-                              aria-label="Hapus pertanyaan"
-                              className="w-8 h-8 rounded-[10px] border border-border-gray bg-pure-white hover:bg-secondary-soft text-muted-ink hover:text-secondary-coral-dark flex items-center justify-center shrink-0"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
                           </div>
                         ))}
                       </div>
@@ -990,16 +887,9 @@ export function AdminContentDetailClient({
                         .filter((c) => c.author.trim() && c.text.trim())
                         .map((c, idx) => (
                           <div key={idx} className="text-xs text-deep-charcoal/90">
-                            <div className="flex items-center gap-1.5">
-                              <strong className="font-headline">
-                                {c.author.replace(/^@/, "")}
-                              </strong>
-                              {c.perspective && (
-                                <span className="px-1.5 py-0.5 rounded-full bg-light-gray text-[10px] font-bold text-muted-ink">
-                                  {c.perspective}
-                                </span>
-                              )}
-                            </div>
+                            <strong className="font-headline">
+                              {c.author.replace(/^@/, "")}
+                            </strong>
                             <p className="text-muted-ink leading-relaxed mt-0.5">
                               {c.text}
                             </p>

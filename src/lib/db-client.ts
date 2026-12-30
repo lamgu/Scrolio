@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createClient, type Client, type InValue, type Transaction } from "@libsql/client";
 
@@ -131,10 +132,28 @@ function createTursoAdapter(client: Client): AsyncDatabase {
   };
 }
 
+function loadNodeSqlite(): typeof import("node:sqlite") {
+  // Use Node's native getBuiltinModule so Next.js 16 Turbopack doesn't rewrite `require("node:sqlite")`
+  // into an unsupported CommonJS URL external.
+  const builtin = (
+    process as unknown as {
+      getBuiltinModule?: (
+        id: string
+      ) => typeof import("node:sqlite") | undefined;
+    }
+  ).getBuiltinModule?.("node:sqlite");
+
+  if (builtin) {
+    return builtin;
+  }
+
+  const req = createRequire(path.join(process.cwd(), "package.json"));
+  const modName = ["node", "sqlite"].join(":");
+  return req(modName) as typeof import("node:sqlite");
+}
+
 function createLocalSqliteAdapter(dbPath: string): AsyncDatabase {
-  // Dynamic require keeps node:sqlite out of edge/client bundles while supporting offline local dev
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { DatabaseSync } = require("node:sqlite") as typeof import("node:sqlite");
+  const { DatabaseSync } = loadNodeSqlite();
   const dir = path.dirname(dbPath);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });

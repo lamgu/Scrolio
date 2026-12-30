@@ -314,11 +314,6 @@ export function CommentsModal({ item, onClose }: CommentsModalProps) {
                         >
                           Balas
                         </button>
-                        {comment.perspective && (
-                          <span className="px-2 py-0.2 rounded-full bg-primary-soft text-primary-indigo text-[10px] font-bold">
-                            {comment.perspective}
-                          </span>
-                        )}
                       </div>
                     </div>
 

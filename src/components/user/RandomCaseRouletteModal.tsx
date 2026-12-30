@@ -85,6 +85,10 @@ export function RandomCaseRouletteModal({
   const { tr } = useLanguage();
   const [phase, setPhase] = useState<RoulettePhase>("looping");
   const [selectedPost, setSelectedPost] = useState<RandomCasePost | null>(null);
+  const [resolvedPreviewImg, setResolvedPreviewImg] = useState<string | null>(
+    null
+  );
+  const [previewImgFailed, setPreviewImgFailed] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const lastPostIdRef = useRef<string>("");
   const timersRef = useRef<number[]>([]);
@@ -101,6 +105,8 @@ export function RandomCaseRouletteModal({
     }
     setPhase("looping");
     setSelectedPost(null);
+    setResolvedPreviewImg(null);
+    setPreviewImgFailed(false);
     setErrorMsg(null);
   }, [open, clearTimers]);
 
@@ -136,6 +142,26 @@ export function RandomCaseRouletteModal({
       }
 
       const post = (await res.json()) as RandomCasePost;
+
+      // Prefetch real Instagram preview image during the roulette spin so it appears instantly on reveal
+      let prefetchedImg: string | null = post.thumbnail_url || null;
+      if (!prefetchedImg && post.instagram_url) {
+        try {
+          const mediaRes = await fetch(
+            `/api/instagram-media?url=${encodeURIComponent(post.instagram_url)}`
+          );
+          if (mediaRes.ok) {
+            const mediaData = await mediaRes.json();
+            const firstImg = mediaData?.slides?.[0]?.imageUrl;
+            if (typeof firstImg === "string" && firstImg.startsWith("https://")) {
+              prefetchedImg = firstImg;
+            }
+          }
+        } catch {
+          // Non-fatal: fallback card still renders cleanly
+        }
+      }
+
       // Ensure satisfying fast roulette spin lasts at least 1350ms before landing
       const elapsed = Date.now() - rollStartMs;
       const waitMs = Math.max(0, 1350 - elapsed);
@@ -143,6 +169,8 @@ export function RandomCaseRouletteModal({
       const t = window.setTimeout(() => {
         lastPostIdRef.current = post.id;
         setSelectedPost(post);
+        setResolvedPreviewImg(prefetchedImg);
+        setPreviewImgFailed(false);
         setPhase("found");
         soundManager.play("stageComplete");
       }, waitMs);
@@ -188,6 +216,8 @@ export function RandomCaseRouletteModal({
   function handleResetRoll() {
     soundManager.play("buttonTap");
     setSelectedPost(null);
+    setResolvedPreviewImg(null);
+    setPreviewImgFailed(false);
     setPhase("looping");
   }
 
@@ -303,7 +333,10 @@ export function RandomCaseRouletteModal({
               <div className="px-4 py-3 flex items-center justify-between gap-2 border-b border-border-gray/80">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span className="w-8 h-8 rounded-full bg-primary-soft text-primary-indigo font-headline font-extrabold text-xs flex items-center justify-center shrink-0">
-                    {selectedPost.creator_name.slice(0, 2).toUpperCase()}
+                    {selectedPost.creator_name
+                      .replace(/^@/, "")
+                      .slice(0, 2)
+                      .toUpperCase()}
                   </span>
                   <div className="min-w-0">
                     <p className="font-headline font-bold text-xs text-deep-charcoal truncate">
@@ -314,19 +347,24 @@ export function RandomCaseRouletteModal({
                     </p>
                   </div>
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full bg-warm-cream border border-soft-yellow/70 font-headline font-bold text-[10px] text-deep-charcoal shrink-0">
-                  {selectedPost.difficulty}
-                </span>
               </div>
 
-              {/* Post Media / Preview */}
-              {selectedPost.thumbnail_url ? (
-                <div className="w-full aspect-[4/3] bg-light-gray overflow-hidden">
+              {/* Post Media / Preview (Real Instagram preview image prefetched during spin) */}
+              {resolvedPreviewImg && !previewImgFailed ? (
+                <div className="relative w-full aspect-[4/3] bg-light-gray overflow-hidden">
                   <img
-                    src={selectedPost.thumbnail_url}
+                    src={resolvedPreviewImg}
                     alt={selectedPost.title}
-                    className="w-full h-full object-cover"
+                    referrerPolicy="no-referrer"
+                    onError={() => setPreviewImgFailed(true)}
+                    className="w-full h-full object-cover block"
                   />
+                  {selectedPost.instagram_url.includes("/reel/") && (
+                    <span className="pointer-events-none absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-deep-charcoal/75 text-pure-white font-headline font-bold text-[10px]">
+                      <Play className="w-2.5 h-2.5 fill-pure-white" />
+                      <span>Reel</span>
+                    </span>
+                  )}
                 </div>
               ) : (
                 <div className="w-full aspect-[4/3] bg-warm-cream/70 flex flex-col items-center justify-center gap-2.5 p-6 text-center">

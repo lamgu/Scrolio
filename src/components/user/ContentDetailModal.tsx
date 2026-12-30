@@ -42,9 +42,6 @@ export function ContentDetailModal({ item, onClose }: ContentDetailModalProps) {
             <span className="px-2.5 py-0.5 rounded-full bg-primary-soft text-primary-indigo text-xs font-bold">
               {item.category_name}
             </span>
-            <span className="px-2.5 py-0.5 rounded-full bg-light-gray text-deep-charcoal text-xs font-semibold border border-border-gray">
-              {item.difficulty}
-            </span>
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-warning-soft text-deep-charcoal font-mono text-xs font-semibold tabular-nums">
               <XpIcon className="w-3.5 h-3.5" />+{item.xp_reward} XP
             </span>
@@ -105,11 +102,6 @@ export function ContentDetailModal({ item, onClose }: ContentDetailModalProps) {
                       <span className="font-headline font-bold text-xs text-deep-charcoal">
                         @{comment.author.replace(/^@/, "")}
                       </span>
-                      {comment.perspective && (
-                        <span className="px-2 py-0.5 rounded-full bg-primary-soft text-primary-indigo text-[10px] font-bold">
-                          {comment.perspective}
-                        </span>
-                      )}
                     </div>
                     <p className="text-xs text-muted-ink leading-relaxed">
                       &ldquo;{comment.text}&rdquo;

@@ -14,7 +14,6 @@ import type {
   Category,
   ContentItem,
   ContentStatus,
-  DifficultyLevel,
   SelectedComment,
 } from "@/lib/types";
 import { parseInstagramUrl } from "@/lib/instagram";
@@ -48,13 +47,11 @@ export function ContentFormModal({
   const [thumbnailUrl, setThumbnailUrl] = useState("");
   const [creatorName, setCreatorName] = useState("");
   const [categoryId, setCategoryId] = useState("");
-  const [difficulty, setDifficulty] = useState<DifficultyLevel>("Beginner");
   const [context, setContext] = useState("");
   const [xpReward, setXpReward] = useState<number>(100);
   const [sortOrder, setSortOrder] = useState<number>(1);
   const [status, setStatus] = useState<ContentStatus>("draft");
   const [comments, setComments] = useState<SelectedComment[]>([]);
-  const [questions, setQuestions] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<"content" | "assessment">("content");
   const [assessmentConfig, setAssessmentConfig] =
     useState<ContentAssessmentConfig>(() => buildDefaultAssessmentConfig());
@@ -73,13 +70,11 @@ export function ContentFormModal({
       setThumbnailUrl(editingItem.thumbnail_url || "");
       setCreatorName(editingItem.creator_name);
       setCategoryId(editingItem.category_id);
-      setDifficulty(editingItem.difficulty);
       setContext(editingItem.context);
       setXpReward(editingItem.xp_reward);
       setSortOrder(editingItem.sort_order);
       setStatus(editingItem.status);
       setComments(editingItem.selected_comments || []);
-      setQuestions(editingItem.challenge_questions || []);
       setAssessmentConfig(
         buildDefaultAssessmentConfig({
           title: editingItem.title,
@@ -104,13 +99,11 @@ export function ContentFormModal({
       setThumbnailUrl("");
       setCreatorName("");
       setCategoryId(categories[0]?.id || "");
-      setDifficulty("Beginner");
       setContext("");
       setXpReward(100);
       setSortOrder(nextSortOrder);
       setStatus("draft");
-      setComments([{ author: "", text: "", perspective: "" }]);
-      setQuestions([]);
+      setComments([{ author: "", text: "" }]);
       setAssessmentConfig(buildDefaultAssessmentConfig());
     }
   }, [open, editingItem, categories, nextSortOrder]);
@@ -123,7 +116,7 @@ export function ContentFormModal({
   );
 
   function addCommentRow() {
-    setComments((prev) => [...prev, { author: "", text: "", perspective: "" }]);
+    setComments((prev) => [...prev, { author: "", text: "" }]);
   }
 
   function updateCommentRow(
@@ -140,18 +133,6 @@ export function ContentFormModal({
     setComments((prev) => prev.filter((_, i) => i !== idx));
   }
 
-  function addQuestionRow() {
-    setQuestions((prev) => [...prev, ""]);
-  }
-
-  function updateQuestionRow(idx: number, value: string) {
-    setQuestions((prev) => prev.map((q, i) => (i === idx ? value : q)));
-  }
-
-  function removeQuestionRow(idx: number) {
-    setQuestions((prev) => prev.filter((_, i) => i !== idx));
-  }
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -161,13 +142,8 @@ export function ContentFormModal({
       .map((c) => ({
         author: c.author.trim(),
         text: c.text.trim(),
-        perspective: c.perspective?.trim() || undefined,
       }))
       .filter((c) => c.author.length > 0 && c.text.length > 0);
-
-    const cleanQuestions = questions
-      .map((q) => q.trim())
-      .filter((q) => q.length > 0);
 
     const payload = {
       instagram_url: instagramUrl.trim(),
@@ -175,13 +151,13 @@ export function ContentFormModal({
       thumbnail_url: thumbnailUrl.trim(),
       creator_name: creatorName.trim(),
       category_id: categoryId,
-      difficulty,
+      difficulty: editingItem?.difficulty || "Beginner",
       context: context.trim(),
       xp_reward: Number(xpReward) || 100,
       sort_order: Math.max(1, Number(sortOrder) || nextSortOrder),
       status,
       selected_comments: cleanComments,
-      challenge_questions: cleanQuestions,
+      challenge_questions: editingItem?.challenge_questions || [],
     };
 
     const cleanAssessment: ContentAssessmentConfig = {
@@ -425,8 +401,8 @@ export function ContentFormModal({
               </div>
             </div>
 
-            {/* Category, Difficulty, Status, Sort Order */}
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {/* Category, Sort Order, Status */}
+            <div className="grid sm:grid-cols-3 gap-3">
               <div className="flex flex-col gap-1.5">
                 <label
                   htmlFor="category-id"
@@ -446,25 +422,6 @@ export function ContentFormModal({
                       {cat.name}
                     </option>
                   ))}
-                </select>
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="difficulty"
-                  className="font-headline font-bold text-xs text-deep-charcoal"
-                >
-                  Difficulty *
-                </label>
-                <select
-                  id="difficulty"
-                  value={difficulty}
-                  onChange={(e) => setDifficulty(e.target.value as DifficultyLevel)}
-                  className="w-full px-2.5 py-2.5 rounded-[12px] border border-border-gray bg-light-gray/50 text-xs text-deep-charcoal focus:bg-pure-white focus:outline-none focus:border-primary-indigo"
-                >
-                  <option value="Beginner">Beginner</option>
-                  <option value="Intermediate">Intermediate</option>
-                  <option value="Advanced">Advanced</option>
                 </select>
               </div>
 
@@ -583,15 +540,6 @@ export function ContentFormModal({
                           placeholder="Username komentator (cth: nadia.r)"
                           className="flex-1 px-2.5 py-1.5 rounded-[8px] border border-border-gray text-xs"
                         />
-                        <input
-                          type="text"
-                          value={comment.perspective || ""}
-                          onChange={(e) =>
-                            updateCommentRow(idx, "perspective", e.target.value)
-                          }
-                          placeholder="Perspektif (Pro / Kontra / Kritis)"
-                          className="flex-1 px-2.5 py-1.5 rounded-[8px] border border-border-gray text-xs"
-                        />
                         <button
                           type="button"
                           onClick={() => removeCommentRow(idx)}
@@ -610,51 +558,6 @@ export function ContentFormModal({
                         placeholder="Salin atau tulis komentar pilihan yang ingin dianalisis pengguna..."
                         className="w-full px-2.5 py-1.5 rounded-[8px] border border-border-gray text-xs"
                       />
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Challenge Questions (Optional) */}
-            <div className="rounded-[14px] border border-border-gray bg-light-gray/50 p-3.5 flex flex-col gap-2.5">
-              <div className="flex items-center justify-between">
-                <span className="font-headline font-bold text-xs text-deep-charcoal">
-                  Challenge Questions (Opsional — Persiapan Tahap 2)
-                </span>
-                <button
-                  type="button"
-                  onClick={addQuestionRow}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[8px] bg-pure-white border border-border-gray text-[11px] font-semibold text-primary-indigo hover:bg-primary-soft transition-colors"
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>Tambah Pertanyaan</span>
-                </button>
-              </div>
-
-              {questions.length === 0 ? (
-                <p className="text-[11px] text-muted-ink">
-                  Opsional. Contoh: &ldquo;Apa inti masalah dalam postingan ini?&rdquo;
-                </p>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  {questions.map((q, idx) => (
-                    <div key={idx} className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={q}
-                        onChange={(e) => updateQuestionRow(idx, e.target.value)}
-                        placeholder={`Pertanyaan ${idx + 1}...`}
-                        className="flex-1 px-2.5 py-1.5 rounded-[8px] border border-border-gray bg-pure-white text-xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeQuestionRow(idx)}
-                        aria-label="Hapus pertanyaan"
-                        className="w-7 h-7 rounded-[8px] text-muted-ink hover:text-secondary-coral-dark hover:bg-secondary-soft flex items-center justify-center shrink-0"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
                     </div>
                   ))}
                 </div>
@@ -749,11 +652,6 @@ export function ContentFormModal({
                         <span className="font-headline font-bold text-deep-charcoal">
                           @{c.author.replace(/^@/, "")}
                         </span>
-                        {c.perspective && (
-                          <span className="px-2 py-0.5 rounded-full bg-primary-soft text-primary-indigo text-[10px] font-bold">
-                            {c.perspective}
-                          </span>
-                        )}
                       </div>
                       <p className="text-muted-ink">&ldquo;{c.text}&rdquo;</p>
                     </div>

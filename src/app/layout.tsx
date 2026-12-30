@@ -30,7 +30,7 @@ export default async function RootLayout({
   const initialLang = await getServerLanguage();
 
   return (
-    <html lang={initialLang}>
+    <html lang={initialLang} data-scroll-behavior="smooth">
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link

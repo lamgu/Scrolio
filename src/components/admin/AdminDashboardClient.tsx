@@ -658,7 +658,7 @@ export function AdminDashboardClient({
                   <tr className="border-b border-border-gray bg-light-gray/30 text-[11px] font-headline font-bold text-muted-ink">
                     <th className="py-3 px-4 w-28">Urutan</th>
                     <th className="py-3 px-4">Konten &amp; Komentar Pilihan</th>
-                    <th className="py-3 px-4">Kategori &amp; Level</th>
+                    <th className="py-3 px-4">Kategori &amp; XP</th>
                     <th className="py-3 px-4">Status</th>
                     <th className="py-3 px-5 text-right">Aksi</th>
                   </tr>
@@ -752,7 +752,7 @@ export function AdminDashboardClient({
                             {item.category_name}
                           </span>
                           <span className="text-xs text-muted-ink">
-                            {item.difficulty} • +{item.xp_reward} XP
+                            +{item.xp_reward} XP
                           </span>
                         </div>
                       </td>
