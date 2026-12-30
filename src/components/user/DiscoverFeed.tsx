@@ -6,9 +6,11 @@ import { AlertCircle, RefreshCw, ShieldCheck } from "lucide-react";
 import { JupiLoader } from "@/components/shared/JupiLoader";
 import type { ContentItem } from "@/lib/types";
 import type { LearningMapId } from "@/lib/progression";
+import type { UserEnergyState } from "@/lib/energy";
 import { CompetencyStories } from "./CompetencyStories";
 import { FeedCard } from "./FeedCard";
 import { CommentsModal } from "./CommentsModal";
+import { OutOfEnergyModal } from "@/components/shared/OutOfEnergyModal";
 import { AnimatedMascotTrio } from "@/components/shared/AnimatedMascot";
 
 interface DiscoverFeedProps {
@@ -16,6 +18,8 @@ interface DiscoverFeedProps {
   initialTotal: number;
   profileAvatar?: string;
   xpByMap?: Record<LearningMapId, number>;
+  initialEnergy?: UserEnergyState;
+  activeChallengeContentId?: string | null;
   canAccessAdminDashboard?: boolean;
 }
 
@@ -26,6 +30,8 @@ export function DiscoverFeed({
   initialTotal,
   profileAvatar,
   xpByMap,
+  initialEnergy,
+  activeChallengeContentId = null,
   canAccessAdminDashboard = false,
 }: DiscoverFeedProps) {
   const [items, setItems] = useState<ContentItem[]>(initialContents);
@@ -34,13 +40,59 @@ export function DiscoverFeed({
   const [error, setError] = useState<string | null>(null);
   const [activeCommentsItem, setActiveCommentsItem] =
     useState<ContentItem | null>(null);
+  const [energy, setEnergy] = useState<UserEnergyState | null>(
+    initialEnergy ?? null
+  );
+  const [outOfEnergyOpen, setOutOfEnergyOpen] = useState(false);
 
   const sentinelRef = useRef<HTMLDivElement>(null);
   const fetchingRef = useRef(false);
 
+  const refreshEnergyFromServer = useCallback(async () => {
+    try {
+      const res = await fetch("/api/energy", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as UserEnergyState;
+      if (typeof data?.currentEnergy === "number") {
+        setEnergy(data);
+      }
+    } catch {
+      // Ignore transient network errors
+    }
+  }, []);
+
+  // Keep energy synced with server when user returns to Discover tab or recovery timer finishes
+  useEffect(() => {
+    function onFocus() {
+      void refreshEnergyFromServer();
+    }
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [refreshEnergyFromServer]);
+
+  useEffect(() => {
+    if (!energy || energy.currentEnergy >= energy.maxEnergy) return;
+    if (energy.secondsUntilNextRecovery <= 0) return;
+    const ms = Math.min(energy.secondsUntilNextRecovery * 1000 + 800, 60_000 * 60);
+    const id = window.setTimeout(() => {
+      void refreshEnergyFromServer();
+    }, ms);
+    return () => window.clearTimeout(id);
+  }, [energy, refreshEnergyFromServer]);
+
+  const isOutOfEnergy = Boolean(
+    energy && energy.currentEnergy < energy.challengeCost
+  );
+
+  const handleTriggerOutOfEnergy = useCallback(() => {
+    setOutOfEnergyOpen(true);
+    void refreshEnergyFromServer();
+  }, [refreshEnergyFromServer]);
+
   useEffect(() => {
     function handleCloseModals() {
       setActiveCommentsItem(null);
+      setOutOfEnergyOpen(false);
     }
     window.addEventListener("scrolio:close-modals", handleCloseModals);
     return () => {
@@ -108,7 +160,13 @@ export function DiscoverFeed({
   return (
     <div className="w-full max-w-[540px] mx-auto flex flex-col gap-4 sm:gap-5 pb-24 lg:pb-12">
       {/* Compact Story Row (Cari Kasus + 3 Competency Shortcuts) */}
-      <CompetencyStories profileAvatar={profileAvatar} xpByMap={xpByMap} />
+      <CompetencyStories
+        profileAvatar={profileAvatar}
+        xpByMap={xpByMap}
+        isOutOfEnergy={isOutOfEnergy}
+        activeChallengeContentId={activeChallengeContentId}
+        onOutOfEnergy={handleTriggerOutOfEnergy}
+      />
 
       {/* Error State */}
       {error && (
@@ -157,6 +215,10 @@ export function DiscoverFeed({
                 item={item}
                 index={idx}
                 isCommentsOpen={activeCommentsItem?.id === item.id}
+                energyBlocked={
+                  isOutOfEnergy && activeChallengeContentId !== item.id
+                }
+                onOutOfEnergy={handleTriggerOutOfEnergy}
                 onOpenComments={(selected) => setActiveCommentsItem(selected)}
               />
             </div>
@@ -180,6 +242,16 @@ export function DiscoverFeed({
         item={activeCommentsItem}
         onClose={() => setActiveCommentsItem(null)}
       />
+
+      {/* Out of Energy Pop-up Notification when trying to slide/start with 0 energy */}
+      {energy && (
+        <OutOfEnergyModal
+          open={outOfEnergyOpen}
+          energy={energy}
+          closeOnly
+          onClose={() => setOutOfEnergyOpen(false)}
+        />
+      )}
     </div>
   );
 }

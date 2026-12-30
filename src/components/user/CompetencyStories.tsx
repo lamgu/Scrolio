@@ -17,6 +17,9 @@ import { useLanguage } from "@/components/shared/LanguageProvider";
 interface CompetencyStoriesProps {
   profileAvatar?: string;
   xpByMap?: Record<LearningMapId, number>;
+  isOutOfEnergy?: boolean;
+  activeChallengeContentId?: string | null;
+  onOutOfEnergy?: () => void;
 }
 
 /**
@@ -52,7 +55,12 @@ function getStoryVisual(slug: string) {
   }
 }
 
-export function CompetencyStories({ profileAvatar }: CompetencyStoriesProps) {
+export function CompetencyStories({
+  profileAvatar,
+  isOutOfEnergy = false,
+  activeChallengeContentId = null,
+  onOutOfEnergy,
+}: CompetencyStoriesProps) {
   const { t } = useLanguage();
   const [rouletteOpen, setRouletteOpen] = useState(false);
 
@@ -137,6 +145,9 @@ export function CompetencyStories({ profileAvatar }: CompetencyStoriesProps) {
       <RandomCaseRouletteModal
         open={rouletteOpen}
         onClose={() => setRouletteOpen(false)}
+        isOutOfEnergy={isOutOfEnergy}
+        activeChallengeContentId={activeChallengeContentId}
+        onOutOfEnergy={onOutOfEnergy}
       />
     </>
   );

@@ -39,7 +39,7 @@ export function ChallengeLayout({
   const showDeck = currentStep !== 3;
 
   const postDeckCard = (
-    <article className="rounded-[24px] border border-border-gray bg-pure-white shadow-card overflow-hidden grid grid-cols-1 md:grid-cols-12">
+    <article className="max-h-full overflow-y-auto sm:max-h-none sm:overflow-hidden rounded-[22px] sm:rounded-[24px] border border-border-gray bg-pure-white shadow-card grid grid-cols-1 md:grid-cols-12">
       {/* Left: Compact Instagram Media (~360px wide on desktop) */}
       <div className="md:col-span-6 bg-light-gray/40 flex items-center justify-center overflow-hidden">
         <div className="w-full">
@@ -114,15 +114,15 @@ export function ChallengeLayout({
   );
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-pure-white flex flex-col">
+    <div className="h-[100dvh] overflow-hidden sm:h-auto sm:min-h-screen sm:overflow-visible overflow-x-clip bg-pure-white flex flex-col">
       {/* Minimal Clean Top Bar */}
-      <header className="sticky top-0 z-30 bg-pure-white/95 backdrop-blur-sm border-b border-border-gray">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
+      <header className="sticky top-0 z-30 shrink-0 bg-pure-white/95 backdrop-blur-sm border-b border-border-gray">
+        <div className="max-w-5xl mx-auto px-3.5 sm:px-6 py-2 sm:py-3 flex items-center justify-between gap-2">
           <Link
             href="/"
             aria-label="Kembali ke Discover"
             title="Kembali ke Discover"
-            className="w-10 h-10 rounded-full border border-border-gray bg-pure-white hover:bg-warm-cream text-deep-charcoal flex items-center justify-center transition-colors shrink-0"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-border-gray bg-pure-white hover:bg-warm-cream text-deep-charcoal flex items-center justify-center transition-colors shrink-0"
           >
             <ArrowLeft className="w-4 h-4 text-primary-indigo" />
           </Link>
@@ -131,8 +131,8 @@ export function ChallengeLayout({
         </div>
       </header>
 
-      {/* Main Page Canvas: Card Deck (Stage 1 & 2) OR Camera (Stage 3) — no connected circles in stages 1-3 */}
-      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col items-center justify-center gap-5">
+      {/* Main Page Canvas: Card Deck (Stage 1 & 2) OR Camera (Stage 3) — fixed 1-screen on mobile */}
+      <main className="flex-1 min-h-0 w-full max-w-5xl mx-auto px-3.5 sm:px-6 pt-2 pb-3 sm:py-8 flex flex-col items-center sm:justify-center gap-2 sm:gap-5">
         {showDeck ? (
           <CardDeckSwitcher
             resetKey={currentStep}
@@ -140,7 +140,7 @@ export function ChallengeLayout({
             postCard={postDeckCard}
           />
         ) : (
-          <section className="w-full max-w-2xl mx-auto flex flex-col gap-5 animate-question-in">
+          <section className="w-full max-w-2xl mx-auto flex-1 min-h-0 sm:flex-none flex flex-col gap-3 sm:gap-5 animate-question-in">
             {children}
           </section>
         )}

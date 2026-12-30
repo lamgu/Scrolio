@@ -144,10 +144,10 @@ function SequentialXpRewardCard({
       : "h-9 w-auto";
 
   return (
-    <div className="rounded-[20px] border border-border-gray bg-pure-white shadow-card p-4 flex flex-col gap-3 animate-reward-pop">
-      <div className="flex items-center gap-4">
+    <div className="rounded-[18px] sm:rounded-[20px] border border-border-gray bg-pure-white shadow-card p-3 sm:p-4 flex flex-col gap-2 sm:gap-3 animate-reward-pop">
+      <div className="flex items-center gap-3 sm:gap-4">
         <div
-          className={`w-14 h-14 rounded-full border-2 flex items-center justify-center p-2 shrink-0 ${def.theme.mascotBadgeBg}`}
+          className={`w-11 h-11 sm:w-14 sm:h-14 rounded-full border-2 flex items-center justify-center p-1.5 sm:p-2 shrink-0 ${def.theme.mascotBadgeBg}`}
         >
           <Mascot
             name={def.mascotKey}
@@ -444,11 +444,11 @@ export function ChallengeCompleted({
     const shownCount = streakIgnited ? su.currentStreak : su.previousStreak;
 
     return (
-      <div className="min-h-screen w-full bg-pure-white flex flex-col items-center justify-center px-5 py-10 overflow-hidden">
+      <div className="h-[100dvh] sm:h-auto sm:min-h-screen w-full bg-pure-white flex flex-col items-center justify-center px-4 sm:px-5 py-5 sm:py-10 overflow-hidden">
         {previewBanner}
-        <div className="w-full max-w-[440px] flex flex-col items-center text-center gap-7">
+        <div className="w-full max-w-[440px] flex flex-col items-center text-center gap-5 sm:gap-7">
           {/* Giant Center Flame Emblem with Ignition Burst */}
-          <div className="relative flex items-center justify-center w-44 h-44">
+          <div className="relative flex items-center justify-center w-36 h-36 sm:w-44 sm:h-44">
             {/* Ambient radial glow that blooms on ignition */}
             <div
               aria-hidden="true"
@@ -599,7 +599,7 @@ export function ChallengeCompleted({
   // ============================================================================
   if (step === "welldone") {
     return (
-      <div className="min-h-screen bg-pure-white flex items-center justify-center px-5 py-10 overflow-hidden">
+      <div className="h-[100dvh] sm:h-auto sm:min-h-screen bg-pure-white flex items-center justify-center px-5 py-6 sm:py-10 overflow-hidden">
         {previewBanner}
         <div className="relative w-full max-w-md flex flex-col items-center text-center gap-8">
           {/* Lightweight Scrolio Confetti Burst */}
@@ -663,7 +663,7 @@ export function ChallengeCompleted({
   // ============================================================================
   if (step === "durations") {
     return (
-      <div className="min-h-screen bg-pure-white flex items-center justify-center px-5 py-10">
+      <div className="h-[100dvh] overflow-hidden sm:h-auto sm:min-h-screen bg-pure-white flex items-center justify-center px-4 sm:px-5 py-6 sm:py-10">
         {previewBanner}
         <div className="w-full max-w-md flex flex-col items-center gap-7">
           <div className="flex items-center gap-2.5">
@@ -745,11 +745,11 @@ export function ChallengeCompleted({
   // STEP 3: SEQUENTIAL XP REWARDS + NEXT LEVEL PROGRESS + RETURN TO DISCOVER
   // ============================================================================
   return (
-    <div className="min-h-screen bg-pure-white flex items-center justify-center px-5 py-10">
+    <div className="h-[100dvh] overflow-hidden sm:h-auto sm:min-h-screen sm:overflow-visible bg-pure-white flex items-center justify-center px-4 sm:px-5 py-4 sm:py-10">
       {previewBanner}
-      <div className="w-full max-w-lg flex flex-col gap-6">
+      <div className="w-full max-w-lg h-full sm:h-auto flex flex-col justify-between sm:justify-start gap-3 sm:gap-6">
         {/* Minimal Clean Header + Info Tooltip */}
-        <div className="flex items-center justify-between gap-3">
+        <div className="shrink-0 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <XpIcon className="w-9 h-9" />
             <h1 className="font-headline font-extrabold text-2xl sm:text-3xl text-deep-charcoal tracking-tight">
@@ -797,19 +797,17 @@ export function ChallengeCompleted({
           )}
         </div>
 
+        {/* Scroll-safe middle content on mobile when rubric accordion opens; fits cleanly without scroll by default */}
+        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar sm:overflow-visible flex flex-col justify-center gap-2.5 sm:gap-6">
         {result.isRetry && (
-          <div className="rounded-[16px] border border-soft-yellow bg-warning-soft/65 px-4 py-3 flex items-start gap-2.5 text-xs text-deep-charcoal leading-relaxed">
-            <Info className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>
-              Tantangan ini sudah pernah kamu selesaikan sebelumnya, jadi sesi
-              ulang hanya memberikan <strong>penilaian &amp; feedback AI</strong>{" "}
-              tanpa tambahan EXP.
-            </span>
+          <div className="rounded-[14px] border border-soft-yellow bg-warning-soft/65 px-3.5 py-2 flex items-center gap-2 text-xs font-headline font-bold text-deep-charcoal">
+            <Info className="w-4 h-4 shrink-0" />
+            <span>Retry · Penilaian AI saja (+0 XP)</span>
           </div>
         )}
 
         {/* Sequential XP Reward Cards (appear strictly one after another) */}
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2 sm:gap-3">
           {LEARNING_MAP_IDS.map((mapId, idx) => {
             if (unlockedRewardCount < idx + 1) return null;
             const mapInfo = levelEval.perMap[mapId];
@@ -934,7 +932,7 @@ export function ChallengeCompleted({
           </section>
         ) : (
           allRewardsDone && (
-            <section className="animate-reward-pop rounded-[22px] border border-border-gray bg-warm-cream/70 p-5 flex flex-col gap-4">
+            <section className="animate-reward-pop rounded-[20px] sm:rounded-[22px] border border-border-gray bg-warm-cream/70 p-3.5 sm:p-5 flex flex-col gap-2.5 sm:gap-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <h2 className="font-headline font-extrabold text-base sm:text-lg text-deep-charcoal">
@@ -1009,17 +1007,18 @@ export function ChallengeCompleted({
               </div>
 
               {levelEval.nextLevel && (
-                <p className="text-xs font-medium text-muted-ink leading-relaxed pt-1 border-t border-border-gray/70">
+                <p className="hidden sm:block text-xs font-medium text-muted-ink leading-relaxed pt-1 border-t border-border-gray/70">
                   {levelEval.statusMessage}
                 </p>
               )}
             </section>
           )
         )}
+        </div>
 
         {/* Final Actions on Rewards Step: advance to dedicated Streak Ignition Page if streak lit today! */}
         {allRewardsDone && (
-          <div className="animate-reward-pop flex flex-col sm:flex-row items-center gap-3 pt-1">
+          <div className="shrink-0 animate-reward-pop flex flex-row items-center gap-2 sm:gap-3 pt-1">
             {hasStreakIgnitionStep ? (
               <button
                 type="button"
@@ -1027,7 +1026,7 @@ export function ChallengeCompleted({
                   soundManager.play("buttonTap");
                   setStep("streak");
                 }}
-                className="w-full py-4 px-6 rounded-[18px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-base border-b-4 border-primary-indigo-dark active:translate-y-0.5 shadow-soft inline-flex items-center justify-center gap-2.5 transition-all"
+                className="w-full py-3.5 sm:py-4 px-5 sm:px-6 rounded-[16px] sm:rounded-[18px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-sm sm:text-base border-b-4 border-primary-indigo-dark active:translate-y-0.5 shadow-soft inline-flex items-center justify-center gap-2.5 transition-all"
               >
                 <StreakIcon className="w-5 h-5" />
                 <span>Continue</span>
@@ -1038,19 +1037,19 @@ export function ChallengeCompleted({
                 <button
                   type="button"
                   onClick={handleBackToDiscover}
-                  className="w-full sm:flex-1 py-4 px-6 rounded-[18px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-base border-b-4 border-primary-indigo-dark active:translate-y-0.5 shadow-soft inline-flex items-center justify-center gap-2.5 transition-all"
+                  className="flex-1 py-3 sm:py-4 px-4 sm:px-6 rounded-[16px] sm:rounded-[18px] bg-primary-indigo hover:bg-primary-indigo-dark text-pure-white font-headline font-extrabold text-sm sm:text-base border-b-4 border-primary-indigo-dark active:translate-y-0.5 shadow-soft inline-flex items-center justify-center gap-2 transition-all"
                 >
-                  <Compass className="w-5 h-5" />
-                  <span>Back to Discover</span>
+                  <Compass className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                  <span className="truncate">Back to Discover</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handleOpenLearningMaps}
-                  className="w-full sm:w-auto py-4 px-5 rounded-[18px] border-2 border-border-gray bg-pure-white hover:bg-warm-cream text-deep-charcoal font-headline font-extrabold text-sm inline-flex items-center justify-center gap-2 transition-colors"
+                  className="py-3 sm:py-4 px-3.5 sm:px-5 rounded-[16px] sm:rounded-[18px] border-2 border-border-gray bg-pure-white hover:bg-warm-cream text-deep-charcoal font-headline font-extrabold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 sm:gap-2 shrink-0 transition-colors"
                 >
-                  <Map className="w-4 h-4 text-primary-indigo" />
-                  <span>Learning Maps</span>
+                  <Map className="w-4 h-4 text-primary-indigo shrink-0" />
+                  <span>Maps</span>
                 </button>
               </>
             )}

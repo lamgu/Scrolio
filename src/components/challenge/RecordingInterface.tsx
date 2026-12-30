@@ -927,10 +927,10 @@ export function RecordingInterface({
       onPointerDown={() => {
         void resumeAudioContext();
       }}
-      className="rounded-[24px] border border-border-gray bg-pure-white shadow-card p-4 sm:p-5 flex flex-col gap-4"
+      className="flex-1 min-h-0 rounded-[22px] sm:rounded-[24px] border border-border-gray bg-pure-white shadow-card p-3.5 sm:p-5 flex flex-col gap-3 sm:gap-4"
     >
-      {/* Live Camera Preview Viewport (Preview ONLY — video is never saved) */}
-      <div className="relative w-full max-w-[360px] mx-auto aspect-[3/4] max-h-[58svh] sm:max-w-none sm:max-h-none sm:aspect-video rounded-[20px] overflow-hidden bg-deep-charcoal flex items-center justify-center">
+      {/* Live Camera Preview Viewport (Preview ONLY — video is never saved; vertical flex-fill on mobile, 16:9 on desktop) */}
+      <div className="relative flex-1 min-h-0 w-full max-w-[340px] mx-auto sm:flex-none sm:max-w-none sm:aspect-video rounded-[18px] sm:rounded-[20px] overflow-hidden bg-deep-charcoal flex items-center justify-center">
         <video
           ref={videoRef}
           autoPlay
@@ -1030,7 +1030,7 @@ export function RecordingInterface({
       {/* Clean Controls Bar: Single Mic Settings Icon Button + Start / Pause / Stop */}
       <div
         data-tour="recording-controls-bar"
-        className="relative flex items-center justify-center gap-3"
+        className="relative shrink-0 flex items-center justify-center gap-3"
       >
         {/* Single Microphone Settings Icon Button + Popover */}
         <div ref={micMenuContainerRef} className="relative">

@@ -40,7 +40,7 @@ export function StageSpeaking({
 }: StageSpeakingProps) {
   const { tr } = useLanguage();
   return (
-    <div data-tour="stage3-card" className="flex flex-col gap-5">
+    <div data-tour="stage3-card" className="flex-1 min-h-0 flex flex-col gap-3 sm:gap-5">
       <StageHeader
         title={STAGE_3_CONFIG.title}
         infoTooltip={tr(
@@ -70,12 +70,12 @@ export function StageSpeaking({
         />
       )}
 
-      <div>
+      <div className="shrink-0">
         <button
           type="button"
           disabled={isSubmitting}
           onClick={onBackToStage2}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[14px] border border-border-gray bg-pure-white hover:bg-warm-cream text-sm font-headline font-bold text-deep-charcoal transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
+          className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-[14px] border border-border-gray bg-pure-white hover:bg-warm-cream text-sm font-headline font-bold text-deep-charcoal transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
         >
           <ArrowLeft className="w-4 h-4 text-muted-ink" />
           <span>Back</span>

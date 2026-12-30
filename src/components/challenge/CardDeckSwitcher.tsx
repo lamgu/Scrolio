@@ -332,9 +332,9 @@ export function CardDeckSwitcher({
   return (
     <div
       data-tour="card-deck-switcher"
-      className="relative w-full max-w-[760px] mx-auto mt-6 sm:mt-0 pb-8"
+      className="relative w-full max-w-[760px] mx-auto flex-1 min-h-0 flex flex-col sm:flex-none sm:block mt-0 pb-3 sm:pb-8"
     >
-      {/* Faint Swap / Flip Icon Button beside the card (desktop right edge + subtle mobile top-right) */}
+      {/* Faint Swap / Flip Icon Button (compact inside top-right corner on mobile, right edge on desktop) */}
       <button
         type="button"
         onClick={() => triggerDeckSwap(-1)}
@@ -342,7 +342,7 @@ export function CardDeckSwitcher({
           questionOnTop ? "Balik ke postingan" : "Balik ke pertanyaan"
         }
         title={questionOnTop ? "Lihat postingan" : "Kembali ke pertanyaan"}
-        className="group absolute -top-11 right-0 sm:top-1/2 sm:-right-14 sm:-translate-y-1/2 z-30 w-10 h-10 rounded-full border border-border-gray/80 bg-pure-white/80 hover:bg-primary-soft hover:border-primary-indigo/35 text-subtle-ink hover:text-primary-indigo opacity-55 hover:opacity-100 shadow-card flex items-center justify-center transition-all duration-300 active:scale-90"
+        className="group absolute top-3 right-3 sm:top-1/2 sm:-right-14 sm:-translate-y-1/2 z-30 w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-border-gray/80 bg-pure-white/90 hover:bg-primary-soft hover:border-primary-indigo/35 text-subtle-ink hover:text-primary-indigo opacity-75 sm:opacity-55 hover:opacity-100 shadow-card flex items-center justify-center transition-all duration-300 active:scale-90"
       >
         <RefreshCw
           className="w-4 h-4 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
@@ -353,7 +353,7 @@ export function CardDeckSwitcher({
 
       {/* 2-Card Physical Stack */}
       <div
-        className="relative"
+        className="relative flex-1 min-h-0 flex flex-col sm:block"
         style={{ touchAction: "pan-y" }}
         onPointerDown={handlePointerDown}
         onTouchStart={handleTouchStart}
@@ -371,7 +371,9 @@ export function CardDeckSwitcher({
             }
           }}
           className={`${
-            questionOnTop ? "relative z-20" : "absolute inset-x-0 top-0 z-10 max-h-[540px] overflow-hidden rounded-[24px] cursor-pointer"
+            questionOnTop
+              ? "relative z-20 flex-1 min-h-0 flex flex-col sm:block"
+              : "absolute inset-x-0 top-0 bottom-0 sm:bottom-auto z-10 sm:max-h-[540px] overflow-hidden rounded-[22px] sm:rounded-[24px] cursor-pointer"
           } will-change-transform ${
             isDragging
               ? "transition-none select-none cursor-grabbing"
@@ -401,7 +403,9 @@ export function CardDeckSwitcher({
             }
           }}
           className={`${
-            !questionOnTop ? "relative z-20" : "absolute inset-x-0 top-0 z-10 max-h-[420px] overflow-hidden rounded-[24px] cursor-pointer"
+            !questionOnTop
+              ? "relative z-20 flex-1 min-h-0 flex flex-col sm:block"
+              : "absolute inset-x-0 top-0 bottom-0 sm:bottom-auto z-10 sm:max-h-[420px] overflow-hidden rounded-[22px] sm:rounded-[24px] cursor-pointer"
           } will-change-transform ${
             isDragging
               ? "transition-none select-none cursor-grabbing"

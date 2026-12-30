@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getCurrentUser } from "@/lib/auth";
 import {
   getLatestActiveChallengeForHome,
+  getUserEnergyState,
   getUserProgressSnapshot,
   listContents,
 } from "@/lib/db";
@@ -27,16 +28,18 @@ export default async function RootPage() {
     return <LandingPage />;
   }
 
-  const [snapshot, { items, total }, activeChallenge] = await Promise.all([
-    getUserProgressSnapshot(sessionUser.id),
-    listContents({
-      status: "published",
-      adminAuthoredOnly: true,
-      limit: 3,
-      offset: 0,
-    }),
-    getLatestActiveChallengeForHome(sessionUser.id),
-  ]);
+  const [snapshot, { items, total }, activeChallenge, energyState] =
+    await Promise.all([
+      getUserProgressSnapshot(sessionUser.id),
+      listContents({
+        status: "published",
+        adminAuthoredOnly: true,
+        limit: 3,
+        offset: 0,
+      }),
+      getLatestActiveChallengeForHome(sessionUser.id),
+      getUserEnergyState(sessionUser.id),
+    ]);
 
   return (
     <UserShellServer sessionUser={sessionUser}>
@@ -45,6 +48,8 @@ export default async function RootPage() {
         initialTotal={total}
         profileAvatar={resolveMascotAvatar(sessionUser.avatar_url)}
         xpByMap={snapshot.xpByMap}
+        initialEnergy={energyState}
+        activeChallengeContentId={activeChallenge?.challengeId ?? null}
         canAccessAdminDashboard={canAccessAdmin(sessionUser.role)}
       />
       <ResumeChallengeModal initialActiveChallenge={activeChallenge} />

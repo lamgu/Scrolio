@@ -26,6 +26,8 @@ interface FeedCardProps {
   item: ContentItem;
   index: number;
   isCommentsOpen?: boolean;
+  energyBlocked?: boolean;
+  onOutOfEnergy?: () => void;
   onOpenComments: (item: ContentItem) => void;
 }
 
@@ -50,6 +52,8 @@ export function FeedCard({
   item,
   index,
   isCommentsOpen = false,
+  energyBlocked = false,
+  onOutOfEnergy,
   onOpenComments,
 }: FeedCardProps) {
   const { triggerWaveNavigate } = useWaveTransition();
@@ -129,6 +133,21 @@ export function FeedCard({
 
       // Positive when dragging TO THE LEFT
       const rawDeltaLeft = startXRef.current - e.clientX;
+
+      if (rawDeltaLeft > 14 && energyBlocked && !isTutorialOverlayActive()) {
+        clearHoldTimer();
+        pressDownRef.current = false;
+        pressButtonRef.current = null;
+        armedRef.current = false;
+        readyRef.current = false;
+        setDragArmed(false);
+        setIsDragReady(false);
+        targetOffsetRef.current = 0;
+        currentOffsetRef.current = 0;
+        applyGpuTransform(0, TRIGGER_DRAG_PX);
+        onOutOfEnergy?.();
+        return;
+      }
 
       if (!armedRef.current && rawDeltaLeft > 14) {
         clearHoldTimer();
@@ -228,9 +247,26 @@ export function FeedCard({
           return;
         }
 
-        // Deliberate horizontal left swipe arms immediately
+        // Deliberate horizontal left swipe arms immediately (or triggers Out of Energy notice)
         if (rawDeltaLeft > 16 && rawDeltaLeft > absDy * 1.35) {
           clearHoldTimer();
+          if (energyBlocked && !isTutorialOverlayActive()) {
+            if (e.cancelable) {
+              e.preventDefault();
+            }
+            touchAxisRef.current = "none";
+            pressDownRef.current = false;
+            isTouchPressRef.current = false;
+            armedRef.current = false;
+            readyRef.current = false;
+            setDragArmed(false);
+            setIsDragReady(false);
+            targetOffsetRef.current = 0;
+            currentOffsetRef.current = 0;
+            applyGpuTransform(0, TOUCH_TRIGGER_DRAG_PX);
+            onOutOfEnergy?.();
+            return;
+          }
           touchAxisRef.current = "horizontal";
           armedRef.current = true;
           setDragArmed(true);
@@ -320,7 +356,7 @@ export function FeedCard({
       window.removeEventListener("touchend", handleWindowTouchEnd);
       window.removeEventListener("touchcancel", handleWindowTouchEnd);
     };
-  }, [item.id, triggerWaveNavigate]);
+  }, [item.id, triggerWaveNavigate, energyBlocked, onOutOfEnergy]);
 
   function handleCardTouchStart(e: React.TouchEvent<HTMLDivElement>) {
     if (launching) return;
@@ -347,19 +383,21 @@ export function FeedCard({
       window.clearTimeout(holdTimerRef.current);
     }
 
-    holdTimerRef.current = window.setTimeout(() => {
-      if (
-        !pressDownRef.current ||
-        !isTouchPressRef.current ||
-        touchAxisRef.current === "vertical"
-      ) {
-        return;
-      }
-      touchAxisRef.current = "horizontal";
-      armedRef.current = true;
-      setDragArmed(true);
-      setMenuOpen(false);
-    }, HOLD_DELAY_MS);
+    if (!(energyBlocked && !isTutorialOverlayActive())) {
+      holdTimerRef.current = window.setTimeout(() => {
+        if (
+          !pressDownRef.current ||
+          !isTouchPressRef.current ||
+          touchAxisRef.current === "vertical"
+        ) {
+          return;
+        }
+        touchAxisRef.current = "horizontal";
+        armedRef.current = true;
+        setDragArmed(true);
+        setMenuOpen(false);
+      }, HOLD_DELAY_MS);
+    }
   }
 
   function handleCardMouseDown(e: React.MouseEvent<HTMLDivElement>) {
@@ -387,15 +425,17 @@ export function FeedCard({
       window.clearTimeout(holdTimerRef.current);
     }
 
-    holdTimerRef.current = window.setTimeout(() => {
-      if (!pressDownRef.current) return;
-      armedRef.current = true;
-      setDragArmed(true);
-      if (pressButtonRef.current === 2) {
-        setSuppressMenu(true);
-      }
-      setMenuOpen(false);
-    }, HOLD_DELAY_MS);
+    if (!(energyBlocked && !isTutorialOverlayActive())) {
+      holdTimerRef.current = window.setTimeout(() => {
+        if (!pressDownRef.current) return;
+        armedRef.current = true;
+        setDragArmed(true);
+        if (pressButtonRef.current === 2) {
+          setSuppressMenu(true);
+        }
+        setMenuOpen(false);
+      }, HOLD_DELAY_MS);
+    }
   }
 
   function handleCardContextMenu(e: React.MouseEvent<HTMLDivElement>) {
@@ -641,6 +681,10 @@ export function FeedCard({
                   type="button"
                   onClick={() => {
                     setMenuOpen(false);
+                    if (energyBlocked && !isTutorialOverlayActive()) {
+                      onOutOfEnergy?.();
+                      return;
+                    }
                     triggerWaveNavigate(`/challenge/${item.id}`);
                   }}
                   className="flex items-center gap-2 px-3 py-2 rounded-[10px] text-xs font-semibold text-primary-indigo hover:bg-primary-soft transition-colors text-left"

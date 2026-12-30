@@ -58,7 +58,7 @@ export function StageUnderstanding({
   return (
     <div
       data-tour="stage1-card"
-      className="rounded-[24px] border border-border-gray bg-pure-white shadow-card p-5 sm:p-7 flex flex-col gap-6 cursor-grab active:cursor-grabbing"
+      className="flex-1 min-h-0 h-full sm:h-auto rounded-[22px] sm:rounded-[24px] border border-border-gray bg-pure-white shadow-card p-4 sm:p-7 flex flex-col gap-3 sm:gap-6 cursor-grab active:cursor-grabbing"
     >
       <StageHeader
         title={STAGE_1_CONFIG.title}
@@ -73,7 +73,7 @@ export function StageUnderstanding({
         onMascotSuccessComplete={onMascotSuccessComplete}
       />
 
-      <div className="border-t border-border-gray/80 pt-5">
+      <div className="flex-1 min-h-0 flex flex-col border-t border-border-gray/80 pt-3 sm:pt-5">
         <QuestionCard
           questionIndex={questionIndex}
           prompt={activeQuestion.prompt}

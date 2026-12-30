@@ -29,6 +29,9 @@ interface RandomCasePost {
 interface RandomCaseRouletteModalProps {
   open: boolean;
   onClose: () => void;
+  isOutOfEnergy?: boolean;
+  activeChallengeContentId?: string | null;
+  onOutOfEnergy?: () => void;
 }
 
 type RoulettePhase = "looping" | "rolling" | "found" | "empty";
@@ -80,6 +83,9 @@ function GrayFeedPlaceholderCard({ index }: { index: number }) {
 export function RandomCaseRouletteModal({
   open,
   onClose,
+  isOutOfEnergy = false,
+  activeChallengeContentId = null,
+  onOutOfEnergy,
 }: RandomCaseRouletteModalProps) {
   const { triggerWaveNavigate } = useWaveTransition();
   const { tr } = useLanguage();
@@ -193,6 +199,11 @@ export function RandomCaseRouletteModal({
           void handleStartRoll();
         } else if (phase === "found" && selectedPost) {
           e.preventDefault();
+          if (isOutOfEnergy && activeChallengeContentId !== selectedPost.id) {
+            onClose();
+            onOutOfEnergy?.();
+            return;
+          }
           soundManager.play("challengeStart");
           onClose();
           triggerWaveNavigate(`/challenge/${selectedPost.id}`);
@@ -201,12 +212,27 @@ export function RandomCaseRouletteModal({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, phase, selectedPost, onClose, handleStartRoll, triggerWaveNavigate]);
+  }, [
+    open,
+    phase,
+    selectedPost,
+    onClose,
+    handleStartRoll,
+    triggerWaveNavigate,
+    isOutOfEnergy,
+    activeChallengeContentId,
+    onOutOfEnergy,
+  ]);
 
   if (!open) return null;
 
   function handleStartChallenge() {
     if (!selectedPost) return;
+    if (isOutOfEnergy && activeChallengeContentId !== selectedPost.id) {
+      onClose();
+      onOutOfEnergy?.();
+      return;
+    }
     soundManager.unlockFromGesture();
     soundManager.play("challengeStart");
     onClose();

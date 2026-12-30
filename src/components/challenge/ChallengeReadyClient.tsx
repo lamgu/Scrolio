@@ -1139,7 +1139,7 @@ export function ChallengeReadyClient({
   // ============================================================================
   if (phase === "submitting") {
     return (
-      <div className="min-h-screen bg-pure-white flex items-center justify-center px-5">
+      <div className="h-[100dvh] overflow-hidden sm:h-auto sm:min-h-screen bg-pure-white flex items-center justify-center px-5">
         <JupiLoader
           size="xl"
           label={tr("AI sedang menilai jawabanmu", "AI is evaluating your answers")}
@@ -1213,7 +1213,7 @@ export function ChallengeReadyClient({
         )}
 
         {phase === "stage3" && (
-          <div className="flex flex-col gap-4">
+          <div className="flex-1 min-h-0 flex flex-col gap-2.5 sm:gap-4">
             {isSavingStage && mascotState !== "success" && (
               <div className="rounded-[18px] border border-primary-indigo/25 bg-primary-soft/65 px-4 py-2.5 flex items-center gap-3">
                 <JupiLoader size="xs" className="shrink-0" />
@@ -1290,6 +1290,7 @@ export function ChallengeReadyClient({
             )}
 
             <div
+              className="flex-1 min-h-0 flex flex-col"
               onClick={() => {
                 if (tutorialMode && recording) {
                   setTutorialPreviewInteracted(true);
@@ -1329,7 +1330,7 @@ export function ChallengeReadyClient({
   // ============================================================================
   if (phase === "ready" && showAlreadyCompletedGate && previousCompletion) {
     return (
-      <div className="min-h-screen bg-pure-white flex flex-col justify-between px-5 sm:px-8 py-6 sm:py-8">
+      <div className="h-[100dvh] overflow-hidden sm:h-auto sm:min-h-screen sm:overflow-visible bg-pure-white flex flex-col justify-between px-4 sm:px-8 py-4 sm:py-8">
         <div className="w-full max-w-3xl mx-auto flex items-center justify-between gap-3">
           <Link
             href="/"
@@ -1456,12 +1457,12 @@ export function ChallengeReadyClient({
   const isRetrySession = !tutorialMode && Boolean(previousCompletion);
 
   return (
-    <div className="min-h-screen bg-pure-white flex flex-col justify-between px-5 sm:px-8 py-6 sm:py-8">
+    <div className="h-[100dvh] overflow-hidden sm:h-auto sm:min-h-screen sm:overflow-visible bg-pure-white flex flex-col justify-between px-4 sm:px-8 py-4 sm:py-8">
       {/* Top Bar: Back to Discover + Clean Server-Synced Energy Pill */}
-      <div className="w-full max-w-3xl mx-auto flex items-center justify-between gap-3">
+      <div className="w-full max-w-3xl mx-auto flex items-center justify-between gap-3 shrink-0">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-border-gray bg-pure-white hover:bg-warm-cream text-sm font-headline font-bold text-deep-charcoal shadow-card transition-colors"
+          className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full border border-border-gray bg-pure-white hover:bg-warm-cream text-sm font-headline font-bold text-deep-charcoal shadow-card transition-colors"
         >
           <ArrowLeft className="w-4 h-4 text-primary-indigo" />
           <span>Discover</span>
@@ -1477,14 +1478,14 @@ export function ChallengeReadyClient({
       {/* Centered Readiness Focus */}
       <main
         data-tour="challenge-ready-guide"
-        className="w-full max-w-2xl mx-auto my-auto py-8 flex flex-col items-center gap-9"
+        className="w-full max-w-2xl mx-auto my-auto py-3 sm:py-8 flex flex-col items-center gap-5 sm:gap-9"
       >
         <div
-          className={`flex flex-col items-center text-center gap-4 transition-all duration-[400ms] ${
+          className={`flex flex-col items-center text-center gap-3 sm:gap-4 transition-all duration-[400ms] ${
             isStarting ? "opacity-0 -translate-y-2" : "opacity-100 translate-y-0"
           }`}
         >
-          <h1 className="font-headline font-extrabold text-3xl sm:text-4xl text-deep-charcoal tracking-tight leading-tight max-w-lg">
+          <h1 className="font-headline font-extrabold text-2xl sm:text-4xl text-deep-charcoal tracking-tight leading-tight max-w-lg">
             {tr(
               "Apakah kamu siap memulai tantangan?",
               "Are you ready to start the challenge?"

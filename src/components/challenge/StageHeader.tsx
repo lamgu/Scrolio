@@ -50,17 +50,18 @@ export function StageHeader({
   const mascotMeta = mascot ? OFFICIAL_MASCOTS[mascot] : null;
 
   return (
-    <div className="flex items-center gap-3 sm:gap-4">
+    <div className="flex items-center gap-2.5 sm:gap-4 shrink-0 pr-10 sm:pr-0">
       {challengeMascot ? (
         <ChallengeMascot
           mascot={challengeMascot}
           animationState={mascotAnimationState}
           size="xl"
+          className="max-sm:!w-14 max-sm:!h-14"
           onSuccessComplete={onMascotSuccessComplete}
         />
       ) : (
         <span
-          className={`w-12 h-12 rounded-full border flex items-center justify-center shrink-0 p-1.5 ${ACCENT_MAP[accent]}`}
+          className={`w-10 h-10 sm:w-12 sm:h-12 rounded-full border flex items-center justify-center shrink-0 p-1.5 ${ACCENT_MAP[accent]}`}
         >
           {mascot && mascotMeta ? (
             <Mascot
@@ -76,8 +77,8 @@ export function StageHeader({
         </span>
       )}
 
-      <div className="flex items-center gap-2.5 min-w-0">
-        <h1 className="font-headline font-extrabold text-xl sm:text-[26px] text-deep-charcoal leading-tight">
+      <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+        <h1 className="font-headline font-extrabold text-[17px] sm:text-[26px] text-deep-charcoal leading-tight">
           {title}
         </h1>
 

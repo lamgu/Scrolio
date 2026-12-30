@@ -24,6 +24,7 @@ interface RightSidebarProps {
   energy: UserEnergyState;
   streak: UserStreakState;
   collapsed?: boolean;
+  onRequestCollapse?: () => void;
   onRequestExpand?: () => void;
 }
 
@@ -36,10 +37,10 @@ export function RightSidebar({
   energy,
   streak: initialStreak,
   collapsed = false,
+  onRequestCollapse,
   onRequestExpand,
 }: RightSidebarProps) {
   const { t, tr } = useLanguage();
-  const [manualCompact, setManualCompact] = useState(false);
   const [streakOpen, setStreakOpen] = useState(true);
   const [streak, setStreak] = useState<UserStreakState>(initialStreak);
   const [igniting, setIgniting] = useState(false);
@@ -47,7 +48,7 @@ export function RightSidebar({
   const prevActiveTodayRef = useRef<boolean>(initialStreak.activeToday);
   const fetchingStreakRef = useRef(false);
 
-  const isCompact = collapsed || manualCompact;
+  const isCompact = collapsed;
   const claimedQuests = dailyQuests.quests.filter((q) => q.rewardGranted).length;
   const hasClaimableQuest = dailyQuests.quests.some(
     (q) => q.status === "completed" && !q.rewardGranted
@@ -138,7 +139,6 @@ export function RightSidebar({
   }, [streak.nextResetAt, refreshStreakFromServer]);
 
   function expandSidebar(openSection?: "streak") {
-    setManualCompact(false);
     onRequestExpand?.();
     if (openSection === "streak") setStreakOpen(true);
   }
@@ -166,7 +166,7 @@ export function RightSidebar({
             </h2>
             <button
               type="button"
-              onClick={() => setManualCompact(true)}
+              onClick={() => onRequestCollapse?.()}
               aria-label="Perkecil sidebar"
               className="w-8 h-8 rounded-[10px] border border-border-gray bg-pure-white hover:bg-light-gray text-muted-ink hover:text-deep-charcoal flex items-center justify-center transition-colors shrink-0"
             >

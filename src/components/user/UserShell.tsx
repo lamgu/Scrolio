@@ -61,7 +61,19 @@ export function UserShell({
   const { t } = useLanguage();
   const [mobilePanelOpen, setMobilePanelOpen] = useState(false);
   const [scrollCollapsed, setScrollCollapsed] = useState(false);
+  const [manualCollapsed, setManualCollapsed] = useState(false);
   const [mobileNavHidden, setMobileNavHidden] = useState(false);
+
+  const sidebarsCollapsed = scrollCollapsed || manualCollapsed;
+
+  function handleExpandSidebars() {
+    setManualCollapsed(false);
+    setScrollCollapsed(false);
+  }
+
+  function handleCollapseSidebars() {
+    setManualCollapsed(true);
+  }
 
   const lastScrollYRef = useRef(0);
   const downwardAccumRef = useRef(0);
@@ -299,12 +311,12 @@ export function UserShell({
         </div>
       )}
 
-      {/* Desktop Left Sidebar — Profile & Navigation (auto-collapses smoothly on scroll) */}
+      {/* Desktop Left Sidebar — Profile & Navigation (synced collapse/expand with RightSidebar) */}
       <LeftSidebar
         user={user}
         isAuthenticated={isAuthenticated}
-        collapsed={scrollCollapsed}
-        onRequestExpand={() => setScrollCollapsed(false)}
+        collapsed={sidebarsCollapsed}
+        onRequestExpand={handleExpandSidebars}
       />
 
       {/* Center Main Feed — Pure White */}
@@ -319,8 +331,9 @@ export function UserShell({
           dailyQuests={dailyQuests}
           energy={energy}
           streak={streak}
-          collapsed={scrollCollapsed}
-          onRequestExpand={() => setScrollCollapsed(false)}
+          collapsed={sidebarsCollapsed}
+          onRequestCollapse={handleCollapseSidebars}
+          onRequestExpand={handleExpandSidebars}
         />
       )}
 
