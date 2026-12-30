@@ -14,7 +14,7 @@ export async function GET() {
       );
     }
 
-    const overview = getRankOverviewForUser(user.id);
+    const overview = await getRankOverviewForUser(user.id);
     return NextResponse.json(overview, {
       status: 200,
       headers: { "Cache-Control": "no-store" },

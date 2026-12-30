@@ -53,7 +53,7 @@ export async function POST(request: Request) {
   }
 
   const { currentPassword, newPassword } = parsed.data;
-  const userWithPwd = getUserWithPasswordByEmail(sessionUser.email);
+  const userWithPwd = await getUserWithPasswordByEmail(sessionUser.email);
   if (!userWithPwd || userWithPwd.user.id !== sessionUser.id) {
     return NextResponse.json(
       { error: "Akun pengguna tidak ditemukan." },
@@ -76,7 +76,7 @@ export async function POST(request: Request) {
   }
 
   const nextHash = hashPassword(newPassword);
-  const updated = updateUserPassword(sessionUser.id, nextHash);
+  const updated = await updateUserPassword(sessionUser.id, nextHash);
   if (!updated) {
     return NextResponse.json(
       { error: "Gagal memperbarui password." },

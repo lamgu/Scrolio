@@ -20,7 +20,7 @@ export async function POST() {
       );
     }
 
-    const result = upgradeUserRank(user.id);
+    const result = await upgradeUserRank(user.id);
     if (!result.ok) {
       const status =
         result.code === "USER_NOT_FOUND"

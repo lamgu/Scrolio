@@ -8,12 +8,12 @@ import type { AuthOperationResult } from "./auth-providers";
  * Future OAuth providers (e.g., google-oauth.ts)
  * should follow the same AuthOperationResult contract and reuse setSessionCookie().
  */
-export function authenticateWithEmail(input: {
+export async function authenticateWithEmail(input: {
   email: string;
   password: string;
   requireAdmin?: boolean;
-}): AuthOperationResult {
-  const record = getUserWithPasswordByEmail(input.email);
+}): Promise<AuthOperationResult> {
+  const record = await getUserWithPasswordByEmail(input.email);
 
   if (!record || !verifyPassword(input.password, record.password_hash)) {
     return {
@@ -42,14 +42,14 @@ export function authenticateWithEmail(input: {
   return { ok: true, user: record.user };
 }
 
-export function registerWithEmail(input: {
+export async function registerWithEmail(input: {
   email: string;
   password: string;
   display_name?: string;
   gender?: "male" | "female" | "other";
   birth_year?: number;
-}): AuthOperationResult {
-  const existing = getUserByEmail(input.email);
+}): Promise<AuthOperationResult> {
+  const existing = await getUserByEmail(input.email);
   if (existing) {
     return {
       ok: false,
@@ -59,7 +59,7 @@ export function registerWithEmail(input: {
   }
 
   const passwordHash = hashPassword(input.password);
-  const user = createUser({
+  const user = await createUser({
     email: input.email,
     password_hash: passwordHash,
     display_name: input.display_name,

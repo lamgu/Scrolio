@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const user = (await getCurrentUser()) || getDefaultDemoUser();
+    const user = (await getCurrentUser()) || await getDefaultDemoUser();
     if (!user) {
       return NextResponse.json(
         { error: "Akun pengguna tidak ditemukan." },
@@ -18,8 +18,8 @@ export async function GET() {
       );
     }
 
-    const energy = getUserEnergyState(user.id);
-    const transactions = listUserEnergyTransactions(user.id, 15);
+    const energy = await getUserEnergyState(user.id);
+    const transactions = await listUserEnergyTransactions(user.id, 15);
 
     return NextResponse.json(
       { energy, transactions },

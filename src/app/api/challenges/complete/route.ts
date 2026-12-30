@@ -24,7 +24,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const user = (await getCurrentUser()) || getDefaultDemoUser();
+    const user = (await getCurrentUser()) || await getDefaultDemoUser();
     if (!user) {
       return NextResponse.json(
         { error: "Akun pengguna tidak ditemukan." },
@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     }
 
     const data = parsed.data;
-    const content = getContentById(data.challengeId, true);
+    const content = await getContentById(data.challengeId, true);
     if (!content) {
       return NextResponse.json(
         { error: "Konten challenge tidak ditemukan atau belum dipublikasikan." },
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = completeChallengeAndAwardXp({
+    const result = await completeChallengeAndAwardXp({
       userId: user.id,
       challengeId: content.id,
       attemptToken: data.attemptToken,

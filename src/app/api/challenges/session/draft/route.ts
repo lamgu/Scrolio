@@ -16,7 +16,7 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const user = (await getCurrentUser()) || getDefaultDemoUser();
+    const user = (await getCurrentUser()) || await getDefaultDemoUser();
     if (!user) {
       return NextResponse.json(
         { error: "Akun pengguna tidak ditemukan." },
@@ -24,7 +24,7 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const updated = saveChallengeSessionDraft({
+    const updated = await saveChallengeSessionDraft({
       sessionId: parsed.data.sessionId,
       userId: user.id,
       stageProgress: parsed.data.stageProgress,

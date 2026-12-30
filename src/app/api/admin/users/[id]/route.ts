@@ -15,7 +15,7 @@ export async function GET(
   if (!auth.ok) return auth.response;
 
   const { id } = await params;
-  const detail = getAdminUserDetail(id);
+  const detail = await getAdminUserDetail(id);
   if (!detail) {
     return NextResponse.json(
       { error: "Pengguna tidak ditemukan." },
@@ -52,7 +52,7 @@ export async function PATCH(
     );
   }
 
-  const result = adminUpdateUser(auth.user, id, parsed.data);
+  const result = await adminUpdateUser(auth.user, id, parsed.data);
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }
@@ -71,7 +71,7 @@ export async function DELETE(
   if (!auth.ok) return auth.response;
 
   const { id } = await params;
-  const result = adminDeleteUser(auth.user, id);
+  const result = await adminDeleteUser(auth.user, id);
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }

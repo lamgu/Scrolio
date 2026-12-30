@@ -32,7 +32,7 @@ export async function PATCH(
       );
     }
 
-    const updated = updateDailyQuestTemplate(id, parsed.data);
+    const updated = await updateDailyQuestTemplate(id, parsed.data);
     if (!updated) {
       return NextResponse.json(
         { error: "Daily Quest tidak ditemukan." },
@@ -44,7 +44,7 @@ export async function PATCH(
       {
         ok: true,
         item: updated,
-        templates: listAdminDailyQuestTemplates(),
+        templates: await listAdminDailyQuestTemplates(),
       },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     );
@@ -66,7 +66,7 @@ export async function DELETE(
 
   try {
     const { id } = await context.params;
-    const ok = deleteDailyQuestTemplate(id);
+    const ok = await deleteDailyQuestTemplate(id);
     if (!ok) {
       return NextResponse.json(
         { error: "Daily Quest tidak ditemukan." },
@@ -75,7 +75,7 @@ export async function DELETE(
     }
 
     return NextResponse.json(
-      { ok: true, templates: listAdminDailyQuestTemplates() },
+      { ok: true, templates: await listAdminDailyQuestTemplates() },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     );
   } catch (err) {

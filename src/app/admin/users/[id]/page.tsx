@@ -21,7 +21,7 @@ export default async function AdminUserDetailPage({
   }
 
   const { id } = await params;
-  const detail = getAdminUserDetail(id);
+  const detail = await getAdminUserDetail(id);
   if (!detail) {
     notFound();
   }

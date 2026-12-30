@@ -25,8 +25,8 @@ export async function GET() {
   if (!auth.ok) return auth.response;
 
   try {
-    const templates = listAdminDailyQuestTemplates();
-    const settings = getDailyQuestSettings();
+    const templates = await listAdminDailyQuestTemplates();
+    const settings = await getDailyQuestSettings();
     const period = getDailyPeriodInfo(new Date(), settings.timezone);
 
     return NextResponse.json(
@@ -61,7 +61,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const item = createDailyQuestTemplate({
+    const item = await createDailyQuestTemplate({
       ...parsed.data,
       adminUserId: auth.user.id,
     });
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
       {
         ok: true,
         item,
-        templates: listAdminDailyQuestTemplates(),
+        templates: await listAdminDailyQuestTemplates(),
       },
       { status: 201, headers: { "Cache-Control": "no-store" } }
     );
@@ -99,7 +99,7 @@ export async function PUT(request: Request) {
           { status: 400 }
         );
       }
-      const templates = reorderDailyQuestTemplates(parsedOrder.data.orderedIds);
+      const templates = await reorderDailyQuestTemplates(parsedOrder.data.orderedIds);
       return NextResponse.json(
         { ok: true, templates },
         { status: 200, headers: { "Cache-Control": "no-store" } }
@@ -119,7 +119,7 @@ export async function PUT(request: Request) {
       );
     }
 
-    const settings = updateDailyQuestSettings(parsedSettings.data);
+    const settings = await updateDailyQuestSettings(parsedSettings.data);
     const period = getDailyPeriodInfo(new Date(), settings.timezone);
     return NextResponse.json(
       { ok: true, settings, period },

@@ -9,7 +9,7 @@ export async function GET() {
   const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
 
-  return NextResponse.json({ config: getEnergyConfig() });
+  return NextResponse.json({ config: await getEnergyConfig() });
 }
 
 export async function PUT(request: Request) {
@@ -37,7 +37,7 @@ export async function PUT(request: Request) {
       );
     }
 
-    const saved = updateEnergyConfig(parsed.data);
+    const saved = await updateEnergyConfig(parsed.data);
     return NextResponse.json({ config: saved });
   } catch (err) {
     console.error("[PUT /api/admin/energy-config] error:", err);

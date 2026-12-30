@@ -18,8 +18,8 @@ export default async function LearningMapDetailPage({
   }
 
   const activeMapId = slug as LearningMapId;
-  const user = (await getCurrentUser()) || getDefaultDemoUser();
-  const snapshot = getUserProgressSnapshot(user?.id || "usr_maya_01");
+  const user = (await getCurrentUser()) || await getDefaultDemoUser();
+  const snapshot = await getUserProgressSnapshot(user?.id || "usr_maya_01");
 
   return (
     <LearningMapsWorkspace activeMapId={activeMapId} snapshot={snapshot} />

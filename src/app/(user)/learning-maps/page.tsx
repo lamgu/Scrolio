@@ -5,8 +5,8 @@ import { LearningMapsWorkspace } from "@/components/learning-maps/LearningMapsWo
 export const dynamic = "force-dynamic";
 
 export default async function LearningMapsPage() {
-  const user = (await getCurrentUser()) || getDefaultDemoUser();
-  const snapshot = getUserProgressSnapshot(user?.id || "usr_maya_01");
+  const user = (await getCurrentUser()) || await getDefaultDemoUser();
+  const snapshot = await getUserProgressSnapshot(user?.id || "usr_maya_01");
 
   return (
     <LearningMapsWorkspace

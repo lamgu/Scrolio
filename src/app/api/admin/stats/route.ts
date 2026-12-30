@@ -6,5 +6,5 @@ export async function GET() {
   const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
 
-  return NextResponse.json({ stats: getAdminStats() });
+  return NextResponse.json({ stats: await getAdminStats() });
 }

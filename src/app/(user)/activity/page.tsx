@@ -37,8 +37,8 @@ export default async function ActivityPage() {
   const lang = await getServerLanguage();
   const locale = getLocaleCode(lang);
   const t = UI_TEXT[lang];
-  const snapshot = getUserProgressSnapshot(user.id);
-  const history = listUserChallengeHistory(user.id, 20);
+  const snapshot = await getUserProgressSnapshot(user.id);
+  const history = await listUserChallengeHistory(user.id, 20);
   return (
     <div className="w-full max-w-[600px] mx-auto flex flex-col gap-6 pb-24 lg:pb-12">
       <div className="flex items-center justify-between gap-3">

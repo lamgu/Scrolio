@@ -26,7 +26,7 @@ export async function POST(request: Request) {
 
     const rawBody = body as Record<string, unknown>;
     const requireAdmin = Boolean(rawBody?.requireAdmin);
-    const result = authenticateWithEmail({
+    const result = await authenticateWithEmail({
       email: parsed.data.email,
       password: parsed.data.password,
       requireAdmin,

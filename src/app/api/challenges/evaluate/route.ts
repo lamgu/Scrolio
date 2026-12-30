@@ -62,7 +62,7 @@ const evalMetaSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const user = (await getCurrentUser()) || getDefaultDemoUser();
+  const user = (await getCurrentUser()) || await getDefaultDemoUser();
   if (!user) {
     return NextResponse.json(
       { error: "Autentikasi diperlukan." },
@@ -137,7 +137,7 @@ export async function POST(request: Request) {
   }
 
   const data = parsed.data;
-  const content = getContentById(data.challengeId, true);
+  const content = await getContentById(data.challengeId, true);
   if (!content) {
     return NextResponse.json(
       { error: "Konten challenge tidak ditemukan atau belum dipublikasikan." },
@@ -194,7 +194,7 @@ export async function POST(request: Request) {
   }
 
   // 5. Atomic evaluation lock & ownership verification
-  const claim = claimSessionForEvaluation({
+  const claim = await claimSessionForEvaluation({
     sessionId: data.sessionId,
     userId: user.id,
     idempotencyKey: data.idempotencyKey,
@@ -226,8 +226,8 @@ export async function POST(request: Request) {
 
   // Short-circuit if ALREADY completed -> ZERO duplicate AI calls, ZERO duplicate XP!
   if (claim.state === "already_completed") {
-    const cachedResults = getSessionAssessmentResults(data.sessionId);
-    const completion = completeChallengeAndAwardXp({
+    const cachedResults = await getSessionAssessmentResults(data.sessionId);
+    const completion = await completeChallengeAndAwardXp({
       userId: user.id,
       challengeId: content.id,
       attemptToken: `session_${data.sessionId}`,
@@ -244,7 +244,7 @@ export async function POST(request: Request) {
         assessmentResults: cachedResults,
         transcript: claim.session.transcript,
         tokenUsage: { promptTokens: 0, outputTokens: 0, totalTokens: 0 },
-        energy: getUserEnergyState(user.id),
+        energy: await getUserEnergyState(user.id),
       },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     );
@@ -252,8 +252,8 @@ export async function POST(request: Request) {
 
   // 6. Execute Token-Optimized 2-Call AI Assessment using authoritative PUBLISHED Scoring Configuration
   try {
-    const assessmentConfig = getContentAssessmentConfig(content.id);
-    const publishedScoringConfig = getPublishedScoringConfig();
+    const assessmentConfig = await getContentAssessmentConfig(content.id);
+    const publishedScoringConfig = await getPublishedScoringConfig();
     const aiOutput = await runFullChallengeAiAssessment({
       contentTitle: content.title,
       contentContext: content.context,
@@ -270,7 +270,7 @@ export async function POST(request: Request) {
       fallbackTranscript: data.fallbackTranscript,
     });
 
-    const finalPayload = persistAssessmentResultsAndComplete({
+    const finalPayload = await persistAssessmentResultsAndComplete({
       sessionId: data.sessionId,
       userId: user.id,
       challengeId: content.id,
@@ -303,7 +303,7 @@ export async function POST(request: Request) {
       err instanceof AiAssessmentError ? err.httpStatus : 502;
 
     // Mark session failed so user can safely retry OR request technical refund without losing answers/energy
-    markSessionEvaluationFailed({
+    await markSessionEvaluationFailed({
       sessionId: data.sessionId,
       userId: user.id,
       errorMessage: message,
@@ -316,7 +316,7 @@ export async function POST(request: Request) {
         sessionId: data.sessionId,
         canRetry: true,
         canRefund: code === "AI_NOT_CONFIGURED" || code === "AI_PROVIDER_ERROR" || code === "INVALID_AI_OUTPUT",
-        energy: getUserEnergyState(user.id),
+        energy: await getUserEnergyState(user.id),
       },
       { status, headers: { "Cache-Control": "no-store" } }
     );

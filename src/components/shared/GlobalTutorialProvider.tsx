@@ -8,8 +8,8 @@ export async function GlobalTutorialProvider() {
     return null;
   }
 
-  const initialTutorial = getUserTutorialState(user.id);
-  const { items } = listContents({
+  const initialTutorial = await getUserTutorialState(user.id);
+  const { items } = await listContents({
     status: "published",
     adminAuthoredOnly: true,
     limit: 1,

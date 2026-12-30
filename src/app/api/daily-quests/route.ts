@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const user = await getCurrentUser();
-    const payload = getUserDailyQuestsForPeriod(user?.id || "guest");
+    const payload = await getUserDailyQuestsForPeriod(user?.id || "guest");
 
     return NextResponse.json(payload, {
       status: 200,

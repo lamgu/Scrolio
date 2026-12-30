@@ -17,8 +17,8 @@ export async function PATCH(request: Request) {
       );
     }
 
-    reorderContents(parsed.data.orderedIds);
-    const updated = listContents({ status: "all", limit: 100, offset: 0 });
+    await reorderContents(parsed.data.orderedIds);
+    const updated = await listContents({ status: "all", limit: 100, offset: 0 });
     return NextResponse.json({ items: updated.items });
   } catch (err) {
     const message =

@@ -38,7 +38,7 @@ export default async function ChallengePage({
     redirect(`/login?next=${encodeURIComponent(`/challenge/${id}`)}`);
   }
 
-  const content = getContentById(id, true);
+  const content = await getContentById(id, true);
 
   if (!content) {
     notFound();
@@ -46,11 +46,11 @@ export default async function ChallengePage({
 
   const tutorialMode = query.tutorial === "1";
   const userId = user.id;
-  const snapshot = getUserProgressSnapshot(userId);
+  const snapshot = await getUserProgressSnapshot(userId);
   const initialLevel = resolveUserLevel(
     snapshot?.currentLevel || user.skill_level
   );
-  const initialEnergy = getUserEnergyState(userId);
+  const initialEnergy = await getUserEnergyState(userId);
 
   const mapId =
     query.map && (LEARNING_MAP_IDS as string[]).includes(query.map)
@@ -60,8 +60,8 @@ export default async function ChallengePage({
 
   const activeSession = tutorialMode
     ? null
-    : getActiveChallengeSession(userId, content.id, nodeId);
-  const assessmentConfig = getContentAssessmentConfig(content.id);
+    : await getActiveChallengeSession(userId, content.id, nodeId);
+  const assessmentConfig = await getContentAssessmentConfig(content.id);
 
   return (
     <ChallengeReadyClient

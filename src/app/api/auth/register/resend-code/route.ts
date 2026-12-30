@@ -53,14 +53,14 @@ export async function POST(request: Request) {
 
   const { email } = parsed.data;
 
-  if (getUserByEmail(email)) {
+  if (await getUserByEmail(email)) {
     return NextResponse.json(
       { error: "Email sudah terdaftar. Silakan masuk." },
       { status: 409 }
     );
   }
 
-  const pending = getPendingEmailVerification(email);
+  const pending = await getPendingEmailVerification(email);
   if (!pending) {
     return NextResponse.json(
       {
@@ -91,7 +91,7 @@ export async function POST(request: Request) {
 
     const delivery = await sendVerificationEmail({ to: email, code });
 
-    upsertPendingEmailVerification({
+    await upsertPendingEmailVerification({
       email,
       code_hash: codeHash,
       password_hash: pending.password_hash,

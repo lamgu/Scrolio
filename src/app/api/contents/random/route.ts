@@ -8,13 +8,13 @@ export const dynamic = "force-dynamic";
  * Supports optional `?exclude=<id>` so re-rolling avoids immediately repeating the same post when others exist.
  */
 export async function GET(request: Request) {
-  const db = getDb();
+  const db = await getDb();
   const url = new URL(request.url);
   const excludeId = url.searchParams.get("exclude")?.trim() || "";
 
   let row = (
     excludeId
-      ? db
+      ? await db
           .prepare(
             `SELECT c.id, c.title, c.creator_name, c.thumbnail_url, c.instagram_url,
                     c.difficulty, c.context, c.xp_reward,
@@ -33,7 +33,7 @@ export async function GET(request: Request) {
   ) as Record<string, unknown> | undefined;
 
   if (!row) {
-    row = db
+    row = (await db
       .prepare(
         `SELECT c.id, c.title, c.creator_name, c.thumbnail_url, c.instagram_url,
                 c.difficulty, c.context, c.xp_reward,
@@ -45,7 +45,7 @@ export async function GET(request: Request) {
          ORDER BY RANDOM()
          LIMIT 1`
       )
-      .get() as Record<string, unknown> | undefined;
+      .get()) as Record<string, unknown> | undefined;
   }
 
   if (!row) {

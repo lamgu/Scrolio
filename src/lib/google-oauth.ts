@@ -162,7 +162,7 @@ export async function authenticateWithGoogleCode(
     };
   }
 
-  const user = findOrCreateOAuthUser({
+  const user = await findOrCreateOAuthUser({
     provider: "google",
     email: profile.email,
     display_name: profile.name,

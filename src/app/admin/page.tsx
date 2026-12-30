@@ -40,14 +40,14 @@ export default async function AdminDashboardPage({
     ? (rawSection as AdminSection)
     : "overview";
 
-  const stats = getAdminStats();
-  const overview = getAdminOverviewData();
-  const { items: contents } = listContents({
+  const stats = await getAdminStats();
+  const overview = await getAdminOverviewData();
+  const { items: contents } = await listContents({
     status: "all",
     limit: 100,
     offset: 0,
   });
-  const categories = listCategories();
+  const categories = await listCategories();
 
   return (
     <AdminDashboardClient

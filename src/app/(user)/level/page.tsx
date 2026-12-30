@@ -11,6 +11,6 @@ export default async function LevelPage() {
     redirect("/login?next=/level");
   }
 
-  const overview = getRankOverviewForUser(user.id);
+  const overview = await getRankOverviewForUser(user.id);
   return <LevelPageClient initialOverview={overview} />;
 }

@@ -52,7 +52,7 @@ export async function POST(request: Request) {
   }
 
   const { email } = parsed.data;
-  const user = getUserByEmail(email);
+  const user = await getUserByEmail(email);
   if (!user) {
     return NextResponse.json(
       { error: "Email tidak terdaftar di Scrolio." },
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const existing = getPasswordResetRecord(email);
+  const existing = await getPasswordResetRecord(email);
   if (existing) {
     const remaining = computeResendRemainingSeconds(existing.last_sent_at);
     if (remaining > 0) {
@@ -86,7 +86,7 @@ export async function POST(request: Request) {
       purpose: "reset",
     });
 
-    upsertPasswordResetCode({
+    await upsertPasswordResetCode({
       email,
       user_id: user.id,
       code_hash: codeHash,

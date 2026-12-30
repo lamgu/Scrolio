@@ -15,9 +15,9 @@ export default async function ProfilePage() {
     redirect("/login?next=/profile");
   }
 
-  const progress = getUserProgressSnapshot(user.id);
-  const streak = getUserStreakState(user.id);
-  const challengeHistory = listUserChallengeHistory(user.id, 20);
+  const progress = await getUserProgressSnapshot(user.id);
+  const streak = await getUserStreakState(user.id);
+  const challengeHistory = await listUserChallengeHistory(user.id, 20);
 
   return (
     <UserProfileClient

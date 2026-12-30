@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     ? Math.min(Math.max(rawLimit, 1), MAX_FEED_LIMIT)
     : DEFAULT_FEED_LIMIT;
 
-  const result = listContents({
+  const result = await listContents({
     status: "published",
     adminAuthoredOnly: true,
     category,

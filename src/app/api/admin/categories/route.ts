@@ -7,7 +7,7 @@ export async function GET() {
   const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
 
-  return NextResponse.json({ items: listCategories() });
+  return NextResponse.json({ items: await listCategories() });
 }
 
 export async function POST(request: Request) {
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const category = createCategory(parsed.data);
+    const category = await createCategory(parsed.data);
     return NextResponse.json({ item: category }, { status: 201 });
   } catch {
     return NextResponse.json(

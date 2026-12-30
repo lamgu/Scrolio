@@ -51,7 +51,7 @@ export async function POST(request: Request) {
   }
 
   const { email, resetToken, password } = parsed.data;
-  const record = getPasswordResetRecord(email);
+  const record = await getPasswordResetRecord(email);
   if (
     !record ||
     !record.reset_token_hash ||
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
   }
 
   if (Date.now() > Date.parse(record.reset_token_expires_at)) {
-    deletePasswordResetRecord(email);
+    await deletePasswordResetRecord(email);
     return NextResponse.json(
       {
         error:
@@ -90,8 +90,8 @@ export async function POST(request: Request) {
   }
 
   const newHash = hashPassword(password);
-  const updated = updateUserPassword(record.user_id, newHash);
-  deletePasswordResetRecord(email);
+  const updated = await updateUserPassword(record.user_id, newHash);
+  await deletePasswordResetRecord(email);
 
   if (!updated) {
     return NextResponse.json(

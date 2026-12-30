@@ -54,7 +54,7 @@ export async function POST(request: Request) {
   }
 
   const { email, code } = parsed.data;
-  const record = getPasswordResetRecord(email);
+  const record = await getPasswordResetRecord(email);
   if (!record || !record.code_hash) {
     return NextResponse.json(
       {
@@ -91,7 +91,7 @@ export async function POST(request: Request) {
     "reset"
   );
   if (!isMatch) {
-    const nextAttempts = incrementPasswordResetAttempts(email);
+    const nextAttempts = await incrementPasswordResetAttempts(email);
     const remainingTries = Math.max(0, OTP_MAX_ATTEMPTS - nextAttempts);
     return NextResponse.json(
       {
@@ -111,7 +111,7 @@ export async function POST(request: Request) {
     Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000
   ).toISOString();
 
-  issuePasswordResetToken({
+  await issuePasswordResetToken({
     email,
     reset_token_hash: resetTokenHash,
     reset_token_expires_at: tokenExpiresAt,

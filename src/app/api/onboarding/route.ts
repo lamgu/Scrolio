@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const updatedUser = updateUserProfile(sessionUser.id, {
+    const updatedUser = await updateUserProfile(sessionUser.id, {
       onboarding_completed: parsed.data.completed,
       display_name: parsed.data.display_name,
       preferred_language: parsed.data.preferred_language,

@@ -79,7 +79,7 @@ function mapEvaluationRow(row: Record<string, unknown>): AdminEvaluationItem {
 // AUDIT LOG
 // ============================================================================
 
-export function recordAdminAuditLog(input: {
+export async function recordAdminAuditLog(input: {
   admin: PublicUser;
   action: AdminAuditLogItem["action"];
   targetUserId: string;
@@ -87,10 +87,10 @@ export function recordAdminAuditLog(input: {
   targetUserName: string;
   status: AdminAuditLogItem["status"];
   details: string;
-}): void {
-  const db = getDb();
+}): Promise<void> {
+  const db = await getDb();
   const id = `aud_${crypto.randomUUID().slice(0, 12)}`;
-  db.prepare(
+  await db.prepare(
     `INSERT INTO admin_audit_logs (
       id, admin_id, admin_name, admin_email, action,
       target_user_id, target_user_email, target_user_name, status, details
@@ -109,13 +109,13 @@ export function recordAdminAuditLog(input: {
   );
 }
 
-export function listAdminAuditLogs(filter: {
+export async function listAdminAuditLogs(filter: {
   search?: string;
   action?: string;
   page?: number;
   limit?: number;
-}): { items: AdminAuditLogItem[]; total: number } {
-  const db = getDb();
+}): Promise<{ items: AdminAuditLogItem[]; total: number }> {
+  const db = await getDb();
   const conditions: string[] = [];
   const params: (string | number)[] = [];
 
@@ -133,7 +133,7 @@ export function listAdminAuditLogs(filter: {
   }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-  const countRow = db
+  const countRow = await db
     .prepare(`SELECT COUNT(*) AS cnt FROM admin_audit_logs ${where}`)
     .get(...params) as { cnt?: number };
 
@@ -141,7 +141,7 @@ export function listAdminAuditLogs(filter: {
   const page = Math.max(filter.page ?? 1, 1);
   const offset = (page - 1) * limit;
 
-  const rows = db
+  const rows = await db
     .prepare(
       `SELECT * FROM admin_audit_logs ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`
     )
@@ -169,10 +169,10 @@ export function listAdminAuditLogs(filter: {
 // ADMIN OVERVIEW (Actual DB Data)
 // ============================================================================
 
-export function getAdminOverviewData(): AdminOverviewData {
-  const db = getDb();
+export async function getAdminOverviewData(): Promise<AdminOverviewData> {
+  const db = await getDb();
 
-  const userStats = db
+  const userStats = await db
     .prepare(
       `SELECT
         COUNT(*) AS total,
@@ -182,7 +182,7 @@ export function getAdminOverviewData(): AdminOverviewData {
     )
     .get() as Record<string, unknown>;
 
-  const contentStats = db
+  const contentStats = await db
     .prepare(
       `SELECT
         COUNT(*) AS total,
@@ -192,15 +192,15 @@ export function getAdminOverviewData(): AdminOverviewData {
     )
     .get() as Record<string, unknown>;
 
-  const catRow = db
+  const catRow = await db
     .prepare("SELECT COUNT(*) AS cnt FROM categories")
     .get() as { cnt?: number };
 
-  const challengeRow = db
+  const challengeRow = await db
     .prepare("SELECT COUNT(*) AS cnt FROM challenge_history")
     .get() as { cnt?: number };
 
-  const evalStats = db
+  const evalStats = await db
     .prepare(
       `SELECT
         COUNT(*) AS total,
@@ -211,41 +211,41 @@ export function getAdminOverviewData(): AdminOverviewData {
     )
     .get() as Record<string, unknown>;
 
-  const active24hRow = db
+  const active24hRow = await db
     .prepare(
       `SELECT COUNT(DISTINCT user_id) AS cnt FROM challenge_sessions
        WHERE datetime(updated_at) >= datetime('now', '-1 day')`
     )
     .get() as { cnt?: number };
 
-  const active7dRow = db
+  const active7dRow = await db
     .prepare(
       `SELECT COUNT(DISTINCT user_id) AS cnt FROM challenge_sessions
        WHERE datetime(updated_at) >= datetime('now', '-7 days')`
     )
     .get() as { cnt?: number };
 
-  const challenges7dRow = db
+  const challenges7dRow = await db
     .prepare(
       `SELECT COUNT(*) AS cnt FROM challenge_history
        WHERE datetime(completed_at) >= datetime('now', '-7 days')`
     )
     .get() as { cnt?: number };
 
-  const evaluations7dRow = db
+  const evaluations7dRow = await db
     .prepare(
       `SELECT COUNT(*) AS cnt FROM assessment_results
        WHERE datetime(created_at) >= datetime('now', '-7 days')`
     )
     .get() as { cnt?: number };
 
-  const { items: recentUsers } = listAdminUsers({ page: 1, limit: 5 });
-  const { items: recentActivities } = listAdminActivities({
+  const { items: recentUsers } = await listAdminUsers({ page: 1, limit: 5 });
+  const { items: recentActivities } = await listAdminActivities({
     period: "all",
     page: 1,
     limit: 6,
   });
-  const { items: recentEvaluations } = listAdminEvaluations({
+  const { items: recentEvaluations } = await listAdminEvaluations({
     page: 1,
     limit: 5,
   });
@@ -304,7 +304,7 @@ const USER_BASE_SELECT = `
   LEFT JOIN user_progress up ON up.user_id = u.id
 `;
 
-export function listAdminUsers(filter: {
+export async function listAdminUsers(filter: {
   search?: string;
   skillLevel?: string;
   status?: string;
@@ -313,8 +313,8 @@ export function listAdminUsers(filter: {
   dateTo?: string;
   page?: number;
   limit?: number;
-}): { items: AdminUserListItem[]; total: number } {
-  const db = getDb();
+}): Promise<{ items: AdminUserListItem[]; total: number }> {
+  const db = await getDb();
   const conditions: string[] = [];
   const params: (string | number)[] = [];
 
@@ -366,7 +366,7 @@ export function listAdminUsers(filter: {
   }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-  const countRow = db
+  const countRow = await db
     .prepare(
       `SELECT COUNT(*) AS cnt FROM users u LEFT JOIN user_progress up ON up.user_id = u.id ${where}`
     )
@@ -376,7 +376,7 @@ export function listAdminUsers(filter: {
   const page = Math.max(filter.page ?? 1, 1);
   const offset = (page - 1) * limit;
 
-  const rows = db
+  const rows = await db
     .prepare(
       `${USER_BASE_SELECT} ${where} ORDER BY u.created_at DESC LIMIT ? OFFSET ?`
     )
@@ -388,22 +388,22 @@ export function listAdminUsers(filter: {
   };
 }
 
-export function getAdminUserDetail(userId: string): AdminUserDetail | null {
-  const db = getDb();
-  const row = db
+export async function getAdminUserDetail(userId: string): Promise<AdminUserDetail | null> {
+  const db = await getDb();
+  const row = await db
     .prepare(`${USER_BASE_SELECT} WHERE u.id = ? LIMIT 1`)
     .get(userId) as Record<string, unknown> | undefined;
 
   if (!row) return null;
 
   const user = mapAdminUserRow(row);
-  const challengeHistory = listUserChallengeHistory(userId, 50);
-  const { items: evaluations } = listAdminEvaluations({
+  const challengeHistory = await listUserChallengeHistory(userId, 50);
+  const { items: evaluations } = await listAdminEvaluations({
     userId,
     page: 1,
     limit: 50,
   });
-  const { items: activities } = listAdminActivities({
+  const { items: activities } = await listAdminActivities({
     userId,
     period: "all",
     page: 1,
@@ -411,7 +411,7 @@ export function getAdminUserDetail(userId: string): AdminUserDetail | null {
   });
 
   // Pull per-map XP directly from learning_map_progress with fallback to user_progress columns
-  const mapRows = db
+  const mapRows = await db
     .prepare(
       "SELECT map_id, total_xp FROM learning_map_progress WHERE user_id = ?"
     )
@@ -471,7 +471,7 @@ export function getAdminUserDetail(userId: string): AdminUserDetail | null {
   };
 }
 
-export function adminUpdateUser(
+export async function adminUpdateUser(
   actor: PublicUser,
   targetUserId: string,
   patch: {
@@ -480,9 +480,9 @@ export function adminUpdateUser(
     skill_level?: MainUserLevel;
     is_active?: boolean;
   }
-): { ok: true; user: AdminUserListItem } | { ok: false; status: number; error: string } {
-  const db = getDb();
-  const targetRow = db
+): Promise<{ ok: true; user: AdminUserListItem } | { ok: false; status: number; error: string }> {
+  const db = await getDb();
+  const targetRow = await db
     .prepare(`${USER_BASE_SELECT} WHERE u.id = ? LIMIT 1`)
     .get(targetUserId) as Record<string, unknown> | undefined;
 
@@ -494,7 +494,7 @@ export function adminUpdateUser(
 
   // Protect Super Admin / other Admins from non-super-admin modifications
   if (isSuperAdminRole(target.role) && !isSuperAdminRole(actor.role)) {
-    recordAdminAuditLog({
+    await recordAdminAuditLog({
       admin: actor,
       action: "user_updated",
       targetUserId: target.id,
@@ -515,7 +515,7 @@ export function adminUpdateUser(
     target.id !== actor.id &&
     !isSuperAdminRole(actor.role)
   ) {
-    recordAdminAuditLog({
+    await recordAdminAuditLog({
       admin: actor,
       action: "user_updated",
       targetUserId: target.id,
@@ -540,7 +540,7 @@ export function adminUpdateUser(
   }
 
   if (patch.username !== undefined) {
-    const conflict = db
+    const conflict = await db
       .prepare(
         "SELECT 1 FROM users WHERE lower(username) = lower(?) AND id != ? LIMIT 1"
       )
@@ -559,7 +559,7 @@ export function adminUpdateUser(
     patch.username !== undefined ||
     patch.skill_level !== undefined
   ) {
-    updateUserProfile(targetUserId, {
+    await updateUserProfile(targetUserId, {
       display_name: patch.display_name,
       username: patch.username,
       skill_level: patch.skill_level,
@@ -567,13 +567,13 @@ export function adminUpdateUser(
   }
 
   if (patch.is_active !== undefined && patch.is_active !== target.is_active) {
-    db.prepare("UPDATE users SET is_active = ? WHERE id = ?").run(
+    await db.prepare("UPDATE users SET is_active = ? WHERE id = ?").run(
       patch.is_active ? 1 : 0,
       targetUserId
     );
   }
 
-  const updatedRow = db
+  const updatedRow = await db
     .prepare(`${USER_BASE_SELECT} WHERE u.id = ? LIMIT 1`)
     .get(targetUserId) as Record<string, unknown>;
   const updated = mapAdminUserRow(updatedRow);
@@ -599,7 +599,7 @@ export function adminUpdateUser(
     changedFields.push(patch.is_active ? "status: diaktifkan" : "status: dinonaktifkan");
   }
 
-  recordAdminAuditLog({
+  await recordAdminAuditLog({
     admin: actor,
     action,
     targetUserId: updated.id,
@@ -612,12 +612,12 @@ export function adminUpdateUser(
   return { ok: true, user: updated };
 }
 
-export function adminDeleteUser(
+export async function adminDeleteUser(
   actor: PublicUser,
   targetUserId: string
-): { ok: true } | { ok: false; status: number; error: string } {
-  const db = getDb();
-  const targetRow = db
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const db = await getDb();
+  const targetRow = await db
     .prepare(`${USER_BASE_SELECT} WHERE u.id = ? LIMIT 1`)
     .get(targetUserId) as Record<string, unknown> | undefined;
 
@@ -636,7 +636,7 @@ export function adminDeleteUser(
   }
 
   if (isAdminRole(target.role)) {
-    recordAdminAuditLog({
+    await recordAdminAuditLog({
       admin: actor,
       action: "user_deleted",
       targetUserId: target.id,
@@ -652,12 +652,12 @@ export function adminDeleteUser(
     };
   }
 
-  const res = db.prepare("DELETE FROM users WHERE id = ? AND role = 'user'").run(targetUserId);
+  const res = await db.prepare("DELETE FROM users WHERE id = ? AND role = 'user'").run(targetUserId);
   if (Number(res.changes || 0) === 0) {
     return { ok: false, status: 404, error: "Gagal menghapus akun pengguna." };
   }
 
-  recordAdminAuditLog({
+  await recordAdminAuditLog({
     admin: actor,
     action: "user_deleted",
     targetUserId: target.id,
@@ -674,14 +674,14 @@ export function adminDeleteUser(
 // USER ACTIVITY MONITORING
 // ============================================================================
 
-export function listAdminActivities(filter: {
+export async function listAdminActivities(filter: {
   search?: string;
   period?: string;
   userId?: string;
   page?: number;
   limit?: number;
-}): { items: AdminActivityItem[]; total: number } {
-  const db = getDb();
+}): Promise<{ items: AdminActivityItem[]; total: number }> {
+  const db = await getDb();
   const outerConditions: string[] = [];
   const params: (string | number)[] = [];
 
@@ -771,7 +771,7 @@ export function listAdminActivities(filter: {
   const where =
     outerConditions.length > 0 ? `WHERE ${outerConditions.join(" AND ")}` : "";
 
-  const countRow = db
+  const countRow = await db
     .prepare(`SELECT COUNT(*) AS cnt FROM (${unionSql}) AS act ${where}`)
     .get(...params) as { cnt?: number };
 
@@ -779,7 +779,7 @@ export function listAdminActivities(filter: {
   const page = Math.max(filter.page ?? 1, 1);
   const offset = (page - 1) * limit;
 
-  const rows = db
+  const rows = await db
     .prepare(
       `SELECT * FROM (${unionSql}) AS act ${where} ORDER BY datetime(act.created_at) DESC LIMIT ? OFFSET ?`
     )
@@ -807,7 +807,7 @@ export function listAdminActivities(filter: {
 // EVALUATION MONITORING (Read-Only Integrity)
 // ============================================================================
 
-export function listAdminEvaluations(filter: {
+export async function listAdminEvaluations(filter: {
   search?: string;
   userId?: string;
   competency?: string;
@@ -815,8 +815,8 @@ export function listAdminEvaluations(filter: {
   dateTo?: string;
   page?: number;
   limit?: number;
-}): { items: AdminEvaluationItem[]; total: number } {
-  const db = getDb();
+}): Promise<{ items: AdminEvaluationItem[]; total: number }> {
+  const db = await getDb();
   const conditions: string[] = [];
   const params: (string | number)[] = [];
 
@@ -849,7 +849,7 @@ export function listAdminEvaluations(filter: {
   }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
-  const countRow = db
+  const countRow = await db
     .prepare(
       `SELECT COUNT(*) AS cnt
        FROM assessment_results ar
@@ -863,7 +863,7 @@ export function listAdminEvaluations(filter: {
   const page = Math.max(filter.page ?? 1, 1);
   const offset = (page - 1) * limit;
 
-  const rows = db
+  const rows = await db
     .prepare(
       `SELECT ar.*, u.display_name AS user_name, u.email AS user_email,
               COALESCE(c.title, ar.challenge_id) AS content_title

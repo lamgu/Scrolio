@@ -33,7 +33,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = claimDailyQuestReward({
+    const result = await claimDailyQuestReward({
       userId: user.id,
       questId: parsed.data.questId,
       periodKey: parsed.data.periodKey,

@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const user = (await getCurrentUser()) || getDefaultDemoUser();
+    const user = (await getCurrentUser()) || await getDefaultDemoUser();
     if (!user) {
       return NextResponse.json(
         { error: "Akun pengguna tidak ditemukan." },
@@ -19,9 +19,9 @@ export async function GET() {
       );
     }
 
-    const snapshot = getUserProgressSnapshot(user.id);
-    const history = listUserChallengeHistory(user.id, 15);
-    const transactions = listUserXpTransactions(user.id, 30);
+    const snapshot = await getUserProgressSnapshot(user.id);
+    const history = await listUserChallengeHistory(user.id, 15);
+    const transactions = await listUserXpTransactions(user.id, 30);
 
     return NextResponse.json(
       {

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
+import { createAsyncDatabase, type AsyncDatabase } from "./db-client";
 import type {
   AdminStats,
   Category,
@@ -96,85 +96,87 @@ const SCHEMA_VERSION = 17;
 
 declare global {
   // eslint-disable-next-line no-var
-  var __scrolioDb: DatabaseSync | undefined;
+  var __scrolioDb: AsyncDatabase | undefined;
   // eslint-disable-next-line no-var
   var __scrolioSchemaVersion: number | undefined;
+  // eslint-disable-next-line no-var
+  var __scrolioInitPromise: Promise<AsyncDatabase> | undefined;
 }
 
-function runMigrations(db: DatabaseSync) {
-  const cols = db.prepare("PRAGMA table_info(contents)").all() as {
+async function runMigrations(db: AsyncDatabase) {
+  const cols = await db.prepare("PRAGMA table_info(contents)").all() as {
     name: string;
   }[];
   const colNames = new Set(cols.map((c) => c.name));
 
   if (!colNames.has("sort_order")) {
-    db.exec("ALTER TABLE contents ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 1;");
+    await db.exec("ALTER TABLE contents ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 1;");
   }
 
   if (!colNames.has("created_by")) {
-    db.exec("ALTER TABLE contents ADD COLUMN created_by TEXT;");
+    await db.exec("ALTER TABLE contents ADD COLUMN created_by TEXT;");
     // Remove legacy auto-seeded dummy rows so feed only contains genuine admin-inputted items
-    db.exec(
+    await db.exec(
       "DELETE FROM contents WHERE created_by IS NULL AND id IN ('cnt_01', 'cnt_02', 'cnt_03', 'cnt_04_draft');"
     );
   }
 
-  db.exec(
+  await db.exec(
     "CREATE INDEX IF NOT EXISTS idx_contents_status_sort ON contents(status, sort_order ASC, created_at DESC);"
   );
 
-  const userCols = db.prepare("PRAGMA table_info(users)").all() as {
+  const userCols = await db.prepare("PRAGMA table_info(users)").all() as {
     name: string;
   }[];
   const userColNames = new Set(userCols.map((c) => c.name));
   if (!userColNames.has("onboarding_completed")) {
-    db.exec(
+    await db.exec(
       "ALTER TABLE users ADD COLUMN onboarding_completed INTEGER NOT NULL DEFAULT 0;"
     );
-    db.exec(
+    await db.exec(
       "UPDATE users SET onboarding_completed = 1 WHERE id IN ('usr_maya_01', 'usr_admin_01', 'usr_super_01');"
     );
   }
 
   if (!userColNames.has("discovery_source")) {
-    db.exec("ALTER TABLE users ADD COLUMN discovery_source TEXT;");
+    await db.exec("ALTER TABLE users ADD COLUMN discovery_source TEXT;");
   }
 
   if (!userColNames.has("preferred_language")) {
-    db.exec(
+    await db.exec(
       "ALTER TABLE users ADD COLUMN preferred_language TEXT NOT NULL DEFAULT 'id';"
     );
   }
 
   if (!userColNames.has("favorite_social_media")) {
-    db.exec("ALTER TABLE users ADD COLUMN favorite_social_media TEXT;");
+    await db.exec("ALTER TABLE users ADD COLUMN favorite_social_media TEXT;");
   }
 
   if (!userColNames.has("daily_social_media_duration")) {
-    db.exec("ALTER TABLE users ADD COLUMN daily_social_media_duration TEXT;");
+    await db.exec("ALTER TABLE users ADD COLUMN daily_social_media_duration TEXT;");
   }
 
   if (!userColNames.has("gender")) {
-    db.exec("ALTER TABLE users ADD COLUMN gender TEXT;");
+    await db.exec("ALTER TABLE users ADD COLUMN gender TEXT;");
   }
 
   if (!userColNames.has("birth_year")) {
-    db.exec("ALTER TABLE users ADD COLUMN birth_year INTEGER;");
+    await db.exec("ALTER TABLE users ADD COLUMN birth_year INTEGER;");
   }
 
   if (!userColNames.has("email_verified")) {
-    db.exec(
+    await db.exec(
       "ALTER TABLE users ADD COLUMN email_verified INTEGER NOT NULL DEFAULT 0;"
     );
   }
 
   if (!userColNames.has("is_active")) {
-    db.exec(
+    await db.exec(
       "ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;"
     );
   }
 
-  db.exec(`
+  await db.exec(`
     CREATE TABLE IF NOT EXISTS admin_audit_logs (
       id TEXT PRIMARY KEY,
       admin_id TEXT NOT NULL,
@@ -202,7 +204,7 @@ function runMigrations(db: DatabaseSync) {
     );
   `);
 
-  db.exec(`
+  await db.exec(`
     CREATE TABLE IF NOT EXISTS email_verification_codes (
       email TEXT PRIMARY KEY,
       code_hash TEXT NOT NULL,
@@ -230,42 +232,42 @@ function runMigrations(db: DatabaseSync) {
   `);
 
   if (!userColNames.has("longest_streak")) {
-    db.exec("ALTER TABLE users ADD COLUMN longest_streak INTEGER NOT NULL DEFAULT 0;");
+    await db.exec("ALTER TABLE users ADD COLUMN longest_streak INTEGER NOT NULL DEFAULT 0;");
   }
 
   if (!userColNames.has("last_streak_date")) {
-    db.exec("ALTER TABLE users ADD COLUMN last_streak_date TEXT;");
+    await db.exec("ALTER TABLE users ADD COLUMN last_streak_date TEXT;");
   }
 
   // Additive migration: link each historical assessment_results row to the exact Scoring Configuration version used
-  const arCols = db.prepare("PRAGMA table_info(assessment_results)").all() as {
+  const arCols = await db.prepare("PRAGMA table_info(assessment_results)").all() as {
     name: string;
   }[];
   if (arCols.length > 0) {
     const arColNames = new Set(arCols.map((c) => c.name));
     if (!arColNames.has("scoring_config_version_id")) {
-      db.exec(
+      await db.exec(
         "ALTER TABLE assessment_results ADD COLUMN scoring_config_version_id TEXT;"
       );
     }
     if (!arColNames.has("scoring_config_version_number")) {
-      db.exec(
+      await db.exec(
         "ALTER TABLE assessment_results ADD COLUMN scoring_config_version_number INTEGER;"
       );
     }
   }
 
   // Safe migration: upgrade xp_transactions to support source ('challenge_completion' | 'daily_quest') & reference_id
-  const xpTxCols = db.prepare("PRAGMA table_info(xp_transactions)").all() as {
+  const xpTxCols = await db.prepare("PRAGMA table_info(xp_transactions)").all() as {
     name: string;
   }[];
   if (xpTxCols.length > 0) {
     const xpTxColNames = new Set(xpTxCols.map((c) => c.name));
     if (!xpTxColNames.has("source") || !xpTxColNames.has("reference_id")) {
-      db.exec("PRAGMA foreign_keys = OFF;");
-      db.exec("BEGIN;");
+      await db.exec("PRAGMA foreign_keys = OFF;");
+      await db.exec("BEGIN;");
       try {
-        db.exec(`
+        await db.exec(`
           CREATE TABLE xp_transactions_new (
             id TEXT PRIMARY KEY,
             user_id TEXT NOT NULL,
@@ -295,31 +297,31 @@ function runMigrations(db: DatabaseSync) {
           CREATE INDEX IF NOT EXISTS idx_xp_transactions_source
             ON xp_transactions(user_id, source, created_at DESC);
         `);
-        db.exec("COMMIT;");
+        await db.exec("COMMIT;");
       } catch (err) {
-        db.exec("ROLLBACK;");
+        await db.exec("ROLLBACK;");
         throw err;
       } finally {
-        db.exec("PRAGMA foreign_keys = ON;");
+        await db.exec("PRAGMA foreign_keys = ON;");
       }
     }
-    db.exec(
+    await db.exec(
       "CREATE INDEX IF NOT EXISTS idx_xp_transactions_source ON xp_transactions(user_id, source, created_at DESC);"
     );
   }
 
   // Safe migration: upgrade daily_quest_templates CHECK constraint to include 'earn_random_map_xp'
   // and replace system-seeded 'dq_complete_3_feeds' with 'dq_random_map_xp'
-  const dqtDef = db
+  const dqtDef = await db
     .prepare(
       "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'daily_quest_templates'"
     )
     .get() as { sql?: string } | undefined;
   if (dqtDef?.sql && !dqtDef.sql.includes("'earn_random_map_xp'")) {
-    db.exec("PRAGMA foreign_keys = OFF;");
-    db.exec("BEGIN;");
+    await db.exec("PRAGMA foreign_keys = OFF;");
+    await db.exec("BEGIN;");
     try {
-      db.exec(`
+      await db.exec(`
         CREATE TABLE daily_quest_templates_new (
           id TEXT PRIMARY KEY,
           title TEXT NOT NULL,
@@ -343,24 +345,24 @@ function runMigrations(db: DatabaseSync) {
         CREATE INDEX IF NOT EXISTS idx_dq_templates_status_sort
           ON daily_quest_templates(status, sort_order ASC);
       `);
-      db.exec("COMMIT;");
+      await db.exec("COMMIT;");
     } catch (err) {
-      db.exec("ROLLBACK;");
+      await db.exec("ROLLBACK;");
       throw err;
     } finally {
-      db.exec("PRAGMA foreign_keys = ON;");
+      await db.exec("PRAGMA foreign_keys = ON;");
     }
   }
 
   // Upgrade default system quest #2 from Complete 3 Feeds -> Earn Random Map EXP
-  const oldSysQuest = db
+  const oldSysQuest = await db
     .prepare(
       "SELECT id FROM daily_quest_templates WHERE id = 'dq_complete_3_feeds' AND created_by = 'system' LIMIT 1"
     )
     .get() as { id: string } | undefined;
   if (oldSysQuest) {
     const nowIso = new Date().toISOString();
-    db.prepare(
+    await db.prepare(
       `UPDATE daily_quest_templates
        SET id = 'dq_random_map_xp',
            title = 'Earn Random Map EXP',
@@ -372,24 +374,24 @@ function runMigrations(db: DatabaseSync) {
        WHERE id = 'dq_complete_3_feeds' AND created_by = 'system'`
     ).run(nowIso);
     // Clean up untouched 0-progress snapshots of old quest #2 so users immediately see the new random EXP quest
-    db.prepare(
+    await db.prepare(
       "DELETE FROM daily_quest_user_progress WHERE quest_id = 'dq_complete_3_feeds' AND progress_count = 0 AND reward_granted = 0"
     ).run();
   }
 
   // Additive columns for random-map EXP quests
-  const dqpCols = db
+  const dqpCols = await db
     .prepare("PRAGMA table_info(daily_quest_user_progress)")
     .all() as { name: string }[];
   if (dqpCols.length > 0 && !dqpCols.some((c) => c.name === "target_map_snapshot")) {
-    db.exec("ALTER TABLE daily_quest_user_progress ADD COLUMN target_map_snapshot TEXT;");
+    await db.exec("ALTER TABLE daily_quest_user_progress ADD COLUMN target_map_snapshot TEXT;");
   }
 
-  const dqeCols = db
+  const dqeCols = await db
     .prepare("PRAGMA table_info(daily_quest_progress_events)")
     .all() as { name: string }[];
   if (dqeCols.length > 0 && !dqeCols.some((c) => c.name === "progress_delta")) {
-    db.exec(
+    await db.exec(
       "ALTER TABLE daily_quest_progress_events ADD COLUMN progress_delta INTEGER NOT NULL DEFAULT 1;"
     );
   }
@@ -398,7 +400,7 @@ function runMigrations(db: DatabaseSync) {
   // (user_id, quest_id, period_key, challenge_id) -> (user_id, quest_id, period_key, challenge_history_id)
   // so `earn_random_map_xp` quests count EVERY genuine completed challenge attempt that awards real XP,
   // while `complete_challenges` still checks distinct `challenge_id` in code.
-  const dqeDef = db
+  const dqeDef = await db
     .prepare(
       "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'daily_quest_progress_events'"
     )
@@ -407,10 +409,10 @@ function runMigrations(db: DatabaseSync) {
     dqeDef?.sql &&
     dqeDef.sql.includes("UNIQUE (user_id, quest_id, period_key, challenge_id)")
   ) {
-    db.exec("PRAGMA foreign_keys = OFF;");
-    db.exec("BEGIN;");
+    await db.exec("PRAGMA foreign_keys = OFF;");
+    await db.exec("BEGIN;");
     try {
-      db.exec(`
+      await db.exec(`
         CREATE TABLE daily_quest_progress_events_new (
           id TEXT PRIMARY KEY,
           user_id TEXT NOT NULL,
@@ -434,17 +436,17 @@ function runMigrations(db: DatabaseSync) {
         CREATE INDEX IF NOT EXISTS idx_dq_events_user_period
           ON daily_quest_progress_events(user_id, period_key, quest_id);
       `);
-      db.exec("COMMIT;");
+      await db.exec("COMMIT;");
     } catch (err) {
-      db.exec("ROLLBACK;");
+      await db.exec("ROLLBACK;");
       throw err;
     } finally {
-      db.exec("PRAGMA foreign_keys = ON;");
+      await db.exec("PRAGMA foreign_keys = ON;");
     }
 
     // Reconcile any unclaimed `earn_random_map_xp` quests whose repeat-feed XP gains were previously skipped
-    const dqSettings = readDailyQuestSettingsFromDb(db);
-    const openExpQuests = db
+    const dqSettings = await readDailyQuestSettingsFromDb(db);
+    const openExpQuests = await db
       .prepare(
         `SELECT * FROM daily_quest_user_progress
          WHERE activity_type_snapshot = 'earn_random_map_xp' AND reward_granted = 0`
@@ -467,7 +469,7 @@ function runMigrations(db: DatabaseSync) {
           : null;
       if (!xpCol) continue;
 
-      const histRows = db
+      const histRows = await db
         .prepare(
           `SELECT id, challenge_id, ${xpCol} AS map_xp, completed_at
            FROM challenge_history
@@ -489,7 +491,7 @@ function runMigrations(db: DatabaseSync) {
         const delta = Math.max(0, Math.round(Number(h.map_xp || 0)));
         if (delta <= 0) continue;
 
-        const r = db
+        const r = await db
           .prepare(
             `INSERT OR IGNORE INTO daily_quest_progress_events (
               id, user_id, quest_id, period_key, challenge_id, challenge_history_id, progress_delta, completed_at
@@ -509,7 +511,7 @@ function runMigrations(db: DatabaseSync) {
       }
 
       if (insertedAny) {
-        const sumRow = db
+        const sumRow = await db
           .prepare(
             `SELECT COALESCE(SUM(progress_delta), 0) AS total_delta
              FROM daily_quest_progress_events
@@ -524,7 +526,7 @@ function runMigrations(db: DatabaseSync) {
           ? "in_progress"
           : "not_started";
         const nowIso = new Date().toISOString();
-        db.prepare(
+        await db.prepare(
           `UPDATE daily_quest_user_progress
            SET progress_count = ?, status = ?, completed_at = COALESCE(completed_at, ?), updated_at = ?
            WHERE user_id = ? AND quest_id = ? AND period_key = ?`
@@ -545,16 +547,16 @@ function runMigrations(db: DatabaseSync) {
   // while keeping strict per-session idempotency via `attempt_token TEXT NOT NULL UNIQUE`.
   // This prevents re-playing a post on a new session from returning stale historical XP (e.g. old 40/40/40)
   // or skipping Daily Streak ignition on a new day!
-  const chDef = db
+  const chDef = await db
     .prepare(
       "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'challenge_history'"
     )
     .get() as { sql?: string } | undefined;
   if (chDef?.sql && chDef.sql.includes("UNIQUE (user_id, challenge_id, node_scope)")) {
-    db.exec("PRAGMA foreign_keys = OFF;");
-    db.exec("BEGIN;");
+    await db.exec("PRAGMA foreign_keys = OFF;");
+    await db.exec("BEGIN;");
     try {
-      db.exec(`
+      await db.exec(`
         CREATE TABLE challenge_history_new (
           id TEXT PRIMARY KEY,
           user_id TEXT NOT NULL,
@@ -586,24 +588,24 @@ function runMigrations(db: DatabaseSync) {
         CREATE INDEX IF NOT EXISTS idx_challenge_history_user_date
           ON challenge_history(user_id, completed_at DESC);
       `);
-      db.exec("COMMIT;");
+      await db.exec("COMMIT;");
     } catch (err) {
-      db.exec("ROLLBACK;");
+      await db.exec("ROLLBACK;");
       throw err;
     } finally {
-      db.exec("PRAGMA foreign_keys = ON;");
+      await db.exec("PRAGMA foreign_keys = ON;");
     }
   }
 
   // Upgrade users.role CHECK constraint to include 'super_admin' if needed
-  const usersTableDef = db
+  const usersTableDef = await db
     .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'")
     .get() as { sql?: string } | undefined;
   if (usersTableDef?.sql && !usersTableDef.sql.includes("'super_admin'")) {
-    db.exec("PRAGMA foreign_keys = OFF;");
-    db.exec("BEGIN;");
+    await db.exec("PRAGMA foreign_keys = OFF;");
+    await db.exec("BEGIN;");
     try {
-      db.exec(`
+      await db.exec(`
         CREATE TABLE users_new (
           id TEXT PRIMARY KEY,
           username TEXT NOT NULL UNIQUE,
@@ -629,18 +631,18 @@ function runMigrations(db: DatabaseSync) {
         DROP TABLE users;
         ALTER TABLE users_new RENAME TO users;
       `);
-      db.exec("COMMIT;");
+      await db.exec("COMMIT;");
     } catch (err) {
-      db.exec("ROLLBACK;");
+      await db.exec("ROLLBACK;");
       throw err;
     } finally {
-      db.exec("PRAGMA foreign_keys = ON;");
+      await db.exec("PRAGMA foreign_keys = ON;");
     }
   }
 }
 
-function initSchema(db: DatabaseSync) {
-  db.exec(`
+async function initSchema(db: AsyncDatabase) {
+  await db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
 
@@ -1005,27 +1007,36 @@ function initSchema(db: DatabaseSync) {
       ON rank_upgrade_history(user_id, upgraded_at DESC);
   `);
 
-  runMigrations(db);
+  await runMigrations(db);
 }
 
-export function getDb(): DatabaseSync {
-  if (!globalThis.__scrolioDb) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const db = new DatabaseSync(DB_PATH);
-    initSchema(db);
-
-    const shouldSeed = process.env.SCROLIO_DISABLE_DEV_SEED !== "true";
-    if (shouldSeed) {
-      seedDevelopmentData(db);
-    }
-
-    globalThis.__scrolioDb = db;
-    globalThis.__scrolioSchemaVersion = SCHEMA_VERSION;
-  } else if (globalThis.__scrolioSchemaVersion !== SCHEMA_VERSION) {
-    initSchema(globalThis.__scrolioDb);
-    globalThis.__scrolioSchemaVersion = SCHEMA_VERSION;
+export async function getDb(): Promise<AsyncDatabase> {
+  if (
+    globalThis.__scrolioDb &&
+    globalThis.__scrolioSchemaVersion === SCHEMA_VERSION
+  ) {
+    return globalThis.__scrolioDb;
   }
-  return globalThis.__scrolioDb;
+
+  if (!globalThis.__scrolioInitPromise) {
+    globalThis.__scrolioInitPromise = (async () => {
+      const db = globalThis.__scrolioDb ?? createAsyncDatabase(DB_PATH);
+      await initSchema(db);
+
+      const shouldSeed = process.env.SCROLIO_DISABLE_DEV_SEED !== "true";
+      if (shouldSeed) {
+        await seedDevelopmentData(db);
+      }
+
+      globalThis.__scrolioDb = db;
+      globalThis.__scrolioSchemaVersion = SCHEMA_VERSION;
+      return db;
+    })().finally(() => {
+      globalThis.__scrolioInitPromise = undefined;
+    });
+  }
+
+  return globalThis.__scrolioInitPromise;
 }
 
 function safeParseJson<T>(raw: unknown, fallback: T): T {
@@ -1120,18 +1131,18 @@ function mapContentRow(row: Record<string, unknown>): ContentItem {
 // USERS
 // ============================================================================
 
-export function getUserWithPasswordByEmail(email: string): {
+export async function getUserWithPasswordByEmail(email: string): Promise<{
   user: PublicUser;
   password_hash: string;
-} | null {
-  const db = getDb();
-  const baseRow = db
+} | null> {
+  const db = await getDb();
+  const baseRow = await db
     .prepare("SELECT id FROM users WHERE lower(email) = lower(?) LIMIT 1")
     .get(email.trim()) as { id: string } | undefined;
   if (!baseRow) return null;
-  ensureUserProgress(db, baseRow.id);
+  await ensureUserProgress(db, baseRow.id);
 
-  const row = db
+  const row = await db
     .prepare(
       `SELECT u.*, up.current_level AS progress_level,
               up.xp_understanding, up.xp_analyzing, up.xp_speaking
@@ -1147,24 +1158,24 @@ export function getUserWithPasswordByEmail(email: string): {
   };
 }
 
-export function getUserByEmail(email: string): PublicUser | null {
-  const db = getDb();
-  const row = db
+export async function getUserByEmail(email: string): Promise<PublicUser | null> {
+  const db = await getDb();
+  const row = await db
     .prepare("SELECT * FROM users WHERE lower(email) = lower(?) LIMIT 1")
     .get(email.trim()) as Record<string, unknown> | undefined;
   if (!row) return null;
   return mapUserRow(row);
 }
 
-export function getUserById(id: string): PublicUser | null {
-  const db = getDb();
-  const exists = db
+export async function getUserById(id: string): Promise<PublicUser | null> {
+  const db = await getDb();
+  const exists = await db
     .prepare("SELECT id FROM users WHERE id = ? LIMIT 1")
     .get(id) as { id: string } | undefined;
   if (!exists) return null;
-  ensureUserProgress(db, id);
+  await ensureUserProgress(db, id);
 
-  const row = db
+  const row = await db
     .prepare(
       `SELECT u.*, up.current_level AS progress_level,
               up.xp_understanding, up.xp_analyzing, up.xp_speaking
@@ -1190,7 +1201,7 @@ function buildDisplayNameFromEmail(email: string): string {
     .join(" ");
 }
 
-function buildUniqueUsername(db: DatabaseSync, email: string): string {
+async function buildUniqueUsername(db: AsyncDatabase, email: string): Promise<string> {
   const local = (email.split("@")[0] || "learner")
     .toLowerCase()
     .replace(/[^a-z0-9._-]+/g, "")
@@ -1210,24 +1221,24 @@ function buildUniqueUsername(db: DatabaseSync, email: string): string {
   return `${base.slice(0, 15)}_${crypto.randomUUID().slice(0, 6)}`;
 }
 
-export function createUser(input: {
+export async function createUser(input: {
   email: string;
   password_hash: string;
   display_name?: string;
   gender?: PublicUser["gender"];
   birth_year?: number | null;
   email_verified?: boolean;
-}): PublicUser {
-  const db = getDb();
+}): Promise<PublicUser> {
+  const db = await getDb();
   const normalizedEmail = input.email.trim().toLowerCase();
   const id = `usr_${crypto.randomUUID().slice(0, 10)}`;
-  const username = buildUniqueUsername(db, normalizedEmail);
+  const username = await buildUniqueUsername(db, normalizedEmail);
   const displayName =
     input.display_name && input.display_name.trim().length > 0
       ? input.display_name.trim()
       : buildDisplayNameFromEmail(normalizedEmail);
 
-  db.prepare(
+  await db.prepare(
     `INSERT INTO users (
       id, username, display_name, email, password_hash,
       avatar_url, role, skill_level, total_xp, current_streak,
@@ -1245,7 +1256,7 @@ export function createUser(input: {
     input.email_verified ? 1 : 0
   );
 
-  const created = getUserById(id);
+  const created = await getUserById(id);
   if (!created) {
     throw new Error("Gagal membaca akun pengguna yang baru dibuat.");
   }
@@ -1265,12 +1276,12 @@ export interface PendingEmailVerificationRecord {
   created_at: string;
 }
 
-export function getPendingEmailVerification(
+export async function getPendingEmailVerification(
   email: string
-): PendingEmailVerificationRecord | null {
-  const db = getDb();
+): Promise<PendingEmailVerificationRecord | null> {
+  const db = await getDb();
   const normalized = email.trim().toLowerCase();
-  const row = db
+  const row = await db
     .prepare("SELECT * FROM email_verification_codes WHERE email = ? LIMIT 1")
     .get(normalized) as Record<string, unknown> | undefined;
   if (!row) return null;
@@ -1294,7 +1305,7 @@ export function getPendingEmailVerification(
   };
 }
 
-export function upsertPendingEmailVerification(input: {
+export async function upsertPendingEmailVerification(input: {
   email: string;
   code_hash: string;
   password_hash: string;
@@ -1303,10 +1314,10 @@ export function upsertPendingEmailVerification(input: {
   birth_year?: number | null;
   last_sent_at: string;
   expires_at: string;
-}): void {
-  const db = getDb();
+}): Promise<void> {
+  const db = await getDb();
   const normalized = input.email.trim().toLowerCase();
-  db.prepare(
+  await db.prepare(
     `INSERT INTO email_verification_codes (
       email, code_hash, password_hash, display_name, gender, birth_year,
       attempts, last_sent_at, expires_at
@@ -1332,22 +1343,22 @@ export function upsertPendingEmailVerification(input: {
   );
 }
 
-export function incrementPendingEmailVerificationAttempts(email: string): number {
-  const db = getDb();
+export async function incrementPendingEmailVerificationAttempts(email: string): Promise<number> {
+  const db = await getDb();
   const normalized = email.trim().toLowerCase();
-  db.prepare(
+  await db.prepare(
     "UPDATE email_verification_codes SET attempts = attempts + 1 WHERE email = ?"
   ).run(normalized);
-  const row = db
+  const row = await db
     .prepare("SELECT attempts FROM email_verification_codes WHERE email = ?")
     .get(normalized) as { attempts?: number } | undefined;
   return Number(row?.attempts || 0);
 }
 
-export function deletePendingEmailVerification(email: string): void {
-  const db = getDb();
+export async function deletePendingEmailVerification(email: string): Promise<void> {
+  const db = await getDb();
   const normalized = email.trim().toLowerCase();
-  db.prepare("DELETE FROM email_verification_codes WHERE email = ?").run(
+  await db.prepare("DELETE FROM email_verification_codes WHERE email = ?").run(
     normalized
   );
 }
@@ -1364,12 +1375,12 @@ export interface PasswordResetRecord {
   created_at: string;
 }
 
-export function getPasswordResetRecord(
+export async function getPasswordResetRecord(
   email: string
-): PasswordResetRecord | null {
-  const db = getDb();
+): Promise<PasswordResetRecord | null> {
+  const db = await getDb();
   const normalized = email.trim().toLowerCase();
-  const row = db
+  const row = await db
     .prepare("SELECT * FROM password_reset_codes WHERE email = ? LIMIT 1")
     .get(normalized) as Record<string, unknown> | undefined;
   if (!row) return null;
@@ -1390,16 +1401,16 @@ export function getPasswordResetRecord(
   };
 }
 
-export function upsertPasswordResetCode(input: {
+export async function upsertPasswordResetCode(input: {
   email: string;
   user_id: string;
   code_hash: string;
   last_sent_at: string;
   expires_at: string;
-}): void {
-  const db = getDb();
+}): Promise<void> {
+  const db = await getDb();
   const normalized = input.email.trim().toLowerCase();
-  db.prepare(
+  await db.prepare(
     `INSERT INTO password_reset_codes (
       email, user_id, code_hash, reset_token_hash, attempts,
       last_sent_at, expires_at, reset_token_expires_at
@@ -1421,26 +1432,26 @@ export function upsertPasswordResetCode(input: {
   );
 }
 
-export function incrementPasswordResetAttempts(email: string): number {
-  const db = getDb();
+export async function incrementPasswordResetAttempts(email: string): Promise<number> {
+  const db = await getDb();
   const normalized = email.trim().toLowerCase();
-  db.prepare(
+  await db.prepare(
     "UPDATE password_reset_codes SET attempts = attempts + 1 WHERE email = ?"
   ).run(normalized);
-  const row = db
+  const row = await db
     .prepare("SELECT attempts FROM password_reset_codes WHERE email = ?")
     .get(normalized) as { attempts?: number } | undefined;
   return Number(row?.attempts || 0);
 }
 
-export function issuePasswordResetToken(input: {
+export async function issuePasswordResetToken(input: {
   email: string;
   reset_token_hash: string;
   reset_token_expires_at: string;
-}): void {
-  const db = getDb();
+}): Promise<void> {
+  const db = await getDb();
   const normalized = input.email.trim().toLowerCase();
-  db.prepare(
+  await db.prepare(
     `UPDATE password_reset_codes
      SET code_hash = NULL,
          reset_token_hash = ?,
@@ -1450,40 +1461,40 @@ export function issuePasswordResetToken(input: {
   ).run(input.reset_token_hash, input.reset_token_expires_at, normalized);
 }
 
-export function deletePasswordResetRecord(email: string): void {
-  const db = getDb();
+export async function deletePasswordResetRecord(email: string): Promise<void> {
+  const db = await getDb();
   const normalized = email.trim().toLowerCase();
-  db.prepare("DELETE FROM password_reset_codes WHERE email = ?").run(
+  await db.prepare("DELETE FROM password_reset_codes WHERE email = ?").run(
     normalized
   );
 }
 
-export function updateUserPassword(
+export async function updateUserPassword(
   userId: string,
   newPasswordHash: string
-): boolean {
-  const db = getDb();
-  const result = db
+): Promise<boolean> {
+  const db = await getDb();
+  const result = await db
     .prepare("UPDATE users SET password_hash = ? WHERE id = ?")
     .run(newPasswordHash, userId);
   return Number(result.changes || 0) > 0;
 }
 
-export function findOrCreateOAuthUser(input: {
+export async function findOrCreateOAuthUser(input: {
   provider: "google";
   email: string;
   display_name?: string;
   avatar_url?: string;
-}): PublicUser {
+}): Promise<PublicUser> {
   const normalizedEmail = input.email.trim().toLowerCase();
-  const existing = getUserByEmail(normalizedEmail);
+  const existing = await getUserByEmail(normalizedEmail);
   if (existing) {
     return existing;
   }
 
-  const db = getDb();
+  const db = await getDb();
   const id = `usr_${crypto.randomUUID().slice(0, 10)}`;
-  const username = buildUniqueUsername(db, normalizedEmail);
+  const username = await buildUniqueUsername(db, normalizedEmail);
   const displayName =
     input.display_name && input.display_name.trim().length > 0
       ? input.display_name.trim().slice(0, 60)
@@ -1495,7 +1506,7 @@ export function findOrCreateOAuthUser(input: {
   // 3-part sentinel guarantees verifyPassword() always returns false for OAuth-only accounts
   const oauthPasswordSentinel = `!oauth:${input.provider}:disabled`;
 
-  db.prepare(
+  await db.prepare(
     `INSERT INTO users (
       id, username, display_name, email, password_hash,
       avatar_url, role, skill_level, total_xp, current_streak
@@ -1509,7 +1520,7 @@ export function findOrCreateOAuthUser(input: {
     avatarUrl
   );
 
-  const created = getUserById(id);
+  const created = await getUserById(id);
   if (!created) {
     throw new Error("Gagal membaca akun OAuth yang baru dibuat.");
   }
@@ -1529,7 +1540,7 @@ export class UsernameTakenError extends Error {
   }
 }
 
-export function updateUserProfile(
+export async function updateUserProfile(
   userId: string,
   patch: {
     display_name?: string;
@@ -1542,14 +1553,14 @@ export function updateUserProfile(
     daily_social_media_duration?: PublicUser["daily_social_media_duration"];
     discovery_source?: DiscoverySource;
   }
-): PublicUser | null {
-  const db = getDb();
-  const existing = getUserById(userId);
+): Promise<PublicUser | null> {
+  const db = await getDb();
+  const existing = await getUserById(userId);
   if (!existing) return null;
 
   if (patch.username !== undefined) {
     const normalizedUsername = patch.username.trim().toLowerCase();
-    const conflict = db
+    const conflict = await db
       .prepare(
         "SELECT 1 FROM users WHERE lower(username) = lower(?) AND id != ? LIMIT 1"
       )
@@ -1600,7 +1611,7 @@ export function updateUserProfile(
       ? patch.discovery_source
       : existing.discovery_source ?? null;
 
-  db.prepare(
+  await db.prepare(
     `UPDATE users
      SET display_name = ?,
          username = ?,
@@ -1626,52 +1637,52 @@ export function updateUserProfile(
   );
 
   if (patch.skill_level !== undefined) {
-    ensureUserProgress(db, userId);
-    db.prepare(
+    await ensureUserProgress(db, userId);
+    await db.prepare(
       `UPDATE user_progress
        SET current_level = ?, updated_at = ?
        WHERE user_id = ?`
     ).run(patch.skill_level, new Date().toISOString(), userId);
   }
 
-  return getUserById(userId);
+  return await getUserById(userId);
 }
 
 // ============================================================================
 // SESSION REVOCATION
 // ============================================================================
 
-export function revokeSession(jti: string, expiresAt: number): void {
+export async function revokeSession(jti: string, expiresAt: number): Promise<void> {
   if (!jti) return;
-  const db = getDb();
+  const db = await getDb();
   const now = Math.floor(Date.now() / 1000);
-  db.prepare("DELETE FROM revoked_sessions WHERE expires_at < ?").run(now);
-  db.prepare(
+  await db.prepare("DELETE FROM revoked_sessions WHERE expires_at < ?").run(now);
+  await db.prepare(
     "INSERT OR REPLACE INTO revoked_sessions (jti, expires_at) VALUES (?, ?)"
   ).run(jti, expiresAt);
 }
 
-export function isSessionRevoked(jti: string | undefined): boolean {
+export async function isSessionRevoked(jti: string | undefined): Promise<boolean> {
   if (!jti) return false;
-  const db = getDb();
-  const row = db
+  const db = await getDb();
+  const row = await db
     .prepare("SELECT 1 FROM revoked_sessions WHERE jti = ? LIMIT 1")
     .get(jti);
   return Boolean(row);
 }
 
-export function getDefaultDemoUser(): PublicUser | null {
-  const db = getDb();
-  const first = db
+export async function getDefaultDemoUser(): Promise<PublicUser | null> {
+  const db = await getDb();
+  const first = await db
     .prepare("SELECT id FROM users WHERE role = 'user' ORDER BY created_at ASC LIMIT 1")
     .get() as { id: string } | undefined;
   if (!first) return null;
-  return getUserById(first.id);
+  return await getUserById(first.id);
 }
 
-export function getUserQuests(userId: string): DailyQuestItem[] {
-  const db = getDb();
-  const rows = db
+export async function getUserQuests(userId: string): Promise<DailyQuestItem[]> {
+  const db = await getDb();
+  const rows = await db
     .prepare("SELECT * FROM user_quests WHERE user_id = ? ORDER BY completed ASC, rowid ASC")
     .all(userId) as Record<string, unknown>[];
 
@@ -1690,9 +1701,9 @@ export function getUserQuests(userId: string): DailyQuestItem[] {
 // CATEGORIES
 // ============================================================================
 
-export function listCategories(): Category[] {
-  const db = getDb();
-  const rows = db
+export async function listCategories(): Promise<Category[]> {
+  const db = await getDb();
+  const rows = await db
     .prepare("SELECT * FROM categories ORDER BY name ASC")
     .all() as Record<string, unknown>[];
 
@@ -1705,8 +1716,8 @@ export function listCategories(): Category[] {
   }));
 }
 
-export function createCategory(input: { name: string; description?: string }): Category {
-  const db = getDb();
+export async function createCategory(input: { name: string; description?: string }): Promise<Category> {
+  const db = await getDb();
   const id = `cat_${crypto.randomUUID().slice(0, 8)}`;
   const slug = input.name
     .toLowerCase()
@@ -1714,11 +1725,11 @@ export function createCategory(input: { name: string; description?: string }): C
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
-  db.prepare(
+  await db.prepare(
     "INSERT INTO categories (id, name, slug, description) VALUES (?, ?, ?, ?)"
   ).run(id, input.name.trim(), slug || id, (input.description || "").trim());
 
-  const row = db
+  const row = await db
     .prepare("SELECT * FROM categories WHERE id = ?")
     .get(id) as Record<string, unknown>;
 
@@ -1745,11 +1756,11 @@ export interface ListContentsFilter {
   adminAuthoredOnly?: boolean;
 }
 
-export function listContents(filter: ListContentsFilter = {}): {
+export async function listContents(filter: ListContentsFilter = {}): Promise<{
   items: ContentItem[];
   total: number;
-} {
-  const db = getDb();
+}> {
+  const db = await getDb();
   const conditions: string[] = [];
   const params: (string | number)[] = [];
 
@@ -1785,7 +1796,7 @@ export function listContents(filter: ListContentsFilter = {}): {
     ? "INNER JOIN users u ON u.id = c.created_by"
     : "LEFT JOIN users u ON u.id = c.created_by";
 
-  const countRow = db
+  const countRow = await db
     .prepare(
       `SELECT COUNT(*) AS cnt
        FROM contents c
@@ -1800,7 +1811,7 @@ export function listContents(filter: ListContentsFilter = {}): {
   const limit = Math.min(Math.max(filter.limit ?? 5, 1), 100);
   const offset = Math.max(filter.offset ?? 0, 0);
 
-  const rows = db
+  const rows = await db
     .prepare(
       `SELECT c.*, cat.name AS category_name, cat.slug AS category_slug, u.display_name AS created_by_name
        FROM contents c
@@ -1818,13 +1829,13 @@ export function listContents(filter: ListContentsFilter = {}): {
   };
 }
 
-export function getContentById(id: string, requirePublishedAdmin = false): ContentItem | null {
-  const db = getDb();
+export async function getContentById(id: string, requirePublishedAdmin = false): Promise<ContentItem | null> {
+  const db = await getDb();
   const joinAndWhere = requirePublishedAdmin
     ? "INNER JOIN users u ON u.id = c.created_by WHERE c.id = ? AND c.status = 'published' AND u.role IN ('admin', 'super_admin')"
     : "LEFT JOIN users u ON u.id = c.created_by WHERE c.id = ?";
 
-  const row = db
+  const row = await db
     .prepare(
       `SELECT c.*, cat.name AS category_name, cat.slug AS category_slug, u.display_name AS created_by_name
        FROM contents c
@@ -1838,15 +1849,15 @@ export function getContentById(id: string, requirePublishedAdmin = false): Conte
   return mapContentRow(row);
 }
 
-export function getNextSortOrder(): number {
-  const db = getDb();
-  const row = db
+export async function getNextSortOrder(): Promise<number> {
+  const db = await getDb();
+  const row = await db
     .prepare("SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM contents")
     .get() as Record<string, unknown>;
   return Number(row?.max_order || 0) + 1;
 }
 
-export function createContent(input: {
+export async function createContent(input: {
   title: string;
   instagram_url: string;
   thumbnail_url?: string;
@@ -1860,13 +1871,13 @@ export function createContent(input: {
   sort_order?: number;
   created_by: string;
   status: ContentStatus;
-}): ContentItem {
-  const db = getDb();
+}): Promise<ContentItem> {
+  const db = await getDb();
   const id = `cnt_${crypto.randomUUID().slice(0, 10)}`;
   const now = new Date().toISOString();
-  const sortOrder = input.sort_order ?? getNextSortOrder();
+  const sortOrder = input.sort_order ?? await getNextSortOrder();
 
-  db.prepare(
+  await db.prepare(
     `INSERT INTO contents (
       id, title, instagram_url, thumbnail_url, creator_name, category_id,
       difficulty, context, selected_comments, challenge_questions, xp_reward,
@@ -1891,14 +1902,14 @@ export function createContent(input: {
     now
   );
 
-  const created = getContentById(id, false);
+  const created = await getContentById(id, false);
   if (!created) {
     throw new Error("Gagal membaca konten yang baru dibuat.");
   }
   return created;
 }
 
-export function updateContent(
+export async function updateContent(
   id: string,
   patch: Partial<{
     title: string;
@@ -1914,14 +1925,14 @@ export function updateContent(
     sort_order: number;
     status: ContentStatus;
   }>
-): ContentItem | null {
-  const existing = getContentById(id, false);
+): Promise<ContentItem | null> {
+  const existing = await getContentById(id, false);
   if (!existing) return null;
 
-  const db = getDb();
+  const db = await getDb();
   const now = new Date().toISOString();
 
-  db.prepare(
+  await db.prepare(
     `UPDATE contents SET
       title = ?,
       instagram_url = ?,
@@ -1962,37 +1973,37 @@ export function updateContent(
     id
   );
 
-  return getContentById(id, false);
+  return await getContentById(id, false);
 }
 
-export function reorderContents(orderedIds: string[]): void {
-  const db = getDb();
+export async function reorderContents(orderedIds: string[]): Promise<void> {
+  const db = await getDb();
   const now = new Date().toISOString();
   const stmt = db.prepare(
     "UPDATE contents SET sort_order = ?, updated_at = ? WHERE id = ?"
   );
 
-  db.exec("BEGIN");
+  await db.exec("BEGIN");
   try {
-    orderedIds.forEach((id, index) => {
-      stmt.run(index + 1, now, id);
-    });
-    db.exec("COMMIT");
+    for (let index = 0; index < orderedIds.length; index++) {
+      await stmt.run(index + 1, now, orderedIds[index]);
+    }
+    await db.exec("COMMIT");
   } catch (err) {
-    db.exec("ROLLBACK");
+    await db.exec("ROLLBACK");
     throw err;
   }
 }
 
-export function deleteContent(id: string): boolean {
-  const db = getDb();
-  const res = db.prepare("DELETE FROM contents WHERE id = ?").run(id);
+export async function deleteContent(id: string): Promise<boolean> {
+  const db = await getDb();
+  const res = await db.prepare("DELETE FROM contents WHERE id = ?").run(id);
   return Number(res.changes || 0) > 0;
 }
 
-export function getAdminStats(): AdminStats {
-  const db = getDb();
-  const contentStats = db
+export async function getAdminStats(): Promise<AdminStats> {
+  const db = await getDb();
+  const contentStats = await db
     .prepare(
       `SELECT
         COUNT(*) AS total,
@@ -2002,7 +2013,7 @@ export function getAdminStats(): AdminStats {
     )
     .get() as Record<string, unknown>;
 
-  const catStats = db
+  const catStats = await db
     .prepare("SELECT COUNT(*) AS total FROM categories")
     .get() as Record<string, unknown>;
 
@@ -2088,14 +2099,14 @@ export interface ChallengeCompletionResult {
  * Ensures persistent user_progress & learning_map_progress rows exist for a user
  * without deleting or mutating existing data.
  */
-function ensureUserProgress(db: DatabaseSync, userId: string): void {
-  const existing = db
+async function ensureUserProgress(db: AsyncDatabase, userId: string): Promise<void> {
+  const existing = await db
     .prepare("SELECT user_id FROM user_progress WHERE user_id = ? LIMIT 1")
     .get(userId) as { user_id: string } | undefined;
 
   if (existing) {
     // Ensure all 3 learning_map_progress rows exist
-    const mapCount = db
+    const mapCount = await db
       .prepare("SELECT COUNT(*) AS cnt FROM learning_map_progress WHERE user_id = ?")
       .get(userId) as { cnt: number };
     if (mapCount.cnt === 3) return;
@@ -2143,7 +2154,7 @@ function ensureUserProgress(db: DatabaseSync, userId: string): void {
       };
 
   if (!existing) {
-    db.prepare(
+    await db.prepare(
       `INSERT OR IGNORE INTO user_progress (
         user_id, current_level, xp_understanding, xp_analyzing, xp_speaking, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?)`
@@ -2160,12 +2171,12 @@ function ensureUserProgress(db: DatabaseSync, userId: string): void {
       initialXp["understanding-problems"] +
       initialXp["analyzing-perspectives"] +
       initialXp.speaking;
-    db.prepare("UPDATE users SET total_xp = ? WHERE id = ?").run(totalXp, userId);
+    await db.prepare("UPDATE users SET total_xp = ? WHERE id = ?").run(totalXp, userId);
 
     // Seed 2 baseline completed challenges for the dev learner so 3-challenge consistency
     // can be tested live on the very next real challenge completion
     if (isDevLearner) {
-      const existingHist = db
+      const existingHist = await db
         .prepare("SELECT COUNT(*) AS cnt FROM challenge_history WHERE user_id = ?")
         .get(userId) as { cnt: number };
 
@@ -2225,7 +2236,7 @@ function ensureUserProgress(db: DatabaseSync, userId: string): void {
         );
 
         for (const h of seedHist) {
-          insertHist.run(
+          await insertHist.run(
             h.id,
             userId,
             h.challengeId,
@@ -2242,7 +2253,7 @@ function ensureUserProgress(db: DatabaseSync, userId: string): void {
             h.xp3,
             h.at
           );
-          insertTx.run(
+          await insertTx.run(
             `tx_${h.id}_up`,
             userId,
             h.id,
@@ -2251,7 +2262,7 @@ function ensureUserProgress(db: DatabaseSync, userId: string): void {
             h.xp1,
             h.at
           );
-          insertTx.run(
+          await insertTx.run(
             `tx_${h.id}_ap`,
             userId,
             h.id,
@@ -2260,7 +2271,7 @@ function ensureUserProgress(db: DatabaseSync, userId: string): void {
             h.xp2,
             h.at
           );
-          insertTx.run(
+          await insertTx.run(
             `tx_${h.id}_sp`,
             userId,
             h.id,
@@ -2277,7 +2288,7 @@ function ensureUserProgress(db: DatabaseSync, userId: string): void {
   for (const mapId of LEARNING_MAP_IDS) {
     const completedNodes = initialCompletedNodes[mapId];
     const resolved = resolveLearningMapNodes(mapId, completedNodes, initialXp[mapId]);
-    db.prepare(
+    await db.prepare(
       `INSERT OR IGNORE INTO learning_map_progress (
         user_id, map_id, total_xp, completed_node_ids, current_node_id, completion_percentage, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?)`
@@ -2293,11 +2304,11 @@ function ensureUserProgress(db: DatabaseSync, userId: string): void {
   }
 }
 
-function getRecentScoresByMap(
-  db: DatabaseSync,
+async function getRecentScoresByMap(
+  db: AsyncDatabase,
   userId: string
-): Record<LearningMapId, number[]> {
-  const rows = db
+): Promise<Record<LearningMapId, number[]>> {
+  const rows = await db
     .prepare(
       `SELECT score_understanding, score_analyzing, score_speaking
        FROM challenge_history
@@ -2320,11 +2331,11 @@ function getRecentScoresByMap(
   };
 }
 
-export function getUserProgressSnapshot(userId: string): UserProgressSnapshot {
-  const db = getDb();
-  ensureUserProgress(db, userId);
+export async function getUserProgressSnapshot(userId: string): Promise<UserProgressSnapshot> {
+  const db = await getDb();
+  await ensureUserProgress(db, userId);
 
-  const progRow = db
+  const progRow = await db
     .prepare("SELECT * FROM user_progress WHERE user_id = ? LIMIT 1")
     .get(userId) as Record<string, unknown>;
 
@@ -2335,14 +2346,14 @@ export function getUserProgressSnapshot(userId: string): UserProgressSnapshot {
     speaking: Number(progRow.xp_speaking || 0),
   };
 
-  const recentScoresByMap = getRecentScoresByMap(db, userId);
+  const recentScoresByMap = await getRecentScoresByMap(db, userId);
   const levelEvaluation = evaluateLevelProgression({
     currentLevel,
     xpByMap,
     recentScoresByMap,
   });
 
-  const mapRows = db
+  const mapRows = await db
     .prepare("SELECT * FROM learning_map_progress WHERE user_id = ?")
     .all(userId) as Record<string, unknown>[];
 
@@ -2373,13 +2384,13 @@ export function getUserProgressSnapshot(userId: string): UserProgressSnapshot {
     };
   }
 
-  const countRow = db
+  const countRow = await db
     .prepare(
       "SELECT COUNT(*) AS cnt FROM challenge_history WHERE user_id = ? AND status = 'completed'"
     )
     .get(userId) as { cnt: number };
 
-  const publishedContentRows = db
+  const publishedContentRows = await db
     .prepare(
       `SELECT c.id
        FROM contents c
@@ -2410,20 +2421,20 @@ export function getUserProgressSnapshot(userId: string): UserProgressSnapshot {
  * - Prevents duplicate XP awards on page refresh, replay of same attemptToken, or duplicate (user_id, challenge_id, node_scope).
  * - Updates user_progress, challenge_history, xp_transactions, learning_map_progress, and users.total_xp consistently.
  */
-export function completeChallengeAndAwardXp(
+export async function completeChallengeAndAwardXp(
   input: CompleteChallengeInput
-): ChallengeCompletionResult {
-  const db = getDb();
-  ensureUserProgress(db, input.userId);
+): Promise<ChallengeCompletionResult> {
+  const db = await getDb();
+  await ensureUserProgress(db, input.userId);
 
   const nodeScope = input.nodeId ? `node:${input.nodeId}` : "discover";
 
-  db.exec("BEGIN IMMEDIATE");
+  await db.exec("BEGIN IMMEDIATE");
   try {
     // 1. Strict per-session idempotency guard via attempt_token:
     //    Prevents duplicate XP on refresh/replay of the SAME session, while allowing fresh sessions
     //    on any post to record real AI scores, XP, Daily Quests (deduped per day/post), and Daily Streak!
-    const existingRow = db
+    const existingRow = await db
       .prepare(
         `SELECT * FROM challenge_history
          WHERE attempt_token = ?
@@ -2432,9 +2443,9 @@ export function completeChallengeAndAwardXp(
       .get(input.attemptToken) as Record<string, unknown> | undefined;
 
     if (existingRow) {
-      db.exec("COMMIT");
-      const snapshot = getUserProgressSnapshot(input.userId);
-      const streakNow = getUserStreakState(input.userId);
+      await db.exec("COMMIT");
+      const snapshot = await getUserProgressSnapshot(input.userId);
+      const streakNow = await getUserStreakState(input.userId);
       const earned: Record<LearningMapId, number> = {
         "understanding-problems": Number(existingRow.xp_understanding || 0),
         "analyzing-perspectives": Number(existingRow.xp_analyzing || 0),
@@ -2492,7 +2503,7 @@ export function completeChallengeAndAwardXp(
     }
 
     // 2. Load current user_progress inside lock
-    const progRow = db
+    const progRow = await db
       .prepare("SELECT * FROM user_progress WHERE user_id = ? LIMIT 1")
       .get(input.userId) as Record<string, unknown>;
 
@@ -2527,7 +2538,7 @@ export function completeChallengeAndAwardXp(
     const historyId = `hist_${crypto.randomUUID().slice(0, 12)}`;
 
     // 4. Insert challenge_history first so recent 3-challenge average includes this completion
-    db.prepare(
+    await db.prepare(
       `INSERT INTO challenge_history (
         id, user_id, challenge_id, node_scope, attempt_token, status, selected_level,
         stage1_duration_sec, stage2_duration_sec, stage3_duration_sec,
@@ -2565,7 +2576,7 @@ export function completeChallengeAndAwardXp(
       ) VALUES (?, ?, ?, ?, ?, ?, 'challenge_completion', ?, ?)`
     );
     for (const mapId of LEARNING_MAP_IDS) {
-      insertTx.run(
+      await insertTx.run(
         `tx_${crypto.randomUUID().slice(0, 12)}`,
         input.userId,
         historyId,
@@ -2579,7 +2590,7 @@ export function completeChallengeAndAwardXp(
 
     // 6. Check 5-level Rank readiness — NEVER auto-upgrade Rank!
     // Users must trigger Rank Upgrade manually via the "Tingkatkan Rank" -> "Naik Rank" flow.
-    const recentScores = getRecentScoresByMap(db, input.userId);
+    const recentScores = await getRecentScoresByMap(db, input.userId);
     const postEval = evaluateLevelProgression({
       currentLevel: levelBefore,
       xpByMap: xpAfter,
@@ -2591,7 +2602,7 @@ export function completeChallengeAndAwardXp(
     const finalLevelEval = postEval;
 
     // 7. Persist updated user_progress and sync users.total_xp
-    db.prepare(
+    await db.prepare(
       `UPDATE user_progress
        SET current_level = ?,
            xp_understanding = ?,
@@ -2612,14 +2623,14 @@ export function completeChallengeAndAwardXp(
       xpAfter["understanding-problems"] +
       xpAfter["analyzing-perspectives"] +
       xpAfter.speaking;
-    db.prepare("UPDATE users SET total_xp = ? WHERE id = ?").run(
+    await db.prepare("UPDATE users SET total_xp = ? WHERE id = ?").run(
       newTotalXp,
       input.userId
     );
 
     // 8. Advance Learning Map node progress across the 3 independent maps
     for (const mapId of LEARNING_MAP_IDS) {
-      const mapRow = db
+      const mapRow = await db
         .prepare(
           "SELECT completed_node_ids FROM learning_map_progress WHERE user_id = ? AND map_id = ?"
         )
@@ -2654,7 +2665,7 @@ export function completeChallengeAndAwardXp(
         xpAfter[mapId]
       );
 
-      db.prepare(
+      await db.prepare(
         `UPDATE learning_map_progress
          SET total_xp = ?,
              completed_node_ids = ?,
@@ -2675,7 +2686,7 @@ export function completeChallengeAndAwardXp(
 
     // 9. Advance Daily Quests atomically using server completion timestamp
     //    (marks quest completed & ready to claim via the Claim EXP button!)
-    advanceDailyQuestsForChallengeCompletionTx(db, {
+    await advanceDailyQuestsForChallengeCompletionTx(db, {
       userId: input.userId,
       challengeId: input.challengeId,
       historyId,
@@ -2684,16 +2695,16 @@ export function completeChallengeAndAwardXp(
     });
 
     // 10. Update Daily Streak atomically (ignites streak automatically on first completed feed of a new day!)
-    const streakUpdate = recordStreakActivityTx(db, {
+    const streakUpdate = await recordStreakActivityTx(db, {
       userId: input.userId,
       challengeId: input.challengeId,
       historyId,
       completedAtIso: now,
     });
 
-    db.exec("COMMIT");
+    await db.exec("COMMIT");
 
-    const snapshot = getUserProgressSnapshot(input.userId);
+    const snapshot = await getUserProgressSnapshot(input.userId);
     return {
       alreadyAwarded: false,
       historyId,
@@ -2718,19 +2729,19 @@ export function completeChallengeAndAwardXp(
       streakUpdate,
     };
   } catch (err) {
-    db.exec("ROLLBACK");
+    await db.exec("ROLLBACK");
     throw err;
   }
 }
 
-export function listUserChallengeHistory(
+export async function listUserChallengeHistory(
   userId: string,
   limit = 20
-): ChallengeHistoryRecord[] {
-  const db = getDb();
-  ensureUserProgress(db, userId);
+): Promise<ChallengeHistoryRecord[]> {
+  const db = await getDb();
+  await ensureUserProgress(db, userId);
 
-  const rows = db
+  const rows = await db
     .prepare(
       `SELECT ch.*,
               COALESCE(c.title, 'Warmup Critical Thinking Challenge') AS challenge_title,
@@ -2772,14 +2783,14 @@ export function listUserChallengeHistory(
   }));
 }
 
-export function listUserXpTransactions(
+export async function listUserXpTransactions(
   userId: string,
   limit = 30
-): XpTransactionRecord[] {
-  const db = getDb();
-  ensureUserProgress(db, userId);
+): Promise<XpTransactionRecord[]> {
+  const db = await getDb();
+  await ensureUserProgress(db, userId);
 
-  const rows = db
+  const rows = await db
     .prepare(
       `SELECT * FROM xp_transactions
        WHERE user_id = ?
@@ -2808,9 +2819,9 @@ export function listUserXpTransactions(
 // ENERGY CONFIGURATION & SERVER-TIME ENERGY SYSTEM (Part D & I)
 // ============================================================================
 
-export function getEnergyConfig(): EnergySystemConfig {
-  const db = getDb();
-  const row = db
+export async function getEnergyConfig(): Promise<EnergySystemConfig> {
+  const db = await getDb();
+  const row = await db
     .prepare("SELECT value FROM app_settings WHERE key = 'energy_config' LIMIT 1")
     .get() as { value: string } | undefined;
 
@@ -2825,10 +2836,10 @@ export function getEnergyConfig(): EnergySystemConfig {
   };
 }
 
-export function updateEnergyConfig(
+export async function updateEnergyConfig(
   next: EnergySystemConfig
-): EnergySystemConfig {
-  const db = getDb();
+): Promise<EnergySystemConfig> {
+  const db = await getDb();
   const clean: EnergySystemConfig = {
     maxEnergy: Math.max(1, Math.min(20, Math.round(next.maxEnergy))),
     challengeCost: Math.max(1, Math.min(10, Math.round(next.challengeCost))),
@@ -2838,7 +2849,7 @@ export function updateEnergyConfig(
     ),
   };
   const now = new Date().toISOString();
-  db.prepare(
+  await db.prepare(
     `INSERT INTO app_settings (key, value, updated_at)
      VALUES ('energy_config', ?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
@@ -2847,20 +2858,20 @@ export function updateEnergyConfig(
   return clean;
 }
 
-function syncUserEnergyInTx(
-  db: DatabaseSync,
+async function syncUserEnergyInTx(
+  db: AsyncDatabase,
   userId: string,
   config: EnergySystemConfig
-): UserEnergyState {
+): Promise<UserEnergyState> {
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
 
-  let row = db
+  let row = await db
     .prepare("SELECT * FROM user_energy WHERE user_id = ? LIMIT 1")
     .get(userId) as Record<string, unknown> | undefined;
 
   if (!row) {
-    db.prepare(
+    await db.prepare(
       `INSERT INTO user_energy (
         user_id, current_energy, max_energy, last_recovery_at, next_recovery_at, updated_at
       ) VALUES (?, ?, ?, ?, NULL, ?)`
@@ -2896,7 +2907,7 @@ function syncUserEnergyInTx(
     calc.nextEnergy !== storedEnergy ||
     String(row.next_recovery_at || "") !== String(calc.nextRecoveryAt || "")
   ) {
-    db.prepare(
+    await db.prepare(
       `UPDATE user_energy
        SET current_energy = ?,
            max_energy = ?,
@@ -2914,7 +2925,7 @@ function syncUserEnergyInTx(
     );
 
     if (calc.recoveredUnits > 0) {
-      db.prepare(
+      await db.prepare(
         `INSERT INTO energy_transactions (
           id, user_id, challenge_session_id, transaction_type, energy_amount, reason, created_at
         ) VALUES (?, ?, NULL, 'recovery', ?, ?, ?)`
@@ -2941,26 +2952,26 @@ function syncUserEnergyInTx(
   };
 }
 
-export function getUserEnergyState(userId: string): UserEnergyState {
-  const db = getDb();
-  const config = getEnergyConfig();
-  db.exec("BEGIN IMMEDIATE");
+export async function getUserEnergyState(userId: string): Promise<UserEnergyState> {
+  const db = await getDb();
+  const config = await getEnergyConfig();
+  await db.exec("BEGIN IMMEDIATE");
   try {
-    const state = syncUserEnergyInTx(db, userId, config);
-    db.exec("COMMIT");
+    const state = await syncUserEnergyInTx(db, userId, config);
+    await db.exec("COMMIT");
     return state;
   } catch (err) {
-    db.exec("ROLLBACK");
+    await db.exec("ROLLBACK");
     throw err;
   }
 }
 
-export function listUserEnergyTransactions(
+export async function listUserEnergyTransactions(
   userId: string,
   limit = 20
-): EnergyTransactionRecord[] {
-  const db = getDb();
-  const rows = db
+): Promise<EnergyTransactionRecord[]> {
+  const db = await getDb();
+  const rows = await db
     .prepare(
       `SELECT * FROM energy_transactions
        WHERE user_id = ?
@@ -2980,18 +2991,18 @@ export function listUserEnergyTransactions(
   }));
 }
 
-export function adjustUserEnergyAdmin(input: {
+export async function adjustUserEnergyAdmin(input: {
   userId: string;
   delta: number;
   reason?: string;
-}): UserEnergyState {
-  const db = getDb();
-  const config = getEnergyConfig();
+}): Promise<UserEnergyState> {
+  const db = await getDb();
+  const config = await getEnergyConfig();
   const nowIso = new Date().toISOString();
 
-  db.exec("BEGIN IMMEDIATE");
+  await db.exec("BEGIN IMMEDIATE");
   try {
-    const current = syncUserEnergyInTx(db, input.userId, config);
+    const current = await syncUserEnergyInTx(db, input.userId, config);
     const nextVal = Math.max(
       0,
       Math.min(config.maxEnergy, current.currentEnergy + Math.round(input.delta))
@@ -3004,7 +3015,7 @@ export function adjustUserEnergyAdmin(input: {
         ? null
         : current.nextRecoveryAt || new Date(Date.now() + intervalMs).toISOString();
 
-    db.prepare(
+    await db.prepare(
       `UPDATE user_energy
        SET current_energy = ?,
            last_recovery_at = ?,
@@ -3020,7 +3031,7 @@ export function adjustUserEnergyAdmin(input: {
     );
 
     if (actualDelta !== 0) {
-      db.prepare(
+      await db.prepare(
         `INSERT INTO energy_transactions (
           id, user_id, challenge_session_id, transaction_type, energy_amount, reason, created_at
         ) VALUES (?, ?, NULL, 'admin_adjustment', ?, ?, ?)`
@@ -3033,11 +3044,11 @@ export function adjustUserEnergyAdmin(input: {
       );
     }
 
-    const updated = syncUserEnergyInTx(db, input.userId, config);
-    db.exec("COMMIT");
+    const updated = await syncUserEnergyInTx(db, input.userId, config);
+    await db.exec("COMMIT");
     return updated;
   } catch (err) {
-    db.exec("ROLLBACK");
+    await db.exec("ROLLBACK");
     throw err;
   }
 }
@@ -3088,14 +3099,14 @@ function mapChallengeSessionRow(
   };
 }
 
-export function getActiveChallengeSession(
+export async function getActiveChallengeSession(
   userId: string,
   challengeId: string,
   nodeId?: string
-): ChallengeSessionRecord | null {
-  const db = getDb();
+): Promise<ChallengeSessionRecord | null> {
+  const db = await getDb();
   const nodeScope = nodeId ? `node:${nodeId}` : "discover";
-  const row = db
+  const row = await db
     .prepare(
       `SELECT * FROM challenge_sessions
        WHERE user_id = ? AND challenge_id = ? AND node_scope = ? AND session_status = 'active'
@@ -3107,12 +3118,12 @@ export function getActiveChallengeSession(
   return row ? mapChallengeSessionRow(row) : null;
 }
 
-export function getChallengeSessionById(
+export async function getChallengeSessionById(
   sessionId: string,
   ownerUserId: string
-): ChallengeSessionRecord | null {
-  const db = getDb();
-  const row = db
+): Promise<ChallengeSessionRecord | null> {
+  const db = await getDb();
+  const row = await db
     .prepare(
       "SELECT * FROM challenge_sessions WHERE id = ? AND user_id = ? LIMIT 1"
     )
@@ -3120,13 +3131,13 @@ export function getChallengeSessionById(
   return row ? mapChallengeSessionRow(row) : null;
 }
 
-export function startOrResumeChallengeSession(input: {
+export async function startOrResumeChallengeSession(input: {
   userId: string;
   challengeId: string;
   nodeId?: string;
   selectedLevel: MainUserLevel;
 }):
-  | {
+  Promise<| {
       ok: true;
       resumed: boolean;
       session: ChallengeSessionRecord;
@@ -3136,20 +3147,20 @@ export function startOrResumeChallengeSession(input: {
       ok: false;
       code: "OUT_OF_ENERGY";
       energy: UserEnergyState;
-    } {
-  const db = getDb();
-  const config = getEnergyConfig();
+    }> {
+  const db = await getDb();
+  const config = await getEnergyConfig();
   const nodeScope = input.nodeId ? `node:${input.nodeId}` : "discover";
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
 
-  db.exec("BEGIN IMMEDIATE");
+  await db.exec("BEGIN IMMEDIATE");
   try {
     // 1. Always sync server-time energy recovery first
-    const energyBefore = syncUserEnergyInTx(db, input.userId, config);
+    const energyBefore = await syncUserEnergyInTx(db, input.userId, config);
 
     // 2. If user already has an unfinished active session for this challenge, RESUME with 0 energy cost
-    const existing = db
+    const existing = await db
       .prepare(
         `SELECT * FROM challenge_sessions
          WHERE user_id = ? AND challenge_id = ? AND node_scope = ? AND session_status = 'active'
@@ -3161,7 +3172,7 @@ export function startOrResumeChallengeSession(input: {
       | undefined;
 
     if (existing) {
-      db.exec("COMMIT");
+      await db.exec("COMMIT");
       return {
         ok: true,
         resumed: true,
@@ -3172,7 +3183,7 @@ export function startOrResumeChallengeSession(input: {
 
     // 3. Validate sufficient energy before creating a new session
     if (energyBefore.currentEnergy < config.challengeCost) {
-      db.exec("COMMIT");
+      await db.exec("COMMIT");
       return {
         ok: false,
         code: "OUT_OF_ENERGY",
@@ -3192,7 +3203,7 @@ export function startOrResumeChallengeSession(input: {
         ? null
         : new Date(Date.parse(nextLastRecoveryAt) + intervalMs).toISOString();
 
-    db.prepare(
+    await db.prepare(
       `UPDATE user_energy
        SET current_energy = ?,
            last_recovery_at = ?,
@@ -3201,7 +3212,7 @@ export function startOrResumeChallengeSession(input: {
        WHERE user_id = ?`
     ).run(nextEnergy, nextLastRecoveryAt, nextRecoveryAt, nowIso, input.userId);
 
-    db.prepare(
+    await db.prepare(
       `INSERT INTO energy_transactions (
         id, user_id, challenge_session_id, transaction_type, energy_amount, reason, created_at
       ) VALUES (?, ?, ?, 'challenge_consumption', ?, ?, ?)`
@@ -3214,7 +3225,7 @@ export function startOrResumeChallengeSession(input: {
       nowIso
     );
 
-    db.prepare(
+    await db.prepare(
       `INSERT INTO challenge_sessions (
         id, user_id, challenge_id, node_scope, selected_level,
         session_status, evaluation_status, energy_transaction_id,
@@ -3231,12 +3242,12 @@ export function startOrResumeChallengeSession(input: {
       nowIso
     );
 
-    const createdRow = db
+    const createdRow = await db
       .prepare("SELECT * FROM challenge_sessions WHERE id = ?")
       .get(sessionId) as Record<string, unknown>;
-    const energyAfter = syncUserEnergyInTx(db, input.userId, config);
+    const energyAfter = await syncUserEnergyInTx(db, input.userId, config);
 
-    db.exec("COMMIT");
+    await db.exec("COMMIT");
 
     return {
       ok: true,
@@ -3245,24 +3256,24 @@ export function startOrResumeChallengeSession(input: {
       energy: energyAfter,
     };
   } catch (err) {
-    db.exec("ROLLBACK");
+    await db.exec("ROLLBACK");
     throw err;
   }
 }
 
-export function saveChallengeSessionDraft(input: {
+export async function saveChallengeSessionDraft(input: {
   sessionId: string;
   userId: string;
   stageProgress?: 1 | 2 | 3;
   stageDurations?: { stage1Sec: number; stage2Sec: number; stage3Sec: number };
   answers?: ChallengeSessionRecord["answers"];
-}): ChallengeSessionRecord | null {
-  const db = getDb();
-  const existing = getChallengeSessionById(input.sessionId, input.userId);
+}): Promise<ChallengeSessionRecord | null> {
+  const db = await getDb();
+  const existing = await getChallengeSessionById(input.sessionId, input.userId);
   if (!existing || existing.session_status !== "active") return null;
 
   const nowIso = new Date().toISOString();
-  db.prepare(
+  await db.prepare(
     `UPDATE challenge_sessions
      SET stage_progress = ?,
          stage1_duration_sec = ?,
@@ -3282,7 +3293,7 @@ export function saveChallengeSessionDraft(input: {
     input.userId
   );
 
-  return getChallengeSessionById(input.sessionId, input.userId);
+  return await getChallengeSessionById(input.sessionId, input.userId);
 }
 
 /**
@@ -3291,32 +3302,32 @@ export function saveChallengeSessionDraft(input: {
  * - Strictly idempotent: checks existing refund transaction so double-refund is impossible.
  * - Never exceeds maxEnergy.
  */
-export function refundChallengeSessionEnergy(input: {
+export async function refundChallengeSessionEnergy(input: {
   sessionId: string;
   userId: string;
   reason?: string;
 }):
-  | { ok: true; refunded: boolean; energy: UserEnergyState }
-  | { ok: false; error: string } {
-  const db = getDb();
-  const config = getEnergyConfig();
+  Promise<| { ok: true; refunded: boolean; energy: UserEnergyState }
+  | { ok: false; error: string }> {
+  const db = await getDb();
+  const config = await getEnergyConfig();
   const nowIso = new Date().toISOString();
 
-  db.exec("BEGIN IMMEDIATE");
+  await db.exec("BEGIN IMMEDIATE");
   try {
-    const sessionRow = db
+    const sessionRow = await db
       .prepare(
         "SELECT * FROM challenge_sessions WHERE id = ? AND user_id = ? LIMIT 1"
       )
       .get(input.sessionId, input.userId) as Record<string, unknown> | undefined;
 
     if (!sessionRow) {
-      db.exec("ROLLBACK");
+      await db.exec("ROLLBACK");
       return { ok: false, error: "Challenge session tidak ditemukan." };
     }
 
     // Already refunded -> strictly idempotent
-    const existingRefund = db
+    const existingRefund = await db
       .prepare(
         `SELECT id FROM energy_transactions
          WHERE challenge_session_id = ? AND transaction_type = 'refund'
@@ -3325,8 +3336,8 @@ export function refundChallengeSessionEnergy(input: {
       .get(input.sessionId) as { id: string } | undefined;
 
     if (existingRefund || sessionRow.session_status === "failed_refunded") {
-      const energy = syncUserEnergyInTx(db, input.userId, config);
-      db.exec("COMMIT");
+      const energy = await syncUserEnergyInTx(db, input.userId, config);
+      await db.exec("COMMIT");
       return { ok: true, refunded: false, energy };
     }
 
@@ -3335,7 +3346,7 @@ export function refundChallengeSessionEnergy(input: {
       sessionRow.session_status !== "active" ||
       sessionRow.evaluation_status !== "failed"
     ) {
-      db.exec("ROLLBACK");
+      await db.exec("ROLLBACK");
       return {
         ok: false,
         error:
@@ -3343,7 +3354,7 @@ export function refundChallengeSessionEnergy(input: {
       };
     }
 
-    const energyBefore = syncUserEnergyInTx(db, input.userId, config);
+    const energyBefore = await syncUserEnergyInTx(db, input.userId, config);
     const refundAmount = Math.min(
       config.challengeCost,
       Math.max(0, config.maxEnergy - energyBefore.currentEnergy)
@@ -3353,7 +3364,7 @@ export function refundChallengeSessionEnergy(input: {
       energyBefore.currentEnergy + refundAmount
     );
 
-    db.prepare(
+    await db.prepare(
       `UPDATE user_energy
        SET current_energy = ?,
            last_recovery_at = ?,
@@ -3368,7 +3379,7 @@ export function refundChallengeSessionEnergy(input: {
       input.userId
     );
 
-    db.prepare(
+    await db.prepare(
       `INSERT INTO energy_transactions (
         id, user_id, challenge_session_id, transaction_type, energy_amount, reason, created_at
       ) VALUES (?, ?, ?, 'refund', ?, ?, ?)`
@@ -3381,17 +3392,17 @@ export function refundChallengeSessionEnergy(input: {
       nowIso
     );
 
-    db.prepare(
+    await db.prepare(
       `UPDATE challenge_sessions
        SET session_status = 'failed_refunded', updated_at = ?
        WHERE id = ?`
     ).run(nowIso, input.sessionId);
 
-    const energyAfter = syncUserEnergyInTx(db, input.userId, config);
-    db.exec("COMMIT");
+    const energyAfter = await syncUserEnergyInTx(db, input.userId, config);
+    await db.exec("COMMIT");
     return { ok: true, refunded: true, energy: energyAfter };
   } catch (err) {
-    db.exec("ROLLBACK");
+    await db.exec("ROLLBACK");
     throw err;
   }
 }
@@ -3400,11 +3411,11 @@ export function refundChallengeSessionEnergy(input: {
 // ADMIN ASSESSMENT CONFIGURATION & AI RESULTS (Parts A, B, C, E, I)
 // ============================================================================
 
-export function getContentAssessmentConfig(
+export async function getContentAssessmentConfig(
   contentId: string
-): ContentAssessmentConfig {
-  const db = getDb();
-  const row = db
+): Promise<ContentAssessmentConfig> {
+  const db = await getDb();
+  const row = await db
     .prepare("SELECT config_json FROM assessment_configs WHERE content_id = ? LIMIT 1")
     .get(contentId) as { config_json: string } | undefined;
 
@@ -3418,21 +3429,21 @@ export function getContentAssessmentConfig(
     }
   }
 
-  const content = getContentById(contentId, false);
+  const content = await getContentById(contentId, false);
   return buildDefaultAssessmentConfig(
     content ? { title: content.title, context: content.context } : undefined
   );
 }
 
-export function saveContentAssessmentConfig(
+export async function saveContentAssessmentConfig(
   contentId: string,
   config: ContentAssessmentConfig,
   adminUserId: string
-): ContentAssessmentConfig {
-  const db = getDb();
+): Promise<ContentAssessmentConfig> {
+  const db = await getDb();
   const nowIso = new Date().toISOString();
 
-  db.prepare(
+  await db.prepare(
     `INSERT INTO assessment_configs (content_id, config_json, updated_by, updated_at)
      VALUES (?, ?, ?, ?)
      ON CONFLICT(content_id) DO UPDATE SET
@@ -3444,11 +3455,11 @@ export function saveContentAssessmentConfig(
   return config;
 }
 
-export function getSessionAssessmentResults(
+export async function getSessionAssessmentResults(
   sessionId: string
-): CompetencyAssessmentResult[] {
-  const db = getDb();
-  const rows = db
+): Promise<CompetencyAssessmentResult[]> {
+  const db = await getDb();
+  const rows = await db
     .prepare("SELECT * FROM assessment_results WHERE session_id = ?")
     .all(sessionId) as Record<string, unknown>[];
 
@@ -3466,7 +3477,7 @@ export function getSessionAssessmentResults(
  * - Blocks concurrent duplicate evaluations (`processing` -> 409)
  * - Short-circuits already completed evaluations (`completed` -> return cached!)
  */
-export function claimSessionForEvaluation(input: {
+export async function claimSessionForEvaluation(input: {
   sessionId: string;
   userId: string;
   idempotencyKey: string;
@@ -3475,29 +3486,29 @@ export function claimSessionForEvaluation(input: {
   audioDurationSec: number;
   audioMeta?: Record<string, unknown>;
 }):
-  | { state: "claimed"; session: ChallengeSessionRecord }
+  Promise<| { state: "claimed"; session: ChallengeSessionRecord }
   | { state: "already_completed"; session: ChallengeSessionRecord }
   | { state: "already_processing" }
-  | { state: "not_found" } {
-  const db = getDb();
+  | { state: "not_found" }> {
+  const db = await getDb();
   const nowIso = new Date().toISOString();
 
-  db.exec("BEGIN IMMEDIATE");
+  await db.exec("BEGIN IMMEDIATE");
   try {
-    const row = db
+    const row = await db
       .prepare(
         "SELECT * FROM challenge_sessions WHERE id = ? AND user_id = ? LIMIT 1"
       )
       .get(input.sessionId, input.userId) as Record<string, unknown> | undefined;
 
     if (!row) {
-      db.exec("ROLLBACK");
+      await db.exec("ROLLBACK");
       return { state: "not_found" };
     }
 
     const evalStatus = String(row.evaluation_status || "pending");
     if (evalStatus === "completed") {
-      db.exec("COMMIT");
+      await db.exec("COMMIT");
       return { state: "already_completed", session: mapChallengeSessionRow(row) };
     }
 
@@ -3505,12 +3516,12 @@ export function claimSessionForEvaluation(input: {
       // Allow reclaiming only if stale (> 90 seconds stuck in processing)
       const updatedMs = Date.parse(String(row.updated_at || ""));
       if (Number.isFinite(updatedMs) && Date.now() - updatedMs < 90_000) {
-        db.exec("COMMIT");
+        await db.exec("COMMIT");
         return { state: "already_processing" };
       }
     }
 
-    db.prepare(
+    await db.prepare(
       `UPDATE challenge_sessions
        SET evaluation_status = 'processing',
            evaluation_error = NULL,
@@ -3537,26 +3548,26 @@ export function claimSessionForEvaluation(input: {
       input.userId
     );
 
-    const updated = db
+    const updated = await db
       .prepare("SELECT * FROM challenge_sessions WHERE id = ?")
       .get(input.sessionId) as Record<string, unknown>;
 
-    db.exec("COMMIT");
+    await db.exec("COMMIT");
     return { state: "claimed", session: mapChallengeSessionRow(updated) };
   } catch (err) {
-    db.exec("ROLLBACK");
+    await db.exec("ROLLBACK");
     throw err;
   }
 }
 
-export function markSessionEvaluationFailed(input: {
+export async function markSessionEvaluationFailed(input: {
   sessionId: string;
   userId: string;
   errorMessage: string;
-}): void {
-  const db = getDb();
+}): Promise<void> {
+  const db = await getDb();
   const nowIso = new Date().toISOString();
-  db.prepare(
+  await db.prepare(
     `UPDATE challenge_sessions
      SET evaluation_status = 'failed',
          evaluation_error = ?,
@@ -3565,7 +3576,7 @@ export function markSessionEvaluationFailed(input: {
   ).run(input.errorMessage.slice(0, 500), nowIso, input.sessionId, input.userId);
 }
 
-export function persistAssessmentResultsAndComplete(input: {
+export async function persistAssessmentResultsAndComplete(input: {
   sessionId: string;
   userId: string;
   challengeId: string;
@@ -3581,14 +3592,14 @@ export function persistAssessmentResultsAndComplete(input: {
   scoringConfigVersionNumber?: number;
   results: CompetencyAssessmentResult[];
   tokenUsage: { promptTokens: number; outputTokens: number; totalTokens: number };
-}): ChallengeCompletionResult & {
+}): Promise<ChallengeCompletionResult & {
   assessmentResults: CompetencyAssessmentResult[];
   transcript: string;
   tokenUsage: { promptTokens: number; outputTokens: number; totalTokens: number };
   energy: UserEnergyState;
   scoringConfigVersionNumber?: number;
-} {
-  const db = getDb();
+}> {
+  const db = await getDb();
   const nowIso = new Date().toISOString();
 
   const byMap = new Map<LearningMapId, CompetencyAssessmentResult>();
@@ -3604,7 +3615,7 @@ export function persistAssessmentResultsAndComplete(input: {
   }
 
   // Save structured assessment_results (referencing immutable scoring config version) and mark session completed
-  db.exec("BEGIN IMMEDIATE");
+  await db.exec("BEGIN IMMEDIATE");
   try {
     const insertResult = db.prepare(
       `INSERT INTO assessment_results (
@@ -3625,7 +3636,7 @@ export function persistAssessmentResultsAndComplete(input: {
     );
 
     for (const res of [up, ap, sp]) {
-      insertResult.run(
+      await insertResult.run(
         `asr_${crypto.randomUUID().slice(0, 12)}`,
         input.sessionId,
         input.userId,
@@ -3644,7 +3655,7 @@ export function persistAssessmentResultsAndComplete(input: {
       );
     }
 
-    db.prepare(
+    await db.prepare(
       `UPDATE challenge_sessions
        SET session_status = 'completed',
            evaluation_status = 'completed',
@@ -3663,14 +3674,14 @@ export function persistAssessmentResultsAndComplete(input: {
       input.userId
     );
 
-    db.exec("COMMIT");
+    await db.exec("COMMIT");
   } catch (err) {
-    db.exec("ROLLBACK");
+    await db.exec("ROLLBACK");
     throw err;
   }
 
   // Award independent XP, update Level Progression & Learning Maps atomically (strictly idempotent via sessionId!)
-  const completion = completeChallengeAndAwardXp({
+  const completion = await completeChallengeAndAwardXp({
     userId: input.userId,
     challengeId: input.challengeId,
     attemptToken: `session_${input.sessionId}`,
@@ -3688,7 +3699,7 @@ export function persistAssessmentResultsAndComplete(input: {
     },
   });
 
-  const energy = getUserEnergyState(input.userId);
+  const energy = await getUserEnergyState(input.userId);
 
   return {
     ...completion,
@@ -3732,14 +3743,14 @@ export type RankUpgradeResult =
  * Queries real users ordered by total EXP across all three Learning Maps,
  * with deterministic tie-breaking (totalExp DESC, rankLevel DESC, currentStreak DESC, createdAt ASC, id ASC).
  */
-export function getRankLeaderboard(
+export async function getRankLeaderboard(
   currentUserId: string,
   limit = 50
-): LeaderboardEntry[] {
-  const db = getDb();
+): Promise<LeaderboardEntry[]> {
+  const db = await getDb();
   const safeLimit = Math.max(1, Math.min(100, Math.round(limit)));
 
-  const rows = db
+  const rows = await db
     .prepare(
       `SELECT
          u.id,
@@ -3802,11 +3813,11 @@ export function getRankLeaderboard(
   }));
 }
 
-export function getRankOverviewForUser(userId: string): RankOverviewPayload {
-  const db = getDb();
-  ensureUserProgress(db, userId);
+export async function getRankOverviewForUser(userId: string): Promise<RankOverviewPayload> {
+  const db = await getDb();
+  await ensureUserProgress(db, userId);
 
-  const progRow = db
+  const progRow = await db
     .prepare("SELECT * FROM user_progress WHERE user_id = ? LIMIT 1")
     .get(userId) as Record<string, unknown> | undefined;
 
@@ -3818,7 +3829,7 @@ export function getRankOverviewForUser(userId: string): RankOverviewPayload {
   };
 
   const readiness = computeRankReadiness(currentLevel, xpByMap);
-  const leaderboard = getRankLeaderboard(userId, 50);
+  const leaderboard = await getRankLeaderboard(userId, 50);
   const selfEntry = leaderboard.find((e) => e.isCurrentUser) || null;
 
   return {
@@ -3835,9 +3846,9 @@ export function getRankOverviewForUser(userId: string): RankOverviewPayload {
  * - Never advances more than 1 Rank tier per upgrade.
  * - Protected by UNIQUE(user_id, from_rank, to_rank) audit log so duplicate upgrades cannot happen.
  */
-export function upgradeUserRank(userId: string): RankUpgradeResult {
-  const db = getDb();
-  const userExists = db
+export async function upgradeUserRank(userId: string): Promise<RankUpgradeResult> {
+  const db = await getDb();
+  const userExists = await db
     .prepare("SELECT id FROM users WHERE id = ? LIMIT 1")
     .get(userId) as { id: string } | undefined;
 
@@ -3849,16 +3860,16 @@ export function upgradeUserRank(userId: string): RankUpgradeResult {
     };
   }
 
-  ensureUserProgress(db, userId);
+  await ensureUserProgress(db, userId);
 
-  db.exec("BEGIN IMMEDIATE");
+  await db.exec("BEGIN IMMEDIATE");
   try {
-    const progRow = db
+    const progRow = await db
       .prepare("SELECT * FROM user_progress WHERE user_id = ? LIMIT 1")
       .get(userId) as Record<string, unknown> | undefined;
 
     if (!progRow) {
-      db.exec("ROLLBACK");
+      await db.exec("ROLLBACK");
       return {
         ok: false,
         code: "USER_NOT_FOUND",
@@ -3872,12 +3883,12 @@ export function upgradeUserRank(userId: string): RankUpgradeResult {
     const nextRank = getNextRankConfig(currentRank.id);
 
     if (!nextRank) {
-      db.exec("COMMIT");
+      await db.exec("COMMIT");
       return {
         ok: false,
         code: "MAX_RANK",
         error: "Kamu sudah mencapai Rank tertinggi (Expert).",
-        overview: getRankOverviewForUser(userId),
+        overview: await getRankOverviewForUser(userId),
       };
     }
 
@@ -3892,16 +3903,16 @@ export function upgradeUserRank(userId: string): RankUpgradeResult {
     });
 
     if (!readiness.canUpgradeRank) {
-      db.exec("COMMIT");
+      await db.exec("COMMIT");
       return {
         ok: false,
         code: "REQUIREMENTS_NOT_MET",
         error: `Setiap Learning Map membutuhkan minimal ${nextRank.minXpPerMap} XP untuk naik ke ${nextRank.name}.`,
-        overview: getRankOverviewForUser(userId),
+        overview: await getRankOverviewForUser(userId),
       };
     }
 
-    const alreadyLogged = db
+    const alreadyLogged = await db
       .prepare(
         `SELECT id FROM rank_upgrade_history
          WHERE user_id = ? AND from_rank = ? AND to_rank = ?
@@ -3910,24 +3921,24 @@ export function upgradeUserRank(userId: string): RankUpgradeResult {
       .get(userId, currentRank.id, nextRank.id) as { id: string } | undefined;
 
     if (alreadyLogged) {
-      db.exec("COMMIT");
+      await db.exec("COMMIT");
       return {
         ok: false,
         code: "ALREADY_UPGRADED",
         error: `Rank ${nextRank.name} sudah pernah dibuka.`,
-        overview: getRankOverviewForUser(userId),
+        overview: await getRankOverviewForUser(userId),
       };
     }
 
     const nowIso = new Date().toISOString();
 
-    db.prepare(
+    await db.prepare(
       `UPDATE user_progress
        SET current_level = ?, updated_at = ?
        WHERE user_id = ?`
     ).run(nextRank.id, nowIso, userId);
 
-    db.prepare(
+    await db.prepare(
       `INSERT INTO rank_upgrade_history (
         id, user_id, from_rank, to_rank,
         xp_understanding, xp_analyzing, xp_speaking, upgraded_at
@@ -3943,16 +3954,16 @@ export function upgradeUserRank(userId: string): RankUpgradeResult {
       nowIso
     );
 
-    db.exec("COMMIT");
+    await db.exec("COMMIT");
 
     return {
       ok: true,
       fromRank: currentRank.id,
       toRank: nextRank.id,
-      overview: getRankOverviewForUser(userId),
+      overview: await getRankOverviewForUser(userId),
     };
   } catch (err) {
-    db.exec("ROLLBACK");
+    await db.exec("ROLLBACK");
     throw err;
   }
 }
@@ -3991,10 +4002,10 @@ function mapScoringConfigRow(
   };
 }
 
-function ensurePublishedScoringConfig(
-  db: DatabaseSync
-): ScoringConfigurationRecord {
-  const existing = db
+async function ensurePublishedScoringConfig(
+  db: AsyncDatabase
+): Promise<ScoringConfigurationRecord> {
+  const existing = await db
     .prepare(
       `SELECT * FROM scoring_configuration_versions
        WHERE status = 'published'
@@ -4011,7 +4022,7 @@ function ensurePublishedScoringConfig(
   const id = "scfg_v1_default";
   const defaultConfig = buildDefaultScoringConfiguration();
 
-  db.prepare(
+  await db.prepare(
     `INSERT OR IGNORE INTO scoring_configuration_versions (
       id, version_number, status, config_json, notes,
       created_by, published_by, created_at, updated_at, published_at
@@ -4025,7 +4036,7 @@ function ensurePublishedScoringConfig(
     nowIso
   );
 
-  const row = db
+  const row = await db
     .prepare(
       `SELECT * FROM scoring_configuration_versions
        WHERE status = 'published'
@@ -4041,16 +4052,16 @@ function ensurePublishedScoringConfig(
  * Returns the SINGLE authoritative PUBLISHED Scoring Configuration.
  * Drafts are NEVER returned here. Consumed by both AI Evaluation and How to Play.
  */
-export function getPublishedScoringConfig(): ScoringConfigurationRecord {
-  const db = getDb();
-  return ensurePublishedScoringConfig(db);
+export async function getPublishedScoringConfig(): Promise<ScoringConfigurationRecord> {
+  const db = await getDb();
+  return await ensurePublishedScoringConfig(db);
 }
 
-export function getScoringConfigById(
+export async function getScoringConfigById(
   versionId: string
-): ScoringConfigurationRecord | null {
-  const db = getDb();
-  const row = db
+): Promise<ScoringConfigurationRecord | null> {
+  const db = await getDb();
+  const row = await db
     .prepare(
       "SELECT * FROM scoring_configuration_versions WHERE id = ? LIMIT 1"
     )
@@ -4058,15 +4069,15 @@ export function getScoringConfigById(
   return row ? mapScoringConfigRow(row) : null;
 }
 
-export function getAdminScoringConfigState(): {
+export async function getAdminScoringConfigState(): Promise<{
   published: ScoringConfigurationRecord;
   draft: ScoringConfigurationRecord | null;
   history: ScoringConfigurationRecord[];
-} {
-  const db = getDb();
-  const published = ensurePublishedScoringConfig(db);
+}> {
+  const db = await getDb();
+  const published = await ensurePublishedScoringConfig(db);
 
-  const draftRow = db
+  const draftRow = await db
     .prepare(
       `SELECT * FROM scoring_configuration_versions
        WHERE status = 'draft'
@@ -4075,7 +4086,7 @@ export function getAdminScoringConfigState(): {
     )
     .get() as Record<string, unknown> | undefined;
 
-  const historyRows = db
+  const historyRows = await db
     .prepare(
       `SELECT * FROM scoring_configuration_versions
        WHERE status IN ('published', 'archived')
@@ -4095,18 +4106,18 @@ export function getAdminScoringConfigState(): {
  * Saves an admin draft without modifying the active published version.
  * Live AI and regular users on /how-to-play remain unaffected until publishScoringConfig().
  */
-export function saveScoringConfigDraft(input: {
+export async function saveScoringConfigDraft(input: {
   config: ScoringConfigurationPayload;
   notes?: string;
   adminUserId: string;
-}): ScoringConfigurationRecord {
-  const db = getDb();
-  ensurePublishedScoringConfig(db);
+}): Promise<ScoringConfigurationRecord> {
+  const db = await getDb();
+  await ensurePublishedScoringConfig(db);
   const nowIso = new Date().toISOString();
 
-  db.exec("BEGIN IMMEDIATE");
+  await db.exec("BEGIN IMMEDIATE");
   try {
-    const existingDraft = db
+    const existingDraft = await db
       .prepare(
         `SELECT * FROM scoring_configuration_versions
          WHERE status = 'draft'
@@ -4116,7 +4127,7 @@ export function saveScoringConfigDraft(input: {
       .get() as Record<string, unknown> | undefined;
 
     if (existingDraft) {
-      db.prepare(
+      await db.prepare(
         `UPDATE scoring_configuration_versions
          SET config_json = ?, notes = ?, updated_at = ?
          WHERE id = ?`
@@ -4126,14 +4137,14 @@ export function saveScoringConfigDraft(input: {
         nowIso,
         String(existingDraft.id)
       );
-      const updated = db
+      const updated = await db
         .prepare("SELECT * FROM scoring_configuration_versions WHERE id = ?")
         .get(String(existingDraft.id)) as Record<string, unknown>;
-      db.exec("COMMIT");
+      await db.exec("COMMIT");
       return mapScoringConfigRow(updated);
     }
 
-    const maxRow = db
+    const maxRow = await db
       .prepare(
         "SELECT COALESCE(MAX(version_number), 0) AS max_ver FROM scoring_configuration_versions"
       )
@@ -4141,7 +4152,7 @@ export function saveScoringConfigDraft(input: {
     const nextVersion = Number(maxRow?.max_ver || 0) + 1;
     const draftId = `scfg_draft_${crypto.randomUUID().slice(0, 10)}`;
 
-    db.prepare(
+    await db.prepare(
       `INSERT INTO scoring_configuration_versions (
         id, version_number, status, config_json, notes,
         created_by, published_by, created_at, updated_at, published_at
@@ -4156,13 +4167,13 @@ export function saveScoringConfigDraft(input: {
       nowIso
     );
 
-    const inserted = db
+    const inserted = await db
       .prepare("SELECT * FROM scoring_configuration_versions WHERE id = ?")
       .get(draftId) as Record<string, unknown>;
-    db.exec("COMMIT");
+    await db.exec("COMMIT");
     return mapScoringConfigRow(inserted);
   } catch (err) {
-    db.exec("ROLLBACK");
+    await db.exec("ROLLBACK");
     throw err;
   }
 }
@@ -4173,18 +4184,18 @@ export function saveScoringConfigDraft(input: {
  * - Cleans up active draft by promoting it or creating the new published version.
  * - Never mutates past assessment_results.
  */
-export function publishScoringConfig(input: {
+export async function publishScoringConfig(input: {
   config: ScoringConfigurationPayload;
   notes?: string;
   adminUserId: string;
-}): ScoringConfigurationRecord {
-  const db = getDb();
-  ensurePublishedScoringConfig(db);
+}): Promise<ScoringConfigurationRecord> {
+  const db = await getDb();
+  await ensurePublishedScoringConfig(db);
   const nowIso = new Date().toISOString();
 
-  db.exec("BEGIN IMMEDIATE");
+  await db.exec("BEGIN IMMEDIATE");
   try {
-    const maxPublishedRow = db
+    const maxPublishedRow = await db
       .prepare(
         `SELECT COALESCE(MAX(version_number), 0) AS max_ver
          FROM scoring_configuration_versions
@@ -4194,19 +4205,19 @@ export function publishScoringConfig(input: {
     const nextVersion = Number(maxPublishedRow?.max_ver || 0) + 1;
 
     // Archive currently published version(s) without modifying their config_json
-    db.prepare(
+    await db.prepare(
       `UPDATE scoring_configuration_versions
        SET status = 'archived', updated_at = ?
        WHERE status = 'published'`
     ).run(nowIso);
 
     // Delete pending draft rows so admin starts clean after publishing
-    db.prepare(
+    await db.prepare(
       `DELETE FROM scoring_configuration_versions WHERE status = 'draft'`
     ).run();
 
     const newId = `scfg_v${nextVersion}_${crypto.randomUUID().slice(0, 8)}`;
-    db.prepare(
+    await db.prepare(
       `INSERT INTO scoring_configuration_versions (
         id, version_number, status, config_json, notes,
         created_by, published_by, created_at, updated_at, published_at
@@ -4223,13 +4234,13 @@ export function publishScoringConfig(input: {
       nowIso
     );
 
-    const published = db
+    const published = await db
       .prepare("SELECT * FROM scoring_configuration_versions WHERE id = ?")
       .get(newId) as Record<string, unknown>;
-    db.exec("COMMIT");
+    await db.exec("COMMIT");
     return mapScoringConfigRow(published);
   } catch (err) {
-    db.exec("ROLLBACK");
+    await db.exec("ROLLBACK");
     throw err;
   }
 }
@@ -4328,8 +4339,8 @@ function mapUserDailyQuestRow(
   };
 }
 
-function ensureDefaultDailyQuestTemplates(db: DatabaseSync): void {
-  const countRow = db
+async function ensureDefaultDailyQuestTemplates(db: AsyncDatabase): Promise<void> {
+  const countRow = await db
     .prepare("SELECT COUNT(*) AS cnt FROM daily_quest_templates")
     .get() as { cnt: number };
   if (Number(countRow?.cnt || 0) > 0) return;
@@ -4343,7 +4354,7 @@ function ensureDefaultDailyQuestTemplates(db: DatabaseSync): void {
   );
 
   for (const tpl of DEFAULT_DAILY_QUEST_TEMPLATES) {
-    insert.run(
+    await insert.run(
       tpl.id,
       tpl.title,
       tpl.description,
@@ -4361,8 +4372,8 @@ function ensureDefaultDailyQuestTemplates(db: DatabaseSync): void {
   }
 }
 
-function readDailyQuestSettingsFromDb(db: DatabaseSync): DailyQuestSettings {
-  const row = db
+async function readDailyQuestSettingsFromDb(db: AsyncDatabase): Promise<DailyQuestSettings> {
+  const row = await db
     .prepare(
       "SELECT value, updated_at FROM app_settings WHERE key = 'daily_quest_settings' LIMIT 1"
     )
@@ -4386,22 +4397,22 @@ function readDailyQuestSettingsFromDb(db: DatabaseSync): DailyQuestSettings {
   };
 }
 
-export function getDailyQuestSettings(): DailyQuestSettings {
-  const db = getDb();
-  return readDailyQuestSettingsFromDb(db);
+export async function getDailyQuestSettings(): Promise<DailyQuestSettings> {
+  const db = await getDb();
+  return await readDailyQuestSettingsFromDb(db);
 }
 
-export function updateDailyQuestSettings(input: {
+export async function updateDailyQuestSettings(input: {
   timezone: string;
-}): DailyQuestSettings {
-  const db = getDb();
+}): Promise<DailyQuestSettings> {
+  const db = await getDb();
   const tz = isValidTimeZone(input.timezone)
     ? input.timezone
     : DEFAULT_DAILY_QUEST_TIMEZONE;
   const nowIso = new Date().toISOString();
   const payload = { timezone: tz };
 
-  db.prepare(
+  await db.prepare(
     `INSERT INTO app_settings (key, value, updated_at)
      VALUES ('daily_quest_settings', ?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
@@ -4410,10 +4421,10 @@ export function updateDailyQuestSettings(input: {
   return { timezone: tz, updatedAt: nowIso };
 }
 
-export function listAdminDailyQuestTemplates(): DailyQuestTemplate[] {
-  const db = getDb();
-  ensureDefaultDailyQuestTemplates(db);
-  const rows = db
+export async function listAdminDailyQuestTemplates(): Promise<DailyQuestTemplate[]> {
+  const db = await getDb();
+  await ensureDefaultDailyQuestTemplates(db);
+  const rows = await db
     .prepare(
       `SELECT * FROM daily_quest_templates
        ORDER BY sort_order ASC, created_at ASC`
@@ -4422,7 +4433,7 @@ export function listAdminDailyQuestTemplates(): DailyQuestTemplate[] {
   return rows.map(mapDailyQuestTemplateRow);
 }
 
-export function createDailyQuestTemplate(input: {
+export async function createDailyQuestTemplate(input: {
   title: string;
   description: string;
   activityType: QuestActivityType;
@@ -4434,18 +4445,18 @@ export function createDailyQuestTemplate(input: {
   startDate?: string | null;
   endDate?: string | null;
   adminUserId: string;
-}): DailyQuestTemplate {
-  const db = getDb();
-  ensureDefaultDailyQuestTemplates(db);
+}): Promise<DailyQuestTemplate> {
+  const db = await getDb();
+  await ensureDefaultDailyQuestTemplates(db);
   const nowIso = new Date().toISOString();
 
-  const maxSortRow = db
+  const maxSortRow = await db
     .prepare("SELECT COALESCE(MAX(sort_order), 0) AS max_sort FROM daily_quest_templates")
     .get() as { max_sort: number };
   const sortOrder = input.sortOrder ?? Number(maxSortRow?.max_sort || 0) + 1;
   const id = `dq_${crypto.randomUUID().slice(0, 10)}`;
 
-  db.prepare(
+  await db.prepare(
     `INSERT INTO daily_quest_templates (
       id, title, description, activity_type, target_count, reward_xp_per_map,
       accent, sort_order, status, start_date, end_date, created_by, created_at, updated_at
@@ -4467,13 +4478,13 @@ export function createDailyQuestTemplate(input: {
     nowIso
   );
 
-  const row = db
+  const row = await db
     .prepare("SELECT * FROM daily_quest_templates WHERE id = ?")
     .get(id) as Record<string, unknown>;
   return mapDailyQuestTemplateRow(row);
 }
 
-export function updateDailyQuestTemplate(
+export async function updateDailyQuestTemplate(
   id: string,
   patch: Partial<{
     title: string;
@@ -4487,11 +4498,11 @@ export function updateDailyQuestTemplate(
     startDate: string | null;
     endDate: string | null;
   }>
-): DailyQuestTemplate | null {
-  const db = getDb();
-  ensureDefaultDailyQuestTemplates(db);
+): Promise<DailyQuestTemplate | null> {
+  const db = await getDb();
+  await ensureDefaultDailyQuestTemplates(db);
 
-  const existing = db
+  const existing = await db
     .prepare("SELECT * FROM daily_quest_templates WHERE id = ? LIMIT 1")
     .get(id) as Record<string, unknown> | undefined;
   if (!existing) return null;
@@ -4501,7 +4512,7 @@ export function updateDailyQuestTemplate(
 
   // Note: updating template NEVER mutates existing daily_quest_user_progress snapshots
   // so in-progress user quests for today remain safely protected.
-  db.prepare(
+  await db.prepare(
     `UPDATE daily_quest_templates
      SET title = ?,
          description = ?,
@@ -4532,55 +4543,55 @@ export function updateDailyQuestTemplate(
     id
   );
 
-  const updated = db
+  const updated = await db
     .prepare("SELECT * FROM daily_quest_templates WHERE id = ?")
     .get(id) as Record<string, unknown>;
   return mapDailyQuestTemplateRow(updated);
 }
 
-export function deleteDailyQuestTemplate(id: string): boolean {
-  const db = getDb();
-  const res = db
+export async function deleteDailyQuestTemplate(id: string): Promise<boolean> {
+  const db = await getDb();
+  const res = await db
     .prepare("DELETE FROM daily_quest_templates WHERE id = ?")
     .run(id);
   return Number(res.changes || 0) > 0;
 }
 
-export function reorderDailyQuestTemplates(
+export async function reorderDailyQuestTemplates(
   orderedIds: string[]
-): DailyQuestTemplate[] {
-  const db = getDb();
+): Promise<DailyQuestTemplate[]> {
+  const db = await getDb();
   const nowIso = new Date().toISOString();
-  db.exec("BEGIN IMMEDIATE");
+  await db.exec("BEGIN IMMEDIATE");
   try {
     const stmt = db.prepare(
       "UPDATE daily_quest_templates SET sort_order = ?, updated_at = ? WHERE id = ?"
     );
-    orderedIds.forEach((id, idx) => {
-      stmt.run(idx + 1, nowIso, id);
-    });
-    db.exec("COMMIT");
+    for (let idx = 0; idx < orderedIds.length; idx++) {
+      await stmt.run(idx + 1, nowIso, orderedIds[idx]);
+    }
+    await db.exec("COMMIT");
   } catch (err) {
-    db.exec("ROLLBACK");
+    await db.exec("ROLLBACK");
     throw err;
   }
-  return listAdminDailyQuestTemplates();
+  return await listAdminDailyQuestTemplates();
 }
 
 /**
  * Ensures snapshot rows exist in `daily_quest_user_progress` for all active published
  * templates for (userId, periodKey). Existing snapshots are NEVER overwritten mid-period!
  */
-function ensureUserDailyQuestSnapshotsForPeriod(
-  db: DatabaseSync,
+async function ensureUserDailyQuestSnapshotsForPeriod(
+  db: AsyncDatabase,
   userId: string,
   periodKey: string,
   timezone: string,
   nowIso: string
-): void {
-  ensureDefaultDailyQuestTemplates(db);
+): Promise<void> {
+  await ensureDefaultDailyQuestTemplates(db);
 
-  const templateRows = db
+  const templateRows = await db
     .prepare(
       `SELECT * FROM daily_quest_templates
        WHERE status = 'published'
@@ -4619,7 +4630,7 @@ function ensureUserDailyQuestSnapshotsForPeriod(
       snapMap = rolled.targetMap;
     }
 
-    insertSnapshot.run(
+    await insertSnapshot.run(
       `dqp_${crypto.randomUUID().slice(0, 12)}`,
       userId,
       tpl.id,
@@ -4643,18 +4654,18 @@ function ensureUserDailyQuestSnapshotsForPeriod(
  * Returns authoritative Daily Quests for the current server daily period (00:00 WIB reset).
  * Safe against device clock differences, midnight transitions, and multi-device sessions.
  */
-export function getUserDailyQuestsForPeriod(
+export async function getUserDailyQuestsForPeriod(
   userId: string,
   nowDate: Date = new Date()
-): DailyQuestPeriodPayload {
-  const db = getDb();
-  const settings = readDailyQuestSettingsFromDb(db);
+): Promise<DailyQuestPeriodPayload> {
+  const db = await getDb();
+  const settings = await readDailyQuestSettingsFromDb(db);
   const period = getDailyPeriodInfo(nowDate, settings.timezone);
 
   if (!userId || userId === "guest") {
-    ensureDefaultDailyQuestTemplates(db);
+    await ensureDefaultDailyQuestTemplates(db);
     const templates = (
-      db
+      await db
         .prepare(
           `SELECT * FROM daily_quest_templates
            WHERE status = 'published'
@@ -4720,7 +4731,7 @@ export function getUserDailyQuestsForPeriod(
     };
   }
 
-  ensureUserDailyQuestSnapshotsForPeriod(
+  await ensureUserDailyQuestSnapshotsForPeriod(
     db,
     userId,
     period.periodKey,
@@ -4728,7 +4739,7 @@ export function getUserDailyQuestsForPeriod(
     period.serverTime
   );
 
-  const rows = db
+  const rows = await db
     .prepare(
       `SELECT * FROM daily_quest_user_progress
        WHERE user_id = ? AND period_key = ?
@@ -4752,8 +4763,8 @@ export function getUserDailyQuestsForPeriod(
  * - Deduplicates each unique `challenge_id` AT MOST ONCE per (user, quest, period_key).
  * - Marks quest `status = 'completed'` when target is reached so the user can claim XP via the Claim button!
  */
-function advanceDailyQuestsForChallengeCompletionTx(
-  db: DatabaseSync,
+async function advanceDailyQuestsForChallengeCompletionTx(
+  db: AsyncDatabase,
   input: {
     userId: string;
     challengeId: string;
@@ -4761,15 +4772,15 @@ function advanceDailyQuestsForChallengeCompletionTx(
     xpEarnedByMap: Record<LearningMapId, number>;
     completedAtIso: string;
   }
-): void {
-  const settings = readDailyQuestSettingsFromDb(db);
+): Promise<void> {
+  const settings = await readDailyQuestSettingsFromDb(db);
   const completedDate = new Date(input.completedAtIso);
   const period = getDailyPeriodInfo(
     Number.isFinite(completedDate.getTime()) ? completedDate : new Date(),
     settings.timezone
   );
 
-  ensureUserDailyQuestSnapshotsForPeriod(
+  await ensureUserDailyQuestSnapshotsForPeriod(
     db,
     input.userId,
     period.periodKey,
@@ -4777,7 +4788,7 @@ function advanceDailyQuestsForChallengeCompletionTx(
     input.completedAtIso
   );
 
-  const activeRows = db
+  const activeRows = await db
     .prepare(
       `SELECT * FROM daily_quest_user_progress
        WHERE user_id = ? AND period_key = ?
@@ -4810,7 +4821,7 @@ function advanceDailyQuestsForChallengeCompletionTx(
 
     if (activityType === "complete_challenges") {
       // Complete N Feeds strictly counts distinct feeds per day (replaying the exact same feed won't double-count)
-      const alreadyCountedFeed = db
+      const alreadyCountedFeed = await db
         .prepare(
           `SELECT 1 FROM daily_quest_progress_events
            WHERE user_id = ? AND quest_id = ? AND period_key = ? AND challenge_id = ?
@@ -4824,7 +4835,7 @@ function advanceDailyQuestsForChallengeCompletionTx(
 
     // Deduplicate per (user, quest, period_key, challenge_history_id) so every genuine completed attempt
     // counts toward EXP quests while preventing double-counting on refresh/replay of the same attempt.
-    const eventRes = db
+    const eventRes = await db
       .prepare(
         `INSERT OR IGNORE INTO daily_quest_progress_events (
           id, user_id, quest_id, period_key, challenge_id, challenge_history_id, progress_delta, completed_at
@@ -4845,7 +4856,7 @@ function advanceDailyQuestsForChallengeCompletionTx(
       continue;
     }
 
-    const sumRow = db
+    const sumRow = await db
       .prepare(
         `SELECT COALESCE(SUM(progress_delta), 0) AS total_delta
          FROM daily_quest_progress_events
@@ -4861,7 +4872,7 @@ function advanceDailyQuestsForChallengeCompletionTx(
       ? "in_progress"
       : "not_started";
 
-    db.prepare(
+    await db.prepare(
       `UPDATE daily_quest_user_progress
        SET progress_count = ?,
            status = ?,
@@ -4900,23 +4911,23 @@ export type ClaimDailyQuestResult =
  *   `daily_quest_reward_transactions`, and `xp_transactions` (`source = 'daily_quest'`).
  * - NEVER auto-upgrades Rank; prevents double claim via BEGIN IMMEDIATE + UNIQUE constraints.
  */
-export function claimDailyQuestReward(input: {
+export async function claimDailyQuestReward(input: {
   userId: string;
   questId: string;
   periodKey?: string;
   nowDate?: Date;
-}): ClaimDailyQuestResult {
-  const db = getDb();
-  ensureUserProgress(db, input.userId);
+}): Promise<ClaimDailyQuestResult> {
+  const db = await getDb();
+  await ensureUserProgress(db, input.userId);
   const nowDate = input.nowDate || new Date();
-  const settings = readDailyQuestSettingsFromDb(db);
+  const settings = await readDailyQuestSettingsFromDb(db);
   const currentPeriod = getDailyPeriodInfo(nowDate, settings.timezone);
   const periodKey = input.periodKey || currentPeriod.periodKey;
   const nowIso = nowDate.toISOString();
 
-  db.exec("BEGIN IMMEDIATE");
+  await db.exec("BEGIN IMMEDIATE");
   try {
-    const row = db
+    const row = await db
       .prepare(
         `SELECT * FROM daily_quest_user_progress
          WHERE user_id = ? AND quest_id = ? AND period_key = ?
@@ -4927,12 +4938,12 @@ export function claimDailyQuestReward(input: {
       | undefined;
 
     if (!row) {
-      db.exec("COMMIT");
+      await db.exec("COMMIT");
       return {
         ok: false,
         code: "NOT_FOUND",
         error: "Daily Quest tidak ditemukan untuk periode hari ini.",
-        dailyQuests: getUserDailyQuestsForPeriod(input.userId, nowDate),
+        dailyQuests: await getUserDailyQuestsForPeriod(input.userId, nowDate),
       };
     }
 
@@ -4941,22 +4952,22 @@ export function claimDailyQuestReward(input: {
     const alreadyGranted = Boolean(row.reward_granted);
 
     if (alreadyGranted) {
-      db.exec("COMMIT");
+      await db.exec("COMMIT");
       return {
         ok: false,
         code: "ALREADY_CLAIMED",
         error: "Reward Daily Quest ini sudah diklaim.",
-        dailyQuests: getUserDailyQuestsForPeriod(input.userId, nowDate),
+        dailyQuests: await getUserDailyQuestsForPeriod(input.userId, nowDate),
       };
     }
 
     if (String(row.status) !== "completed" || progress < target) {
-      db.exec("COMMIT");
+      await db.exec("COMMIT");
       return {
         ok: false,
         code: "NOT_COMPLETED",
         error: "Selesaikan target Daily Quest terlebih dahulu sebelum klaim EXP.",
-        dailyQuests: getUserDailyQuestsForPeriod(input.userId, nowDate),
+        dailyQuests: await getUserDailyQuestsForPeriod(input.userId, nowDate),
       };
     }
 
@@ -4968,7 +4979,7 @@ export function claimDailyQuestReward(input: {
     const xpByMap = buildEqualXpForAllDistribution(rewardPerMap);
     const totalRewardXp = getTotalXpForAllReward(rewardPerMap);
 
-    const rewardInsert = db
+    const rewardInsert = await db
       .prepare(
         `INSERT OR IGNORE INTO daily_quest_reward_transactions (
           id, user_id, quest_id, period_key, idempotency_key,
@@ -4989,16 +5000,16 @@ export function claimDailyQuestReward(input: {
       );
 
     if (Number(rewardInsert.changes || 0) !== 1) {
-      db.exec("COMMIT");
+      await db.exec("COMMIT");
       return {
         ok: false,
         code: "ALREADY_CLAIMED",
         error: "Reward Daily Quest ini sudah diklaim.",
-        dailyQuests: getUserDailyQuestsForPeriod(input.userId, nowDate),
+        dailyQuests: await getUserDailyQuestsForPeriod(input.userId, nowDate),
       };
     }
 
-    db.prepare(
+    await db.prepare(
       `UPDATE daily_quest_user_progress
        SET reward_granted = 1,
            reward_idempotency_key = ?,
@@ -5015,7 +5026,7 @@ export function claimDailyQuestReward(input: {
     );
 
     // Distribute XP for All equally to all 3 Learning Maps in main user_progress
-    db.prepare(
+    await db.prepare(
       `UPDATE user_progress
        SET xp_understanding = xp_understanding + ?,
            xp_analyzing = xp_analyzing + ?,
@@ -5031,7 +5042,7 @@ export function claimDailyQuestReward(input: {
     );
 
     // Sync users.total_xp (Leaderboard & Profile)
-    db.prepare(
+    await db.prepare(
       `UPDATE users
        SET total_xp = (
          SELECT xp_understanding + xp_analyzing + xp_speaking
@@ -5040,7 +5051,7 @@ export function claimDailyQuestReward(input: {
        WHERE id = ?`
     ).run(input.userId, input.userId);
 
-    const updatedProg = db
+    const updatedProg = await db
       .prepare(
         "SELECT xp_understanding, xp_analyzing, xp_speaking FROM user_progress WHERE user_id = ?"
       )
@@ -5060,7 +5071,7 @@ export function claimDailyQuestReward(input: {
     );
 
     for (const mapId of LEARNING_MAP_IDS) {
-      insertXpTx.run(
+      await insertXpTx.run(
         `tx_${crypto.randomUUID().slice(0, 12)}`,
         input.userId,
         input.questId,
@@ -5070,7 +5081,7 @@ export function claimDailyQuestReward(input: {
         nowIso
       );
 
-      const mapRow = db
+      const mapRow = await db
         .prepare(
           "SELECT completed_node_ids FROM learning_map_progress WHERE user_id = ? AND map_id = ?"
         )
@@ -5086,7 +5097,7 @@ export function claimDailyQuestReward(input: {
         latestXpByMap[mapId]
       );
 
-      db.prepare(
+      await db.prepare(
         `UPDATE learning_map_progress
          SET total_xp = ?,
              current_node_id = ?,
@@ -5103,7 +5114,7 @@ export function claimDailyQuestReward(input: {
       );
     }
 
-    db.exec("COMMIT");
+    await db.exec("COMMIT");
 
     const grant: DailyQuestRewardGrant = {
       questId: input.questId,
@@ -5119,10 +5130,10 @@ export function claimDailyQuestReward(input: {
     return {
       ok: true,
       grant,
-      dailyQuests: getUserDailyQuestsForPeriod(input.userId, nowDate),
+      dailyQuests: await getUserDailyQuestsForPeriod(input.userId, nowDate),
     };
   } catch (err) {
-    db.exec("ROLLBACK");
+    await db.exec("ROLLBACK");
     throw err;
   }
 }
@@ -5131,20 +5142,20 @@ export function claimDailyQuestReward(input: {
 // DAILY STREAK SYSTEM (Server-Authoritative WIB Days + Auto Ignition on New Day)
 // ============================================================================
 
-function backfillUserStreakDaysFromHistory(
-  db: DatabaseSync,
+async function backfillUserStreakDaysFromHistory(
+  db: AsyncDatabase,
   userId: string,
   timezone: string,
   excludeHistoryId?: string
-): void {
-  const countRow = db
+): Promise<void> {
+  const countRow = await db
     .prepare("SELECT COUNT(*) AS cnt FROM user_streak_days WHERE user_id = ?")
     .get(userId) as { cnt: number };
   if (Number(countRow?.cnt || 0) > 0) return;
 
   const historyRows = (
     excludeHistoryId
-      ? db
+      ? await db
           .prepare(
             `SELECT id, challenge_id, completed_at
              FROM challenge_history
@@ -5152,7 +5163,7 @@ function backfillUserStreakDaysFromHistory(
              ORDER BY completed_at ASC`
           )
           .all(userId, excludeHistoryId)
-      : db
+      : await db
           .prepare(
             `SELECT id, challenge_id, completed_at
              FROM challenge_history
@@ -5174,7 +5185,7 @@ function backfillUserStreakDaysFromHistory(
     const dt = new Date(h.completed_at);
     if (!Number.isFinite(dt.getTime())) continue;
     const p = getDailyPeriodInfo(dt, timezone);
-    insert.run(
+    await insert.run(
       `strk_${crypto.randomUUID().slice(0, 12)}`,
       userId,
       p.periodKey,
@@ -5185,14 +5196,14 @@ function backfillUserStreakDaysFromHistory(
   }
 }
 
-function getCompletedDateSetForUser(
-  db: DatabaseSync,
+async function getCompletedDateSetForUser(
+  db: AsyncDatabase,
   userId: string,
   timezone: string,
   excludeHistoryId?: string
-): Set<string> {
-  backfillUserStreakDaysFromHistory(db, userId, timezone, excludeHistoryId);
-  const rows = db
+): Promise<Set<string>> {
+  await backfillUserStreakDaysFromHistory(db, userId, timezone, excludeHistoryId);
+  const rows = await db
     .prepare(
       "SELECT activity_date FROM user_streak_days WHERE user_id = ? ORDER BY activity_date ASC"
     )
@@ -5205,22 +5216,22 @@ function getCompletedDateSetForUser(
  * Automatically reflects expired streaks (currentStreak = 0) if user missed yesterday,
  * keeps streak alive & awaiting today's completion if active yesterday, and marks activeToday = true when lit.
  */
-export function getUserStreakState(
+export async function getUserStreakState(
   userId: string,
   nowDate: Date = new Date()
-): UserStreakState {
-  const db = getDb();
-  const settings = readDailyQuestSettingsFromDb(db);
+): Promise<UserStreakState> {
+  const db = await getDb();
+  const settings = await readDailyQuestSettingsFromDb(db);
   if (!userId || userId === "guest") {
     return buildGuestStreakState(nowDate, settings.timezone);
   }
 
   const period = getDailyPeriodInfo(nowDate, settings.timezone);
-  const completedSet = getCompletedDateSetForUser(db, userId, period.timezone);
+  const completedSet = await getCompletedDateSetForUser(db, userId, period.timezone);
   const computed = computeStreakFromDates(completedSet, period.periodKey);
 
   // Sync authoritative current_streak & longest_streak back to users table if out of sync
-  const userRow = db
+  const userRow = await db
     .prepare(
       "SELECT current_streak, longest_streak, last_streak_date FROM users WHERE id = ? LIMIT 1"
     )
@@ -5242,7 +5253,7 @@ export function getUserStreakState(
       Number(userRow.longest_streak || 0) !== bestLongest ||
       (userRow.last_streak_date || null) !== computed.lastActiveDate
     ) {
-      db.prepare(
+      await db.prepare(
         `UPDATE users
          SET current_streak = ?, longest_streak = ?, last_streak_date = ?
          WHERE id = ?`
@@ -5278,23 +5289,23 @@ export function getUserStreakState(
  * - Updates users.current_streak, longest_streak, last_streak_date
  * - Returns `litNow: true` so the UI immediately plays the Streak Ignition animation!
  */
-function recordStreakActivityTx(
-  db: DatabaseSync,
+async function recordStreakActivityTx(
+  db: AsyncDatabase,
   input: {
     userId: string;
     challengeId: string;
     historyId: string;
     completedAtIso: string;
   }
-): StreakUpdateResult {
-  const settings = readDailyQuestSettingsFromDb(db);
+): Promise<StreakUpdateResult> {
+  const settings = await readDailyQuestSettingsFromDb(db);
   const completedDate = new Date(input.completedAtIso);
   const period = getDailyPeriodInfo(
     Number.isFinite(completedDate.getTime()) ? completedDate : new Date(),
     settings.timezone
   );
 
-  const beforeSet = getCompletedDateSetForUser(
+  const beforeSet = await getCompletedDateSetForUser(
     db,
     input.userId,
     period.timezone,
@@ -5302,7 +5313,7 @@ function recordStreakActivityTx(
   );
   const beforeCalc = computeStreakFromDates(beforeSet, period.periodKey);
 
-  const insertRes = db
+  const insertRes = await db
     .prepare(
       `INSERT OR IGNORE INTO user_streak_days (
         id, user_id, activity_date, first_challenge_id, first_history_id, completed_at
@@ -5323,7 +5334,7 @@ function recordStreakActivityTx(
   }
 
   const afterCalc = computeStreakFromDates(beforeSet, period.periodKey);
-  const userRow = db
+  const userRow = await db
     .prepare("SELECT longest_streak FROM users WHERE id = ? LIMIT 1")
     .get(input.userId) as { longest_streak?: number } | undefined;
 
@@ -5332,7 +5343,7 @@ function recordStreakActivityTx(
     afterCalc.longestStreak
   );
 
-  db.prepare(
+  await db.prepare(
     `UPDATE users
      SET current_streak = ?, longest_streak = ?, last_streak_date = ?
      WHERE id = ?`
@@ -5357,9 +5368,9 @@ function recordStreakActivityTx(
 // INTERACTIVE ONBOARDING TUTORIAL
 // ============================================================================
 
-export function getUserTutorialState(userId: string): UserTutorialState {
-  const db = getDb();
-  const row = db
+export async function getUserTutorialState(userId: string): Promise<UserTutorialState> {
+  const db = await getDb();
+  const row = await db
     .prepare("SELECT * FROM user_tutorials WHERE user_id = ? LIMIT 1")
     .get(userId) as Record<string, unknown> | undefined;
 
@@ -5384,15 +5395,15 @@ export function getUserTutorialState(userId: string): UserTutorialState {
   };
 }
 
-export function updateUserTutorialState(
+export async function updateUserTutorialState(
   userId: string,
   input: {
     action: "start" | "restart" | "progress" | "skip" | "complete";
     current_step?: number;
   }
-): UserTutorialState {
-  const db = getDb();
-  const existing = getUserTutorialState(userId);
+): Promise<UserTutorialState> {
+  const db = await getDb();
+  const existing = await getUserTutorialState(userId);
   const now = new Date().toISOString();
 
   let nextStatus: TutorialStatus = existing.status;
@@ -5424,7 +5435,7 @@ export function updateUserTutorialState(
     nextCompletedAt = now;
   }
 
-  db.prepare(
+  await db.prepare(
     `INSERT INTO user_tutorials (
       user_id, status, current_step, started_at, completed_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?)
@@ -5443,5 +5454,5 @@ export function updateUserTutorialState(
     now
   );
 
-  return getUserTutorialState(userId);
+  return await getUserTutorialState(userId);
 }

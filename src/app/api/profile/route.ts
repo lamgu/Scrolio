@@ -44,7 +44,7 @@ export async function PATCH(request: Request) {
 
   try {
     // Always scope update strictly to the authenticated session user's ID
-    const updatedUser = updateUserProfile(sessionUser.id, parsed.data);
+    const updatedUser = await updateUserProfile(sessionUser.id, parsed.data);
     if (!updatedUser) {
       return NextResponse.json(
         { error: "Akun pengguna tidak ditemukan." },

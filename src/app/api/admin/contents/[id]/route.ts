@@ -12,7 +12,7 @@ export async function GET(
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
-  const item = getContentById(id, false);
+  const item = await getContentById(id, false);
   if (!item) {
     return NextResponse.json({ error: "Konten tidak ditemukan." }, { status: 404 });
   }
@@ -52,7 +52,7 @@ export async function PATCH(
       data.instagram_url = ig.canonicalUrl;
     }
 
-    const updated = updateContent(id, data);
+    const updated = await updateContent(id, data);
     if (!updated) {
       return NextResponse.json({ error: "Konten tidak ditemukan." }, { status: 404 });
     }
@@ -73,7 +73,7 @@ export async function DELETE(
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
-  const removed = deleteContent(id);
+  const removed = await deleteContent(id);
   if (!removed) {
     return NextResponse.json({ error: "Konten tidak ditemukan." }, { status: 404 });
   }

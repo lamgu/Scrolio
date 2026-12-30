@@ -22,8 +22,8 @@ export default async function RootPage() {
     return <LandingPage />;
   }
 
-  const snapshot = getUserProgressSnapshot(sessionUser.id);
-  const { items, total } = listContents({
+  const snapshot = await getUserProgressSnapshot(sessionUser.id);
+  const { items, total } = await listContents({
     status: "published",
     adminAuthoredOnly: true,
     limit: 3,

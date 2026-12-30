@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   const page = Math.max(Number(sp.get("page") || 1), 1);
   const limit = Math.min(Math.max(Number(sp.get("limit") || 10), 1), 100);
 
-  const result = listAdminUsers({
+  const result = await listAdminUsers({
     search: sp.get("q") || undefined,
     skillLevel: sp.get("skill_level") || undefined,
     status: sp.get("status") || undefined,

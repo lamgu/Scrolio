@@ -6,7 +6,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const content = getContentById(id, true);
+  const content = await getContentById(id, true);
   if (!content) {
     return NextResponse.json(
       { error: "Konten tidak ditemukan atau belum dipublikasikan." },

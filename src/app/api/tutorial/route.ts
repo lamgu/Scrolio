@@ -20,7 +20,7 @@ export async function GET() {
   }
 
   return NextResponse.json({
-    tutorial: getUserTutorialState(user.id),
+    tutorial: await getUserTutorialState(user.id),
   });
 }
 
@@ -58,6 +58,6 @@ export async function PATCH(request: Request) {
     );
   }
 
-  const tutorial = updateUserTutorialState(user.id, parsed.data);
+  const tutorial = await updateUserTutorialState(user.id, parsed.data);
   return NextResponse.json({ tutorial });
 }

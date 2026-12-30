@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   const status =
     statusParam === "published" || statusParam === "draft" ? statusParam : "all";
 
-  const result = listContents({
+  const result = await listContents({
     status,
     category,
     difficulty,
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const created = createContent({
+    const created = await createContent({
       ...parsed.data,
       instagram_url: ig.canonicalUrl,
       created_by: auth.user.id,

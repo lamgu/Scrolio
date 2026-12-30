@@ -58,7 +58,7 @@ export async function POST(request: Request) {
   const { email, password, display_name, gender, birth_year } = parsed.data;
 
   // Reject if account already exists
-  const existingUser = getUserByEmail(email);
+  const existingUser = await getUserByEmail(email);
   if (existingUser) {
     return NextResponse.json(
       {
@@ -69,7 +69,7 @@ export async function POST(request: Request) {
   }
 
   // Respect server-side 60-second cooldown if same email just requested a code
-  const existingPending = getPendingEmailVerification(email);
+  const existingPending = await getPendingEmailVerification(email);
   if (existingPending) {
     const remaining = computeResendRemainingSeconds(
       existingPending.last_sent_at
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
 
     const delivery = await sendVerificationEmail({ to: email, code });
 
-    upsertPendingEmailVerification({
+    await upsertPendingEmailVerification({
       email,
       code_hash: codeHash,
       password_hash: passwordHash,

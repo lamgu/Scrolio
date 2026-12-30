@@ -29,7 +29,7 @@ export async function setSessionCookie(user: PublicUser): Promise<string> {
   if (previousToken) {
     const previousSession = await verifySessionToken(previousToken);
     if (previousSession?.jti) {
-      revokeSession(previousSession.jti, previousSession.exp);
+      await revokeSession(previousSession.jti, previousSession.exp);
     }
   }
 
@@ -66,7 +66,7 @@ export async function clearSessionCookie(): Promise<void> {
   if (token) {
     const session = await verifySessionToken(token);
     if (session?.jti) {
-      revokeSession(session.jti, session.exp);
+      await revokeSession(session.jti, session.exp);
     }
   }
   cookieStore.set(SESSION_COOKIE_NAME, "", {
@@ -84,14 +84,14 @@ export async function getCurrentSession(): Promise<SessionPayload | null> {
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   const session = await verifySessionToken(token);
   if (!session) return null;
-  if (isSessionRevoked(session.jti)) return null;
+  if (await isSessionRevoked(session.jti)) return null;
   return session;
 }
 
 export async function getCurrentUser(): Promise<PublicUser | null> {
   const session = await getCurrentSession();
   if (!session) return null;
-  const user = getUserById(session.sub);
+  const user = await getUserById(session.sub);
   if (!user || user.is_active === false) return null;
   return user;
 }
@@ -109,7 +109,7 @@ async function requireAuthorizedApi(
     };
   }
 
-  const user = getUserById(session.sub);
+  const user = await getUserById(session.sub);
   if (!user || user.is_active === false || !predicate(user.role)) {
     return {
       ok: false,

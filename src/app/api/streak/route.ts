@@ -9,7 +9,7 @@ export async function GET() {
   try {
     const user = await getCurrentUser();
     const streak = user
-      ? getUserStreakState(user.id)
+      ? await getUserStreakState(user.id)
       : buildGuestStreakState();
 
     return NextResponse.json(streak, {

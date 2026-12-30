@@ -18,7 +18,7 @@ export async function GET() {
   if (!auth.ok) return auth.response;
 
   try {
-    const state = getAdminScoringConfigState();
+    const state = await getAdminScoringConfigState();
     const provider = getConfiguredAiProvider();
 
     return NextResponse.json(
@@ -68,7 +68,7 @@ export async function PUT(request: Request) {
         );
       }
 
-      const published = publishScoringConfig({
+      const published = await publishScoringConfig({
         config: parsed.data,
         notes,
         adminUserId: admin.id,
@@ -79,7 +79,7 @@ export async function PUT(request: Request) {
           ok: true,
           action: "publish",
           published,
-          state: getAdminScoringConfigState(),
+          state: await getAdminScoringConfigState(),
         },
         { status: 200, headers: { "Cache-Control": "no-store" } }
       );
@@ -98,7 +98,7 @@ export async function PUT(request: Request) {
       );
     }
 
-    const draft = saveScoringConfigDraft({
+    const draft = await saveScoringConfigDraft({
       config: parsedDraft.data,
       notes,
       adminUserId: admin.id,
@@ -109,7 +109,7 @@ export async function PUT(request: Request) {
         ok: true,
         action: "draft",
         draft,
-        state: getAdminScoringConfigState(),
+        state: await getAdminScoringConfigState(),
       },
       { status: 200, headers: { "Cache-Control": "no-store" } }
     );

@@ -26,23 +26,23 @@ export default async function AdminContentDetailPage({
   }
 
   const { id } = await params;
-  const item = getContentById(id, false);
+  const item = await getContentById(id, false);
   if (!item) {
     notFound();
   }
 
-  const assessmentConfig = getContentAssessmentConfig(id);
-  const categories = listCategories();
+  const assessmentConfig = await getContentAssessmentConfig(id);
+  const categories = await listCategories();
 
   // Gather live learner engagement stats for this content
-  const db = getDb();
-  const completionRow = db
+  const db = await getDb();
+  const completionRow = (await db
     .prepare(
       "SELECT COUNT(*) AS cnt, COUNT(DISTINCT user_id) AS unique_users FROM challenge_history WHERE challenge_id = ?"
     )
-    .get(id) as { cnt?: number; unique_users?: number } | undefined;
+    .get(id)) as { cnt?: number; unique_users?: number } | undefined;
 
-  const evalRow = db
+  const evalRow = (await db
     .prepare(
       `SELECT
         COUNT(*) AS total,
@@ -52,7 +52,7 @@ export default async function AdminContentDetailPage({
        FROM assessment_results
        WHERE challenge_id = ?`
     )
-    .get(id) as Record<string, unknown> | undefined;
+    .get(id)) as Record<string, unknown> | undefined;
 
   const stats = {
     completedAttempts: Number(completionRow?.cnt || 0),

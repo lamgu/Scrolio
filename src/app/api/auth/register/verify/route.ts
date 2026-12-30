@@ -55,15 +55,15 @@ export async function POST(request: Request) {
 
   const { email, code } = parsed.data;
 
-  if (getUserByEmail(email)) {
-    deletePendingEmailVerification(email);
+  if (await getUserByEmail(email)) {
+    await deletePendingEmailVerification(email);
     return NextResponse.json(
       { error: "Email sudah terdaftar. Silakan masuk." },
       { status: 409 }
     );
   }
 
-  const pending = getPendingEmailVerification(email);
+  const pending = await getPendingEmailVerification(email);
   if (!pending) {
     return NextResponse.json(
       {
@@ -95,7 +95,7 @@ export async function POST(request: Request) {
 
   const isMatch = verifyVerificationCodeHash(email, code, pending.code_hash);
   if (!isMatch) {
-    const nextAttempts = incrementPendingEmailVerificationAttempts(email);
+    const nextAttempts = await incrementPendingEmailVerificationAttempts(email);
     const remainingTries = Math.max(0, OTP_MAX_ATTEMPTS - nextAttempts);
     return NextResponse.json(
       {
@@ -109,7 +109,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const user = createUser({
+    const user = await createUser({
       email: pending.email,
       password_hash: pending.password_hash,
       display_name: pending.display_name ?? undefined,
@@ -118,7 +118,7 @@ export async function POST(request: Request) {
       email_verified: true,
     });
 
-    deletePendingEmailVerification(email);
+    await deletePendingEmailVerification(email);
     await setSessionCookie(user);
 
     return NextResponse.json(

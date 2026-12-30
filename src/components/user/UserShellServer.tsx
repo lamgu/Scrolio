@@ -44,7 +44,7 @@ interface UserShellServerProps {
   children: React.ReactNode;
 }
 
-export function UserShellServer({ sessionUser, children }: UserShellServerProps) {
+export async function UserShellServer({ sessionUser, children }: UserShellServerProps) {
   if (sessionUser && !sessionUser.onboarding_completed) {
     redirect("/onboarding");
   }
@@ -55,12 +55,12 @@ export function UserShellServer({ sessionUser, children }: UserShellServerProps)
     avatar_url: resolveMascotAvatar(rawUser.avatar_url),
   };
 
-  const dailyQuests = getUserDailyQuestsForPeriod(sessionUser?.id || "guest");
+  const dailyQuests = await getUserDailyQuestsForPeriod(sessionUser?.id || "guest");
   const energy = sessionUser
-    ? getUserEnergyState(sessionUser.id)
+    ? await getUserEnergyState(sessionUser.id)
     : buildGuestEnergyState();
   const streak = sessionUser
-    ? getUserStreakState(sessionUser.id)
+    ? await getUserStreakState(sessionUser.id)
     : buildGuestStreakState();
 
   return (

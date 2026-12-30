@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   try {
-    const published = getPublishedScoringConfig();
+    const published = await getPublishedScoringConfig();
     const provider = getConfiguredAiProvider();
 
     return NextResponse.json(

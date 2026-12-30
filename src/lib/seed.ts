@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { DatabaseSync } from "node:sqlite";
+import type { AsyncDatabase } from "./db-client";
 import { buildDefaultAssessmentConfig } from "./assessment-config";
 
 function hashDevPassword(password: string): string {
@@ -393,14 +393,14 @@ const INITIAL_CURATED_CONTENTS: readonly SeedContentSpec[] = [
  * with demo accounts, categories, 10 published curated posts (+ 1 draft), and AI assessment configs.
  * Runs idempotently ONLY when users/contents are empty so local edits are never overwritten.
  */
-export function seedDevelopmentData(db: DatabaseSync) {
-  const userCount = db.prepare("SELECT COUNT(*) AS cnt FROM users").get() as {
+export async function seedDevelopmentData(db: AsyncDatabase) {
+  const userCount = await db.prepare("SELECT COUNT(*) AS cnt FROM users").get() as {
     cnt: number;
   };
 
   if (userCount.cnt === 0) {
     // 1. Seed Demo Users (Regular Learner + Admin + Super Admin)
-    const insertUser = db.prepare(`
+    const insertUser = await db.prepare(`
       INSERT INTO users (
         id, username, display_name, email, password_hash, avatar_url,
         role, skill_level, total_xp, current_streak, onboarding_completed,
@@ -409,7 +409,7 @@ export function seedDevelopmentData(db: DatabaseSync) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'id', 1)
     `);
 
-    insertUser.run(
+    await insertUser.run(
       "usr_maya_01",
       "maya.lin",
       "Maya Lin",
@@ -422,7 +422,7 @@ export function seedDevelopmentData(db: DatabaseSync) {
       3
     );
 
-    insertUser.run(
+    await insertUser.run(
       "usr_admin_01",
       "scrolio.admin",
       "Admin Scrolio",
@@ -435,7 +435,7 @@ export function seedDevelopmentData(db: DatabaseSync) {
       12
     );
 
-    insertUser.run(
+    await insertUser.run(
       "usr_super_01",
       "scrolio.superadmin",
       "Super Admin Scrolio",
@@ -449,31 +449,31 @@ export function seedDevelopmentData(db: DatabaseSync) {
     );
 
     // Seed initial per-map progress so Learning Maps & Leaderboard look populated immediately
-    const insertProgress = db.prepare(`
+    const insertProgress = await db.prepare(`
       INSERT OR IGNORE INTO user_progress (user_id, current_level) VALUES (?, ?)
     `);
-    const insertMapXp = db.prepare(`
+    const insertMapXp = await db.prepare(`
       INSERT OR IGNORE INTO learning_map_progress (user_id, map_id, total_xp, completed_nodes_json)
       VALUES (?, ?, ?, '[]')
     `);
 
-    insertProgress.run("usr_maya_01", "Beginner");
-    insertMapXp.run("usr_maya_01", "understanding-problems", 180);
-    insertMapXp.run("usr_maya_01", "analyzing-perspectives", 170);
-    insertMapXp.run("usr_maya_01", "speaking", 190);
+    await insertProgress.run("usr_maya_01", "Beginner");
+    await insertMapXp.run("usr_maya_01", "understanding-problems", 180);
+    await insertMapXp.run("usr_maya_01", "analyzing-perspectives", 170);
+    await insertMapXp.run("usr_maya_01", "speaking", 190);
 
-    insertProgress.run("usr_admin_01", "Advanced");
-    insertMapXp.run("usr_admin_01", "understanding-problems", 1160);
-    insertMapXp.run("usr_admin_01", "analyzing-perspectives", 1120);
-    insertMapXp.run("usr_admin_01", "speaking", 1200);
+    await insertProgress.run("usr_admin_01", "Advanced");
+    await insertMapXp.run("usr_admin_01", "understanding-problems", 1160);
+    await insertMapXp.run("usr_admin_01", "analyzing-perspectives", 1120);
+    await insertMapXp.run("usr_admin_01", "speaking", 1200);
 
-    insertProgress.run("usr_super_01", "Expert");
-    insertMapXp.run("usr_super_01", "understanding-problems", 1500);
-    insertMapXp.run("usr_super_01", "analyzing-perspectives", 1500);
-    insertMapXp.run("usr_super_01", "speaking", 1500);
+    await insertProgress.run("usr_super_01", "Expert");
+    await insertMapXp.run("usr_super_01", "understanding-problems", 1500);
+    await insertMapXp.run("usr_super_01", "analyzing-perspectives", 1500);
+    await insertMapXp.run("usr_super_01", "speaking", 1500);
 
     // 2. Seed Base Categories
-    const insertCategory = db.prepare(`
+    const insertCategory = await db.prepare(`
       INSERT OR IGNORE INTO categories (id, name, slug, description)
       VALUES (?, ?, ?, ?)
     `);
@@ -512,24 +512,24 @@ export function seedDevelopmentData(db: DatabaseSync) {
     ];
 
     for (const [id, name, slug, desc] of categories) {
-      insertCategory.run(id, name, slug, desc);
+      await insertCategory.run(id, name, slug, desc);
     }
   }
 
   // 3. Seed 10 Published Curated Posts + 1 Draft + AI Assessment Configs when contents table is empty
-  const contentCount = db
+  const contentCount = await db
     .prepare("SELECT COUNT(*) AS cnt FROM contents")
     .get() as { cnt: number };
 
   if (contentCount.cnt === 0) {
-    const adminRow = db
+    const adminRow = await db
       .prepare(
         "SELECT id FROM users WHERE role IN ('admin', 'super_admin') ORDER BY created_at ASC LIMIT 1"
       )
       .get() as { id?: string } | undefined;
     const authorId = adminRow?.id || "usr_admin_01";
 
-    const insertContent = db.prepare(`
+    const insertContent = await db.prepare(`
       INSERT OR IGNORE INTO contents (
         id, title, instagram_url, thumbnail_url, creator_name, category_id,
         difficulty, context, selected_comments, challenge_questions,
@@ -537,13 +537,13 @@ export function seedDevelopmentData(db: DatabaseSync) {
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
-    const insertAssessmentConfig = db.prepare(`
+    const insertAssessmentConfig = await db.prepare(`
       INSERT OR IGNORE INTO assessment_configs (content_id, config_json, updated_by)
       VALUES (?, ?, ?)
     `);
 
     for (const item of INITIAL_CURATED_CONTENTS) {
-      insertContent.run(
+      await insertContent.run(
         item.id,
         item.title,
         item.instagram_url,
@@ -564,7 +564,7 @@ export function seedDevelopmentData(db: DatabaseSync) {
         title: item.title,
         context: item.context,
       });
-      insertAssessmentConfig.run(
+      await insertAssessmentConfig.run(
         item.id,
         JSON.stringify(defaultConfig),
         authorId

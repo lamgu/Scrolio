@@ -17,7 +17,7 @@ export async function GET(
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
-  const item = getContentById(id, false);
+  const item = await getContentById(id, false);
   if (!item) {
     return NextResponse.json(
       { error: "Konten tidak ditemukan." },
@@ -25,7 +25,7 @@ export async function GET(
     );
   }
 
-  const config = getContentAssessmentConfig(id);
+  const config = await getContentAssessmentConfig(id);
   return NextResponse.json({ config });
 }
 
@@ -38,7 +38,7 @@ export async function PUT(
 
   try {
     const { id } = await context.params;
-    const item = getContentById(id, false);
+    const item = await getContentById(id, false);
     if (!item) {
       return NextResponse.json(
         { error: "Konten tidak ditemukan." },
@@ -60,7 +60,7 @@ export async function PUT(
       );
     }
 
-    const saved = saveContentAssessmentConfig(id, parsed.data, auth.user.id);
+    const saved = await saveContentAssessmentConfig(id, parsed.data, auth.user.id);
     return NextResponse.json({ config: saved });
   } catch (err) {
     console.error("[PUT /api/admin/contents/[id]/assessment] error:", err);

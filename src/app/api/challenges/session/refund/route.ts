@@ -21,7 +21,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const user = (await getCurrentUser()) || getDefaultDemoUser();
+    const user = (await getCurrentUser()) || await getDefaultDemoUser();
     if (!user) {
       return NextResponse.json(
         { error: "Akun pengguna tidak ditemukan." },
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const res = refundChallengeSessionEnergy({
+    const res = await refundChallengeSessionEnergy({
       sessionId: parsed.data.sessionId,
       userId: user.id,
       reason: parsed.data.reason,
